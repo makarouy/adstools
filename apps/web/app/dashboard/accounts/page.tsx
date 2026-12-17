@@ -166,7 +166,7 @@ export default function AccountsPage() {
                     <p className="mini" style={{ marginTop: 6 }}>Granted: {diagnostics[a.id]!.grantedScopes.length ? diagnostics[a.id]!.grantedScopes.join(", ") : "No scope list returned"}.</p>
                     {diagnostics[a.id]!.diagnosticError && <p className="mini" style={{ color: "#ffcf6b" }}>{diagnostics[a.id]!.diagnosticError}</p>}
                     <p className="mini" style={{ marginTop: 6 }}>{diagnostics[a.id]!.note}</p>
-                    {diagnostics[a.id]!.granularScopes.length > 0 && (
+                    {(diagnostics[a.id]!.granularScopes.length > 0 || diagnostics[a.id]!.profiles.some((profile) => profile.pageTasks !== null)) && (
                       <div style={{ marginTop: 8 }}>
                         <strong className="mini">Meta-reported Page permission targets</strong>
                         {diagnostics[a.id]!.profiles.map((profile) => (
