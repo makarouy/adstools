@@ -67,8 +67,13 @@ export default function CreatePage() {
   const effectiveKind = (profileId: string) => targetKinds[profileId] ?? kind;
   const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, effectiveKind(p.id)) || (effectiveKind(p.id) === "carousel" && carouselMode === "link" && p.provider !== "FACEBOOK"));
   const mediaCarousel = kind === "carousel" && carouselMode === "media";
-  const needsMedia = kind === "photos" || kind === "video" || kind === "reel" || kind === "story" || mediaCarousel;
-  const single = kind === "reel" || kind === "story";
+  const activeKinds = selectedProfiles.map((p) => effectiveKind(p.id));
+  const hasStoryTarget = activeKinds.includes("story");
+  const hasPhotoTarget = activeKinds.includes("photos");
+  const needsMedia = (selectedProfiles.length ? activeKinds : [kind]).some((k) =>
+    k === "photos" || k === "video" || k === "reel" || k === "story" || (k === "carousel" && carouselMode === "media"),
+  );
+  const single = activeKinds.includes("reel") || hasStoryTarget || (!selectedProfiles.length && (kind === "reel" || kind === "story"));
   const multiVideo = kind === "video" && media.length > 1;
 
   function toggle(id: string) {
@@ -84,6 +89,9 @@ export default function CreatePage() {
     if (selected.size === 0) return setError("Choose at least one Page.");
     if (incompatibleProfiles.length) {
       return setError(`${kind} is not available for: ${incompatibleProfiles.map((p) => `${p.name} (${p.provider})`).join(", ")}. Remove those targets or choose a compatible format.`);
+    }
+    if (activeKinds.some((k) => k !== "story" && k !== "carousel") && !caption.trim() && kind !== "text") {
+      // Captions are optional for media posts; required only for text/link posts.
     }
     if (kind === "text" && !caption.trim() && !link.trim())
       return setError("Write a caption or add a link.");
@@ -101,7 +109,7 @@ export default function CreatePage() {
     }
     const tooSoon = (v: string) => !v || new Date(v).getTime() < Date.now() + 10 * 60000;
     if (schedule) {
-      if (kind === "story") return setError("Stories cannot be scheduled.");
+      if (hasStoryTarget || kind === "story") return setError("Stories cannot be scheduled. Remove Story targets or publish now.");
       if (tooSoon(when) && !(multiVideo && media.every((m) => videoTimes[m.key])))
         return setError("Pick a time at least 10 minutes ahead.");
     }
@@ -210,7 +218,7 @@ export default function CreatePage() {
             </L>
           )}
 
-          {kind !== "story" && (
+          {kind !== "story" && !hasStoryTarget && (
             <L label="Caption">
               <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} style={inp} />
             </L>
@@ -250,7 +258,7 @@ export default function CreatePage() {
             <AddMedia
               items={media}
               setItems={setMedia}
-              accept={kind === "video" || kind === "reel" ? "video" : mediaCarousel && selectedProfiles.some((p) => p.provider === "FACEBOOK") ? "image" : kind === "photos" ? "image" : "both"}
+              accept={kind === "video" || kind === "reel" ? "video" : mediaCarousel && selectedProfiles.some((p) => p.provider === "FACEBOOK") ? "image" : (kind === "photos" || hasPhotoTarget) ? "image" : "both"}
               max={kind === "video" ? 20 : single ? 1 : 10}
             />
           )}
@@ -290,7 +298,7 @@ export default function CreatePage() {
             </button>
           )}
 
-          {kind !== "story" && (
+          {kind !== "story" && !hasStoryTarget && (
             <L label="First comment (optional)">
               <input value={firstComment} onChange={(e) => setFirstComment(e.target.value)} style={inp} />
             </L>
@@ -302,6 +310,23 @@ export default function CreatePage() {
               {incompatibleProfiles.length > 0 ? ` Current format is incompatible with ${incompatibleProfiles.length} selected target(s).` : " Current format is supported by all selected platforms."}
               {" "}Text and link-card carousel are Facebook-only; media carousel supports Facebook (photos) and Instagram (photos/videos); photo posts and stories support Facebook/Instagram; video posts support all four connected platforms.
             </p>
+          )}
+
+          {(kind === "photos" || kind === "story") && selectedProfiles.length > 0 && (
+            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+              <legend style={{ padding: "0 8px" }}>Photo / Story format per platform</legend>
+              <p className="mini" style={{ marginTop: 0 }}>Choose Photos or Story independently for each Facebook or Instagram target. Stories are single-media and publish immediately.</p>
+              <div style={{ display: "grid", gap: 10 }}>
+                {selectedProfiles.map((p) => (
+                  <label key={p.id} style={{ display: "grid", gridTemplateColumns: "1fr 150px", gap: 12, alignItems: "center", fontWeight: 400 }}>
+                    <span>{p.name} <span className="mini">· {p.provider}</span></span>
+                    <select value={effectiveKind(p.id)} onChange={(e) => setTargetKinds((current) => ({ ...current, [p.id]: e.target.value as Kind }))} style={inp}>
+                      {(["photos", "story"] as Kind[]).filter((option) => supportsKind(p.provider, option)).map((option) => <option key={option} value={option}>{KIND_LABEL[option]}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
 
           {(kind === "video" || kind === "reel") && selectedProfiles.length > 0 && (
@@ -332,7 +357,7 @@ export default function CreatePage() {
             </div>
           </fieldset>
 
-          {kind !== "story" && (
+          {kind !== "story" && !hasStoryTarget && (
             <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ fontWeight: 400 }}>
                 <input type="radio" checked={!schedule} onChange={() => setSchedule(false)} /> Publish now
