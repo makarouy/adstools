@@ -158,7 +158,7 @@ async function main() {
     const mp4 = readFileSync(join(__dirname, "fixtures", "sample.mp4"));
     await page.goto(`${BASE}/dashboard/create`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Video", exact: true }).click();
+    await page.getByRole("radio", { name: "Video", exact: true }).click();
     await page.locator('input[type="file"]').setInputFiles([
       { name: "clip-one.mp4", mimeType: "video/mp4", buffer: mp4 },
       { name: "clip-two.mp4", mimeType: "video/mp4", buffer: mp4 },
