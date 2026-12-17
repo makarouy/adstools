@@ -25,7 +25,11 @@ import {
  */
 
 export class UnsafeUrlError extends Error {}
-export class DownloadError extends Error {}
+export class DownloadError extends Error {
+  constructor(message: string, readonly httpStatus?: number, readonly contentType?: string) {
+    super(message);
+  }
+}
 
 const MAX_REDIRECTS = 5;
 
@@ -46,7 +50,11 @@ function pinnedLookup(ip: string) {
   };
 }
 
-async function resolveAndValidate(hostname: string): Promise<string> {
+type Lookup = (hostname: string) => Promise<{ address: string; family: number }[]>;
+const systemLookup: Lookup = (h) => dnsLookup(h, { all: true });
+
+/** Resolve a hostname and refuse it if ANY address is private/reserved; returns the IP to pin. */
+export async function resolveAndValidate(hostname: string, lookup: Lookup = systemLookup): Promise<string> {
   if (isForbiddenHostname(hostname)) {
     throw new UnsafeUrlError(`Host not allowed: ${hostname}`);
   }
@@ -57,7 +65,7 @@ async function resolveAndValidate(hostname: string): Promise<string> {
   }
   let records: { address: string; family: number }[];
   try {
-    records = await dnsLookup(hostname, { all: true });
+    records = await lookup(hostname);
   } catch {
     throw new UnsafeUrlError(`Cannot resolve host: ${hostname}`);
   }
@@ -84,7 +92,17 @@ export interface FetchResult {
 export async function safeDownload(
   rawUrl: string,
   sink: Writable,
-  opts: { maxBytes?: number; allowedTypePrefixes?: string[] } = {},
+  opts: {
+    maxBytes?: number;
+    allowedTypePrefixes?: string[];
+    onProgress?: (bytes: number, total: number | null) => void;
+    /**
+     * Test seam only: replace DNS and the HTTP call so redirect/SSRF handling can
+     * be exercised without the network. Every hop still goes through
+     * parseHttpUrl + resolveAndValidate exactly as in production.
+     */
+    io?: { lookup?: Lookup; request?: (u: URL, pinnedIp: string) => Promise<http.IncomingMessage> };
+  } = {},
 ): Promise<FetchResult> {
   const maxBytes = opts.maxBytes ?? MAX_IMPORT_BYTES;
   const allow = opts.allowedTypePrefixes ?? ["video/", "application/octet-stream"];
@@ -93,10 +111,10 @@ export async function safeDownload(
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const u = parseHttpUrl(current);
     if (!u) throw new UnsafeUrlError(`Invalid URL: ${current}`);
-    const pinnedIp = await resolveAndValidate(u.hostname);
+    const pinnedIp = await resolveAndValidate(u.hostname, opts.io?.lookup);
     const lib = u.protocol === "https:" ? https : http;
 
-    const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    const res = opts.io?.request ? await opts.io.request(u, pinnedIp) : await new Promise<http.IncomingMessage>((resolve, reject) => {
       const req = lib.request(
         u,
         {
@@ -122,13 +140,13 @@ export async function safeDownload(
     }
     if (status !== 200) {
       res.resume();
-      throw new DownloadError(`Remote returned HTTP ${status}`);
+      throw new DownloadError(`Remote returned HTTP ${status}`, status);
     }
 
     const contentType = (res.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
     if (contentType && !allow.some((p) => contentType.startsWith(p))) {
       res.resume();
-      throw new DownloadError(`Unsupported content type: ${contentType || "unknown"}`);
+      throw new DownloadError(`Unsupported content type: ${contentType || "unknown"}`, status, contentType);
     }
     const declared = res.headers["content-length"] ? Number(res.headers["content-length"]) : null;
     if (declared !== null && declared > maxBytes) {
@@ -141,6 +159,7 @@ export async function safeDownload(
     const meter = new Writable({
       write(chunk: Buffer, _enc, cb) {
         bytes += chunk.length;
+        opts.onProgress?.(bytes, declared);
         if (bytes > maxBytes) {
           cb(new DownloadError(`File exceeds ${maxBytes} bytes`));
           return;
@@ -160,26 +179,30 @@ export async function safeDownload(
   throw new DownloadError("Too many redirects");
 }
 
-/** SSRF-safe JSON GET (for oEmbed metadata). Caps the body at 1 MB. */
-export async function safeFetchJson(rawUrl: string): Promise<unknown> {
+/**
+ * SSRF-safe GET of a small text body (oEmbed JSON, platform API JSON, DASH
+ * manifests). Same DNS pinning as downloads; no redirects followed; 1 MB cap.
+ * Header values are never logged.
+ */
+export async function safeFetchText(rawUrl: string, headers: Record<string, string> = {}, accept = "application/json"): Promise<string> {
   const u = parseHttpUrl(rawUrl);
   if (!u) throw new UnsafeUrlError(`Invalid URL: ${rawUrl}`);
   const pinnedIp = await resolveAndValidate(u.hostname);
   const lib = u.protocol === "https:" ? https : http;
-  const body = await new Promise<string>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const req = lib.request(
       u,
       {
         method: "GET",
         lookup: pinnedLookup(pinnedIp) as never,
         servername: u.protocol === "https:" ? u.hostname : undefined,
-        headers: { "User-Agent": "adstools-Importer/1.0", Accept: "application/json" },
+        headers: { "User-Agent": "adstools-Importer/1.0 (+https://tools.adsadviser.com)", Accept: accept, ...headers },
         signal: AbortSignal.timeout(20_000),
       },
       (res) => {
         if ((res.statusCode ?? 0) !== 200) {
           res.resume();
-          reject(new DownloadError(`oEmbed returned HTTP ${res.statusCode}`));
+          reject(new DownloadError(`Remote returned HTTP ${res.statusCode}`, res.statusCode));
           return;
         }
         let data = "";
@@ -188,7 +211,7 @@ export async function safeFetchJson(rawUrl: string): Promise<unknown> {
           size += c.length;
           if (size > 1_000_000) {
             req.destroy();
-            reject(new DownloadError("oEmbed response too large"));
+            reject(new DownloadError("Response too large"));
             return;
           }
           data += c.toString("utf8");
@@ -200,5 +223,32 @@ export async function safeFetchJson(rawUrl: string): Promise<unknown> {
     req.on("error", reject);
     req.end();
   });
-  return JSON.parse(body);
+}
+
+/** SSRF-safe JSON GET (oEmbed, platform APIs). */
+export async function safeFetchJson(rawUrl: string, headers: Record<string, string> = {}): Promise<unknown> {
+  return JSON.parse(await safeFetchText(rawUrl, headers));
+}
+
+/** Read ONE redirect Location from a (short) link without following it or reading a body. */
+export async function safeRedirectLocation(rawUrl: string): Promise<string | null> {
+  const u = parseHttpUrl(rawUrl);
+  if (!u) throw new UnsafeUrlError(`Invalid URL: ${rawUrl}`);
+  const pinnedIp = await resolveAndValidate(u.hostname);
+  const lib = u.protocol === "https:" ? https : http;
+  return new Promise<string | null>((resolve, reject) => {
+    const req = lib.request(u, {
+      method: "GET",
+      lookup: pinnedLookup(pinnedIp) as never,
+      servername: u.protocol === "https:" ? u.hostname : undefined,
+      headers: { "User-Agent": "adstools-Importer/1.0 (+https://tools.adsadviser.com)" },
+      signal: AbortSignal.timeout(10_000),
+    }, (res) => {
+      res.resume();
+      const loc = res.headers.location;
+      resolve((res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400 && loc ? new URL(loc, u).toString() : null);
+    });
+    req.on("error", reject);
+    req.end();
+  });
 }

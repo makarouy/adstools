@@ -74,20 +74,20 @@ export default function LoginPage() {
           {mode === "login" && needCode && (
             <Field label="Two-factor code" value={code} onChange={setCode} autoComplete="one-time-code" />
           )}
-          {error && <p style={{ color: needCode && !code ? "#9cabc7" : "#ff8097" }}>{error}</p>}
+          {error && <p style={{ color: needCode && !code ? "var(--muted)" : "var(--danger)" }}>{error}</p>}
           <button disabled={busy}>
             {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
           </button>
         </form>
         {mode === "login" && (
           <p style={{ marginTop: 18 }}>
-            <a href="/reset-password" style={{ color: "#8da2ff" }}>Forgot password?</a>
+            <a href="/reset-password" style={{ color: "var(--accent-ink)" }}>Forgot password?</a>
           </p>
         )}
-        <p style={{ color: "#9cabc7", marginTop: 18 }}>
+        <p style={{ color: "var(--muted)", marginTop: 18 }}>
           {mode === "login" ? "No account yet? " : "Already have an account? "}
           <a
-            style={{ color: "#8da2ff", cursor: "pointer" }}
+            style={{ color: "var(--accent-ink)", cursor: "pointer" }}
             onClick={() => {
               setMode(mode === "login" ? "register" : "login");
               setError(null);
@@ -120,9 +120,9 @@ function Field(props: {
         style={{
           padding: "11px 12px",
           borderRadius: 9,
-          border: "1px solid #2a3a4e",
-          background: "#0e1629",
-          color: "#eef2ff",
+          border: "1px solid var(--border-strong)",
+          background: "var(--surface-2)",
+          color: "var(--ink)",
           fontSize: 15,
         }}
       />

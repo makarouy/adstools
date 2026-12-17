@@ -98,6 +98,11 @@ export function getLoginUrl(opts: {
   redirectUri: string;
   state: string;
   scopes?: string[];
+  /**
+   * Re-ask for permissions the person previously declined. Without
+   * auth_type=rerequest the login dialog silently skips declined permissions.
+   */
+  rerequest?: boolean;
   version?: string;
 }): string {
   const v = opts.version ?? DEFAULT_VERSION;
@@ -107,7 +112,18 @@ export function getLoginUrl(opts: {
   u.searchParams.set("state", opts.state);
   u.searchParams.set("response_type", "code");
   u.searchParams.set("scope", (opts.scopes ?? FACEBOOK_SCOPES).join(","));
+  if (opts.rerequest) u.searchParams.set("auth_type", "rerequest");
   return u.toString();
+}
+
+/** Each permission's status for this user token: "granted", "declined" or "expired". */
+export async function getUserPermissions(
+  userToken: string,
+  version?: string,
+): Promise<{ permission: string; status: string }[]> {
+  const v = version ?? DEFAULT_VERSION;
+  const r = await graph<{ data?: { permission: string; status: string }[] }>("GET", `${GRAPH(v)}/me/permissions`, {}, userToken);
+  return r.data ?? [];
 }
 
 export async function exchangeCodeForToken(opts: {
@@ -152,6 +168,45 @@ export async function exchangeForLongLivedToken(opts: {
   return { accessToken: r.access_token, expiresIn: r.expires_in };
 }
 
+export interface FacebookTokenDebug {
+  isValid: boolean;
+  scopes: string[];
+  granularScopes: { scope: string; targetIds: string[] | null }[];
+  expiresAt: number | null;
+  dataAccessExpiresAt: number | null;
+}
+
+/** Inspect a user token using Meta's official debug_token edge. */
+export async function debugAccessToken(opts: {
+  appId: string;
+  appSecret: string;
+  inputToken: string;
+  version?: string;
+}): Promise<FacebookTokenDebug> {
+  const appAccessToken = `${opts.appId}|${opts.appSecret}`;
+  const response = await graph<{ data: {
+    is_valid?: boolean;
+    scopes?: string[];
+    granular_scopes?: { scope: string; target_ids?: string[] | null }[];
+    expires_at?: number;
+    data_access_expires_at?: number;
+  } }>(
+    "GET",
+    `${GRAPH(opts.version ?? DEFAULT_VERSION)}/debug_token`,
+    { input_token: opts.inputToken, access_token: appAccessToken },
+  );
+  return {
+    isValid: response.data.is_valid === true,
+    scopes: response.data.scopes ?? [],
+    granularScopes: (response.data.granular_scopes ?? []).map((item) => ({
+      scope: item.scope,
+      targetIds: item.target_ids ?? null,
+    })),
+    expiresAt: response.data.expires_at ?? null,
+    dataAccessExpiresAt: response.data.data_access_expires_at ?? null,
+  };
+}
+
 export interface FacebookUser {
   id: string;
   name: string;
@@ -166,11 +221,43 @@ export interface FacebookPage {
   id: string;
   name: string;
   accessToken: string;
+  /**
+   * Page tasks the user holds (e.g. CREATE_CONTENT, MANAGE, MODERATE) as
+   * returned by /me/accounts. `null` = Graph returned no tasks field (unknown),
+   * which is different from an empty list (no tasks).
+   */
+  tasks: string[] | null;
   /** Linked Instagram professional account, if any (for IG publishing). */
   instagram?: { id: string; username: string };
 }
 
-/** List the Pages a user can create content on. Page tokens do not expire while the long-lived user token is valid. */
+/** Basic Page read with a Page token — proves the token still works for that Page. */
+export async function getPage(pageId: string, pageToken: string, version?: string): Promise<{ id: string; name: string }> {
+  const v = version ?? DEFAULT_VERSION;
+  return graph<{ id: string; name: string }>("GET", `${GRAPH(v)}/${pageId}`, { fields: "id,name" }, pageToken);
+}
+
+/**
+ * The Instagram professional account currently linked to a Page (Graph only
+ * returns Business/Creator accounts in `instagram_business_account`), or null.
+ */
+export async function getPageInstagramAccount(
+  pageId: string,
+  pageToken: string,
+  version?: string,
+): Promise<{ id: string; username: string | null } | null> {
+  const v = version ?? DEFAULT_VERSION;
+  const r = await graph<{ instagram_business_account?: { id: string; username?: string } }>(
+    "GET",
+    `${GRAPH(v)}/${pageId}`,
+    { fields: "instagram_business_account{id,username}" },
+    pageToken,
+  );
+  const ig = r.instagram_business_account;
+  return ig ? { id: ig.id, username: ig.username ?? null } : null;
+}
+
+/** List accessible Pages with their Page-level tasks. Publishing eligibility is decided from CREATE_CONTENT, not by hiding other accessible Pages. */
 export async function getPages(userToken: string, version?: string): Promise<FacebookPage[]> {
   const v = version ?? DEFAULT_VERSION;
   const pages: FacebookPage[] = [];
@@ -192,11 +279,12 @@ export async function getPages(userToken: string, version?: string): Promise<Fac
       userToken,
     );
     for (const p of r.data) {
-      if (p.access_token && (!p.tasks || p.tasks.includes("CREATE_CONTENT"))) {
+      if (p.access_token) {
         pages.push({
           id: p.id,
           name: p.name,
           accessToken: p.access_token,
+          tasks: p.tasks ?? null,
           instagram: p.instagram_business_account
             ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username ?? p.instagram_business_account.id }
             : undefined,
@@ -302,16 +390,15 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
       { upload_phase: "start" },
       token,
     );
-    await graph(
-      "POST",
-      `https://rupload.facebook.com/video-upload/${v}/${start.video_id}`,
-      {},
-      token,
-    ).catch(() => undefined); // start-phase ack; the hosted upload is driven by the header below
-    // Hosted upload: rupload accepts a file_url header.
+    // Hosted upload: rupload accepts a file_url header. Do not send an
+    // extra empty POST here; the start phase above already created the session.
     const up = await fetch(
       `https://rupload.facebook.com/video-upload/${v}/${start.video_id}`,
-      { method: "POST", headers: { Authorization: `OAuth ${token}`, file_url: file } },
+      {
+        method: "POST",
+        headers: { Authorization: `OAuth ${token}`, file_url: file },
+        signal: AbortSignal.timeout(30 * 60_000),
+      },
     );
     if (!up.ok) throw explain((await up.json().catch(() => null)) as GraphErrorBody, up.status);
     const r = await graph<{ post_id?: string }>(
@@ -381,7 +468,11 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
       );
       const up = await fetch(
         `https://rupload.facebook.com/video-upload/${v}/${start.video_id}`,
-        { method: "POST", headers: { Authorization: `OAuth ${token}`, file_url: file } },
+        {
+        method: "POST",
+        headers: { Authorization: `OAuth ${token}`, file_url: file },
+        signal: AbortSignal.timeout(30 * 60_000),
+      },
       );
       if (!up.ok) throw explain((await up.json().catch(() => null)) as GraphErrorBody, up.status);
       const r = await graph<{ post_id?: string }>(
@@ -644,6 +735,32 @@ export async function findRecentPageVideo(
     (x) => norm(x.description) === norm(opts.description) && (!opts.title || norm(x.title) === norm(opts.title)),
   );
   return hit ? { id: hit.id } : null;
+}
+
+/**
+ * Find a Page post created after `sinceUnix` whose message equals `message`
+ * (trimmed). Used to resolve an unclear publish result instead of posting
+ * again. Native-scheduled posts live in /scheduled_posts, not the feed. An empty
+ * message can't be matched safely, so it always returns null.
+ */
+export async function findRecentPagePost(
+  pageId: string,
+  pageToken: string,
+  opts: { sinceUnix: number; message?: string; scheduled?: boolean },
+  version?: string,
+): Promise<{ id: string; permalink?: string; createdTime?: string } | null> {
+  const want = (opts.message ?? "").trim();
+  if (!want) return null;
+  const v = version ?? DEFAULT_VERSION;
+  const r = await graph<{ data?: { id: string; message?: string; created_time?: string; permalink_url?: string }[] }>(
+    "GET",
+    `${GRAPH(v)}/${pageId}/${opts.scheduled ? "scheduled_posts" : "published_posts"}`,
+    { fields: "id,message,created_time,permalink_url", since: opts.scheduled ? undefined : opts.sinceUnix, limit: 50 },
+    pageToken,
+  );
+  const hit = (r.data ?? []).find((x) => (x.message ?? "").trim() === want &&
+    (!x.created_time || Date.parse(x.created_time) / 1000 >= opts.sinceUnix));
+  return hit ? { id: hit.id, permalink: hit.permalink_url, createdTime: hit.created_time } : null;
 }
 
 /* ----------------------------- Insights ----------------------------- */

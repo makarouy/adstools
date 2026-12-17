@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { PageHeader, Panel } from "../ui";
 
 type Me = Awaited<ReturnType<typeof api.me>>;
 
@@ -82,31 +83,32 @@ export default function SecurityPage() {
 
   return (
     <Shell active="security">
-      <div className="head">
-        <div>
-          <span className="eyebrow">YOUR ACCOUNT</span>
-          <h1>Account &amp; security</h1>
-        </div>
-      </div>
+      <PageHeader title="Account & security" description="Your profile, email confirmation and two-step sign-in." />
 
       {note && <p className="muted">{note}</p>}
       {error && <p className="err">{error}</p>}
       {!me ? <p className="muted">Loading…</p> : (
         <>
-          <h2 style={{ fontSize: 16 }}>Profile</h2>
-          <p>{me.name}<br /><span className="mini">{me.email}</span></p>
-
-          <h2 style={{ fontSize: 16, marginTop: 24 }}>Email address</h2>
+          <div className="grid-2 tight">
+          <Panel title="Profile">
+            <div className="cell-main">
+              <span className="avatar lg">{(me.name || me.email).slice(0, 1).toUpperCase()}</span>
+              <span><strong>{me.name}</strong><span className="cell-sub">{me.email}</span></span>
+            </div>
+          </Panel>
+          <Panel title="Email address" tools={<span className={`pill ${me.emailVerified ? "success" : "warn"}`}>{me.emailVerified ? "Confirmed" : "Not confirmed"}</span>}>
           {me.emailVerified ? (
-            <p className="muted">Confirmed.</p>
+            <p className="muted" style={{ margin: 0 }}>{me.email} is confirmed. Sign-in and team emails go here.</p>
           ) : (
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
               <p className="muted" style={{ margin: 0 }}>Not confirmed yet. Use the link we emailed you.</p>
               <button style={{ width: "auto" }} disabled={busy} onClick={resend}>Send a new link</button>
             </div>
           )}
+          </Panel>
+          </div>
 
-          <h2 style={{ fontSize: 16, marginTop: 24 }}>Two-factor sign-in</h2>
+          <Panel title="Two-factor sign-in" tools={<span className={`pill ${me.twoFactorEnabled ? "success" : ""}`}>{me.twoFactorEnabled ? "On" : "Off"}</span>}>
           {me.twoFactorEnabled ? (
             <>
               <p className="muted">
@@ -126,7 +128,7 @@ export default function SecurityPage() {
               </p>
               <p>Setup key: <code style={{ userSelect: "all", fontSize: 15 }}>{setup.secret}</code></p>
               <p className="mini" style={{ wordBreak: "break-all" }}>
-                Or open this link on your phone: <a href={setup.otpauthUrl} style={{ color: "#8da2ff" }}>{setup.otpauthUrl}</a>
+                Or open this link on your phone: <a href={setup.otpauthUrl} style={{ color: "var(--accent-ink)" }}>{setup.otpauthUrl}</a>
               </p>
               <p className="muted">2. Enter the 6-digit code the app shows to finish.</p>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -137,13 +139,15 @@ export default function SecurityPage() {
             </>
           ) : (
             <>
-              <p className="muted">Off. Turn it on so signing in also needs a code from your phone.</p>
+              <p className="muted" style={{ marginTop: 0 }}>Turn it on so signing in also needs a 6-digit code from an authenticator app on your phone.</p>
               <button style={{ width: "auto" }} disabled={busy} onClick={startSetup}>Set up two-factor sign-in</button>
             </>
           )}
 
+          </Panel>
+
           {backupCodes && backupCodes.length > 0 && (
-            <div style={{ marginTop: 20, padding: 16, border: "1px solid #2a3a63", borderRadius: 12 }}>
+            <div style={{ marginTop: 20, padding: 16, border: "1px solid var(--border-strong)", borderRadius: 12 }}>
               <p style={{ marginTop: 0 }}>
                 Backup codes — save these somewhere safe. Each works once if you lose your phone. They won't be shown again.
               </p>

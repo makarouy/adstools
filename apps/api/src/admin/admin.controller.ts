@@ -7,6 +7,7 @@ import { AdminGuard } from "./admin.guard";
 import { AdminService } from "./admin.service";
 import { ReconciliationService } from "../reconciliation/reconciliation.service";
 import { SettingsService } from "../settings/settings.service";
+import { OpsService } from "../ops/ops.service";
 
 // Platform-operator endpoints. JwtAuthGuard authenticates; AdminGuard authorizes.
 @Controller("admin")
@@ -17,7 +18,28 @@ export class AdminController {
     private readonly reconciliation: ReconciliationService,
     private readonly settings: SettingsService,
     private readonly mail: MailService,
+    private readonly ops: OpsService,
   ) {}
+
+  /* ----- deployment checks ----- */
+
+  /** Callback URLs to register, provider credentials, queue backlog, readiness with details. */
+  @Get("deployment")
+  async deployment() {
+    const [info, readiness] = await Promise.all([this.ops.deployment(), this.ops.readiness()]);
+    return { ...info, readiness };
+  }
+
+  /** Upload a probe, fetch it anonymously via the public media URL, delete it. */
+  @Post("deployment/storage-check")
+  storageCheck() {
+    return this.ops.storageCheck();
+  }
+
+  @Post("deployment/test-alert")
+  testAlert() {
+    return this.ops.testAlert();
+  }
 
   /* ----- integration settings ----- */
 

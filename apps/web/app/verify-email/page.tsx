@@ -36,10 +36,10 @@ function Verify() {
       <div className="brand">adstools</div>
       <section style={{ maxWidth: 440, margin: "10vh auto" }}>
         <h1 style={{ fontSize: 30, letterSpacing: "-.03em", margin: "0 0 16px" }}>Email confirmation</h1>
-        <p style={{ color: state === "error" ? "#ff8097" : "#c9d4ea" }}>{message}</p>
+        <p style={{ color: state === "error" ? "var(--danger)" : "var(--ink-2)" }}>{message}</p>
         {state !== "working" && (
           <p style={{ marginTop: 20 }}>
-            <a href={auth.access ? "/dashboard" : "/login"} style={{ color: "#8da2ff" }}>
+            <a href={auth.access ? "/dashboard" : "/login"} style={{ color: "var(--accent-ink)" }}>
               {auth.access ? "Go to dashboard" : "Sign in"}
             </a>
           </p>

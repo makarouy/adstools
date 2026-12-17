@@ -24,3 +24,18 @@ export function successTargetStatus(
 ): "SCHEDULED" | "PUBLISHED" {
   return providerSchedulesNatively(provider) && scheduledAt ? "SCHEDULED" : "PUBLISHED";
 }
+
+/** Job phases meaning a publish request may already have reached the provider. */
+export const PUBLISH_STARTED_PHASES: ReadonlySet<string> = new Set([
+  "publish_started", "ambiguous", "fb_upload_started", "fb_processing",
+  "fb_post_started", "yt_upload_started", "tt_publish_started",
+]);
+
+/**
+ * May a failed Page target be sent again without risking a duplicate post?
+ * Only when the job failed cleanly: no provider result, and no phase showing a
+ * publish request may already have reached the provider.
+ */
+export function canRetryTarget(t: { targetStatus: string; jobStatus: string | null; phase: string | null; providerPostId: string | null }): boolean {
+  return t.targetStatus === "FAILED" && t.jobStatus === "FAILED" && !t.providerPostId && !(t.phase && PUBLISH_STARTED_PHASES.has(t.phase));
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { EmptyState, PageHeader, Panel, StatStrip } from "../ui";
 
 type Data = Awaited<ReturnType<typeof api.analytics>>;
 
@@ -11,20 +12,19 @@ const METRIC_LABELS: Record<string, string> = {
   impressions: "Impressions", reach: "Reach", views: "Views",
   likes: "Likes", comments: "Comments", shares: "Shares", saved: "Saves",
 };
-const label = (k: string) => METRIC_LABELS[k] ?? k;
+const label = (k: string) => METRIC_LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ");
 const fmt = (n: number) => n.toLocaleString();
 
 /** Tiny dependency-free sparkline. */
 function Sparkline({ points }: { points: number[] }) {
   if (points.length < 2) return <div className="mini">not enough data</div>;
-  const w = 160, h = 36, max = Math.max(...points, 1), min = Math.min(...points, 0);
-  const span = max - min || 1;
-  const d = points
-    .map((v, i) => `${(i / (points.length - 1)) * w},${h - ((v - min) / span) * h}`)
-    .join(" ");
+  const w = 240, h = 56, max = Math.max(...points, 1), min = Math.min(...points, 0);
+  const xy = points.map((p, i) => [(i / (points.length - 1)) * w, h - 4 - ((p - min) / (max - min || 1)) * (h - 8)] as const);
+  const d = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} style={{ display: "block", margin: "6px 0" }}>
-      <polyline points={d} fill="none" stroke="#2563eb" strokeWidth={2} />
+    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none" style={{ display: "block", margin: "8px 0" }} aria-hidden="true">
+      <polygon points={`0,${h} ${d} ${w},${h}`} fill="var(--feature)" opacity={0.12} />
+      <polyline points={d} fill="none" stroke="var(--feature)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -74,89 +74,66 @@ export default function AnalyticsPage() {
 
   return (
     <Shell active="analytics">
-      <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Analytics</h1>
-        </div>
-        <button onClick={refresh} disabled={busy} style={{ width: "auto" }}>
-          {busy ? "Refreshing…" : "Refresh from platforms"}
-        </button>
-      </div>
+      <PageHeader title="Analytics" description="Reach, engagement and trends from each platform's official insights, as of the last refresh."
+        actions={<button onClick={refresh} disabled={busy}>{busy ? "Refreshing…" : "Refresh from platforms"}</button>} />
 
-      {note && <p className="muted">{note}</p>}
+      {note && <p className="ok">{note}</p>}
       {error && <p className="err">{error}</p>}
 
       {data && !data.analyticsEnabled && (
-        <article className="empty"><h2>Analytics is not in your plan</h2>
-          <p className="muted">Upgrade to pull engagement metrics from the platforms.</p></article>
+        <Panel title="Analytics is not in your plan">
+          <EmptyState title="Upgrade to see insights" action={<button onClick={() => router.push("/dashboard/billing")}>See plans</button>}>
+            Paid plans pull engagement numbers from each platform.
+          </EmptyState>
+        </Panel>
       )}
 
       {data && Object.keys(data.totals).length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12, marginBottom: 20 }}>
-          {Object.entries(data.totals).map(([k, v]) => (
-            <div key={k} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px" }}>
-              <div className="mini">{label(k)}</div>
-              <div style={{ fontSize: 24, fontWeight: 700 }}>{fmt(v)}</div>
-            </div>
-          ))}
-        </div>
+        <StatStrip items={Object.entries(data.totals).map(([k, v]) => ({ label: label(k), value: fmt(v) }))} />
       )}
 
       {trends && trends.series.length > 0 && trends.days.length > 1 && (
-        <div style={{ marginBottom: 20 }}>
-          <h2 style={{ fontSize: 16 }}>Trends (last {trends.days.length} days)</h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+        <Panel title={`Trends · last ${trends.days.length} days`}>
+          <div className="trend-grid">
             {trends.series.map((s) => (
-              <div key={s.metric} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12 }}>
-                <div className="mini">{label(s.metric)}</div>
+              <div key={s.metric} className="trend-card">
+                <div className="trend-top"><span>{label(s.metric)}</span><strong>{fmt(s.points[s.points.length - 1]?.value ?? 0)}</strong></div>
                 <Sparkline points={s.points.map((p) => p.value)} />
-                <div className="mini">{s.points[0]?.date} → {s.points[s.points.length - 1]?.date}</div>
+                <div className="cell-sub">{s.points[0]?.date} → {s.points[s.points.length - 1]?.date}</div>
               </div>
             ))}
           </div>
-        </div>
+        </Panel>
       )}
 
-      {!data ? (
-        <p className="muted">Loading…</p>
-      ) : data.rows.length === 0 ? (
-        <p className="muted">No published posts yet. Publish something, then refresh.</p>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: "left", padding: "8px 10px" }}>Post</th>
-                <th style={{ textAlign: "left", padding: "8px 10px" }}>Where</th>
-                {columns.map((c) => <th key={c} style={{ textAlign: "right", padding: "8px 10px" }}>{label(c)}</th>)}
-                <th style={{ textAlign: "right", padding: "8px 10px" }}>Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r, i) => (
-                <tr key={r.postId + i} style={{ borderTop: "1px solid #e2e8f0" }}>
-                  <td style={{ padding: "8px 10px" }}>{r.caption || <span className="muted">No caption</span>}</td>
-                  <td style={{ padding: "8px 10px" }} className="mini">{r.provider} · {r.profile}</td>
-                  {columns.map((c) => (
-                    <td key={c} style={{ padding: "8px 10px", textAlign: "right" }}>
-                      {typeof r.metrics[c] === "number" ? fmt(r.metrics[c]!) : "—"}
-                    </td>
+      <Panel title="Posts" count={data?.rows.length} flush>
+        {!data ? <p className="muted" style={{ padding: 18, margin: 0 }}>Loading…</p>
+          : data.rows.length === 0 ? <EmptyState title="No published posts yet">Publish something, then refresh.</EmptyState>
+          : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Post</th><th>Where</th>
+                    {columns.map((c) => <th key={c} className="num">{label(c)}</th>)}
+                    <th className="num">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.map((r, i) => (
+                    <tr key={r.postId + i}>
+                      <td style={{ minWidth: 200 }}>{r.caption || <span className="muted">No caption</span>}</td>
+                      <td><span className="cell-sub" style={{ marginTop: 0 }}>{r.provider.charAt(0) + r.provider.slice(1).toLowerCase()} · {r.profile}</span></td>
+                      {columns.map((c) => <td key={c} className="num">{typeof r.metrics[c] === "number" ? fmt(r.metrics[c]!) : "—"}</td>)}
+                      <td className="num mini" style={{ whiteSpace: "nowrap" }}>{r.fetchedAt ? new Date(r.fetchedAt).toLocaleDateString(undefined, { dateStyle: "medium" }) : "never"}</td>
+                    </tr>
                   ))}
-                  <td style={{ padding: "8px 10px", textAlign: "right" }} className="mini">
-                    {r.fetchedAt ? new Date(r.fetchedAt).toLocaleString() : "never"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <p className="mini" style={{ marginTop: 16 }}>
-        Numbers come straight from each platform&apos;s official insights API at the last refresh. Recovered
-        posts without a known media id are not included.
-      </p>
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Panel>
+      <p className="mini">Numbers come straight from each platform&apos;s official insights API at the last refresh. Recovered posts without a known media id are not included.</p>
     </Shell>
   );
 }

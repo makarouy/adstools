@@ -150,3 +150,20 @@ test("platform-admin listAll + getAny project no token material", async () => {
   assert.equal(one.provider, "INSTAGRAM");
   assert.equal(one.publishedAt, null);
 });
+
+test("recheck of a Facebook post / YouTube / TikTok job queues the worker's status check and never publishes", async () => {
+  for (const phase of ["fb_post_started", "yt_upload_started", "tt_publish_started"]) {
+    const queued: string[] = [];
+    const job: any = {
+      id: `job-${phase}`, status: "NEEDS_RECONCILIATION", phase, providerContainerId: null,
+      postTarget: { id: "t", postId: "p", post: { workspaceId: "ws" }, socialProfile: { socialAccount: { provider: "FACEBOOK" }, metadata: {} } },
+    };
+    const prisma: any = { publishJob: { findFirst: async () => job } };
+    const workspaces: any = { requireMember: async () => undefined };
+    const svc = new ReconciliationService(prisma, workspaces, { enqueueReconcile: async (id: string) => { queued.push(id); } } as any);
+    const r = await svc.recheckAny(job.id, "admin");
+    assert.equal(r.providerStatus, "CHECK_QUEUED");
+    assert.equal(r.status, "NEEDS_RECONCILIATION");
+    assert.deepEqual(queued, [job.id]);
+  }
+});

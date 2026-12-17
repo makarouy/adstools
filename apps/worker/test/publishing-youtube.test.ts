@@ -97,12 +97,83 @@ test("YouTube scheduled: native publishAt → target SCHEDULED, no publishedAt y
   assert.equal(f.target.status, "SCHEDULED");
 });
 
-test("YouTube upload failure (PUT 500) → FAILED, not retried, no result", async () => {
+test("YouTube upload result unclear (PUT 500) and video not on channel → parked, uploaded once, no result", async () => {
   const f = makeFake({ scheduledAt: null });
   const calls = graph((_u, m) => (m === "PUT" ? { status: 500, json: { error: { message: "server" } } } : undefined));
   const r = await processPublishJob(f.prisma as any, "job1");
-  assert.equal(r.status, "failed"); // classifier → permanent (retryable=false), so returned not thrown
+  assert.equal(r.status, "needs_reconciliation");
   assert.equal(f.results.length, 0);
-  assert.equal(f.job.status, "FAILED");
+  assert.equal(f.job.status, "NEEDS_RECONCILIATION");
+  assert.equal(f.job.phase, "yt_upload_started");
+  assert.ok(f.job.phaseAt instanceof Date);
   assert.equal(calls.filter((c) => c.startsWith("PUT ")).length, 1, "upload attempted once, not retried");
+});
+
+/** Channel uploads playlist containing `items` (title, videoId, publishedAt). */
+function uploads(items: { title: string; videoId: string; publishedAt: string }[]) {
+  return (u: string, m: string): R | undefined => {
+    if (m === "GET" && u.includes("/youtube/v3/channels")) return { json: { items: [{ contentDetails: { relatedPlaylists: { uploads: "UU1" } } }] } };
+    if (m === "GET" && u.includes("/youtube/v3/playlistItems")) {
+      return { json: { items: items.map((i) => ({ snippet: { title: i.title, publishedAt: i.publishedAt }, contentDetails: { videoId: i.videoId } })) } };
+    }
+    return undefined;
+  };
+}
+
+test("YouTube upload result unclear but the video is on the channel → PUBLISHED with that id, no second upload", async () => {
+  const f = makeFake({ scheduledAt: null });
+  const look = uploads([{ title: "My Video", videoId: "VFOUND", publishedAt: new Date().toISOString() }]);
+  const calls = graph((u, m) => (m === "PUT" ? (() => { throw new TypeError("socket hang up"); }) : look(u, m)));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "succeeded");
+  assert.equal(f.results[0].providerPostId, "VFOUND");
+  assert.equal(calls.filter((c) => c.startsWith("PUT ")).length, 1);
+});
+
+test("YouTube re-run after an interrupted upload looks the video up and never uploads again", async () => {
+  const f = makeFake({ scheduledAt: null });
+  Object.assign(f.job, { status: "NEEDS_RECONCILIATION", phase: "yt_upload_started", phaseAt: new Date(Date.now() - 60_000), createdAt: new Date() });
+  const calls = graph(uploads([{ title: "My Video", videoId: "VLATE", publishedAt: new Date().toISOString() }]));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "succeeded");
+  assert.equal(f.results[0].providerPostId, "VLATE");
+  assert.equal(calls.filter((c) => c.startsWith("PUT ") || c.includes("/upload/youtube")).length, 0);
+});
+
+test("YouTube re-run: an older video with the same title doesn't count", async () => {
+  const f = makeFake({ scheduledAt: null });
+  Object.assign(f.job, { status: "NEEDS_RECONCILIATION", phase: "yt_upload_started", phaseAt: new Date(Date.now() - 60_000), createdAt: new Date() });
+  graph(uploads([{ title: "My Video", videoId: "VOLD", publishedAt: new Date(Date.now() - 86_400_000).toISOString() }]));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "needs_reconciliation");
+  assert.equal(f.results.length, 0);
+});
+
+test("YouTube re-run past the grace window with no video → FAILED as safe to publish again, phase cleared", async () => {
+  const f = makeFake({ scheduledAt: null });
+  Object.assign(f.job, { status: "NEEDS_RECONCILIATION", phase: "yt_upload_started", phaseAt: new Date(Date.now() - 3 * 3600_000), createdAt: new Date() });
+  const calls = graph(uploads([]));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "failed");
+  assert.match(r.error ?? "", /safe/);
+  assert.equal(f.job.phase, null);
+  assert.equal(calls.filter((c) => c.startsWith("PUT ")).length, 0);
+});
+
+test("YouTube revoked grant marks the account EXPIRED and fails without retry", async () => {
+  const f = makeFake({ scheduledAt: null });
+  mock((u) => (u.includes("oauth2.googleapis.com/token") ? { status: 400, json: { error: "invalid_grant", error_description: "Token has been expired or revoked." } } : { json: {} }));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "failed");
+  assert.deepEqual(f.accountUpdates.at(-1), { status: "EXPIRED" });
+});
+
+test("YouTube job for an EXPIRED account fails at once without calling Google", async () => {
+  const f = makeFake({ scheduledAt: null });
+  (f.target.socialProfile.socialAccount as any).status = "EXPIRED";
+  const calls = graph();
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "failed");
+  assert.match(r.error ?? "", /Reconnect/);
+  assert.equal(calls.length, 0);
 });

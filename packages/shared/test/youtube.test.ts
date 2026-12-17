@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import {
   getLoginUrl, exchangeCodeForToken, refreshAccessToken, getChannels,
   buildVideoResource, publishVideo, classifyYouTubeOutcome, YouTubeError,
+  getChannelStatus, getVideoStatuses,
 } from "../src/providers/youtube";
 import { classifyPublishOutcome } from "../src/providers/instagram";
 
@@ -145,4 +146,31 @@ test("classification: YouTubeError flows through both helpers", () => {
   // the worker's shared classifier recognizes the retryable flag too
   assert.equal(classifyPublishOutcome(retry), "retryable");
   assert.equal(classifyPublishOutcome(perm), "permanent");
+});
+
+test("getChannelStatus reads part=status for the connected channel only", async () => {
+  const calls = mock(() => ({ json: { items: [
+    { id: "UCother", snippet: { title: "Other" }, status: { privacyStatus: "public" } },
+    { id: "UC1", snippet: { title: "Brand" }, status: { privacyStatus: "public", isLinked: true, longUploadsStatus: "eligible", madeForKids: false } },
+  ] } }));
+  const c = await getChannelStatus("AT", "UC1");
+  assert.equal(c?.longUploadsStatus, "eligible");
+  assert.equal(c?.isLinked, true);
+  assert.match(calls[0].url, /part=snippet%2Cstatus/);
+  assert.equal(await getChannelStatus("AT", "UCmissing"), null);
+});
+
+test("getVideoStatuses maps uploadStatus/privacyStatus by id", async () => {
+  mock(() => ({ json: { items: [{ id: "V1", status: { privacyStatus: "private", uploadStatus: "processed" } }] } }));
+  const m = await getVideoStatuses("AT", ["V1", "V2"]);
+  assert.equal(m.get("V1")?.privacyStatus, "private");
+  assert.equal(m.has("V2"), false);
+});
+
+test("token-endpoint invalid_grant surfaces as reason invalid_grant", async () => {
+  mock(() => ({ status: 400, json: { error: "invalid_grant", error_description: "Token has been expired or revoked." } }));
+  await assert.rejects(
+    refreshAccessToken({ clientId: "c", clientSecret: "s", refreshToken: "r" }),
+    (e: unknown) => e instanceof YouTubeError && (e as YouTubeError & { reason?: string }).reason === "invalid_grant",
+  );
 });

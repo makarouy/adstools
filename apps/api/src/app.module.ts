@@ -10,6 +10,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
 import { BillingModule } from "./billing/billing.module";
 import { SocialModule } from "./social/social.module";
 import { MediaModule } from "./media/media.module";
+import { AdsModule } from "./ads/ads.module";
 import { PublishingModule } from "./publishing/publishing.module";
 import { EngagementModule } from "./engagement/engagement.module";
 import { ReconciliationModule } from "./reconciliation/reconciliation.module";
@@ -34,6 +35,7 @@ import { SettingsModule } from "./settings/settings.service";
     BillingModule,
     SocialModule,
     MediaModule,
+    AdsModule,
     PublishingModule,
     EngagementModule,
     ReconciliationModule,

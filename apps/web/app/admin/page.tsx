@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../lib/api";
+import { DeploymentPanel, TestAlert } from "./deployment";
+import { Shell } from "../dashboard/shell";
+import { EmptyState, PageHeader, Panel, StatStrip } from "../dashboard/ui";
 
 type Overview = Awaited<ReturnType<typeof api.adminOverview>>;
 type User = Awaited<ReturnType<typeof api.adminUsers>>[number];
@@ -14,6 +17,7 @@ const money = (c: number) => `$${(c / 100).toLocaleString(undefined, { minimumFr
 
 export default function AdminPage() {
   const router = useRouter();
+  const [tab, setTab] = useState<"overview" | "integrations" | "health" | "recon" | "users" | "workspaces">("overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -62,7 +66,9 @@ export default function AdminPage() {
       setReconNote(
         r.reconciled
           ? `Job ${jobId.slice(0, 8)}: recovered (provider ${r.providerStatus}${r.alreadyRecovered ? ", already recovered" : ""}).`
-          : `Job ${jobId.slice(0, 8)}: still ${r.providerStatus} — kept for reconciliation.`,
+          : r.providerStatus === "CHECK_QUEUED"
+            ? `Job ${jobId.slice(0, 8)}: status check queued. Refresh in a few seconds to see the result.`
+            : `Job ${jobId.slice(0, 8)}: still ${r.providerStatus} — kept for reconciliation.`,
       );
       await load();
     } catch (e) {
@@ -77,170 +83,192 @@ export default function AdminPage() {
     load();
   }, [router, load]);
 
-  const tile = (label: string, value: string | number) => (
-    <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px" }}>
-      <div className="mini">{label}</div>
-      <div style={{ fontSize: 24, fontWeight: 700 }}>{value}</div>
-    </div>
-  );
+
+  const groups = Object.entries(settings.reduce<Record<string, Setting[]>>((acc, s) => { (acc[s.group] ??= []).push(s); return acc; }, {}));
+  const TABS = [
+    { id: "overview", label: "Overview" },
+    { id: "integrations", label: "Integrations" },
+    { id: "health", label: "Deployment & health" },
+    { id: "recon", label: `Reconciliation${recon.length ? ` (${recon.length})` : ""}` },
+    { id: "users", label: "Users" },
+    { id: "workspaces", label: "Workspaces" },
+  ] as const;
+  const yes = (v: boolean) => <span className={`pill ${v ? "success" : ""}`}>{v ? "Yes" : "No"}</span>;
 
   return (
-    <main style={{ maxWidth: 1100, margin: "0 auto", padding: 24 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>Platform admin</h1>
-        <a href="/dashboard" className="mini">← Back to app</a>
-      </div>
-
+    <Shell active="admin">
+      <PageHeader title="Platform admin" description="Health, API keys, publishing queue, users and workspaces for the whole platform." />
       {error && <p className="err">{error} {error.includes("admin") && "(you need platform-admin access)"}</p>}
 
-      {overview && (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px,1fr))", gap: 12, margin: "16px 0" }}>
-            {tile("Users", overview.totals.users)}
-            {tile("Workspaces", overview.totals.workspaces)}
-            {tile("Posts", overview.totals.posts)}
-            {tile("Paying customers", overview.totals.payingCustomers)}
-            {tile("Revenue", money(overview.totals.revenueCents))}
-            {tile("Needs reconciliation", overview.needsReconciliation)}
-          </div>
+      <div className="segmented page-tabs" role="tablist" aria-label="Admin sections">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
 
-          <h2 style={{ fontSize: 16 }}>Publishing queue</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
-            {Object.entries(overview.queue).map(([k, v]) => (
-              <span key={k} className="mini" style={{ border: "1px solid #e2e8f0", borderRadius: 6, padding: "3px 8px" }}>{k}: {v}</span>
-            ))}
-          </div>
-          {overview.recentFailures.length > 0 && (
-            <details style={{ marginBottom: 20 }}>
-              <summary className="mini">Recent failures ({overview.recentFailures.length})</summary>
-              <ul className="mini">
-                {overview.recentFailures.map((f) => <li key={f.id}>{new Date(f.at).toLocaleString()} — {f.error ?? "—"}</li>)}
-              </ul>
-            </details>
-          )}
+      {tab === "overview" && overview && (
+        <>
+          <StatStrip items={[
+            { label: "Users", value: overview.totals.users },
+            { label: "Workspaces", value: overview.totals.workspaces, tone: "info" },
+            { label: "Posts", value: overview.totals.posts },
+            { label: "Paying customers", value: overview.totals.payingCustomers, tone: "success" },
+            { label: "Revenue", value: money(overview.totals.revenueCents), tone: "success" },
+            { label: "Needs reconciliation", value: overview.needsReconciliation, tone: overview.needsReconciliation ? "warn" : undefined },
+          ]} />
+          <Panel title="Publishing queue">
+            <div className="queue-row">
+              {Object.entries(overview.queue).map(([k, v]) => (
+                <div key={k} className="queue-cell"><span>{k.charAt(0).toUpperCase() + k.slice(1)}</span><strong>{v}</strong></div>
+              ))}
+            </div>
+            {overview.recentFailures.length > 0 && (
+              <details style={{ marginTop: 14 }}>
+                <summary className="mini">Recent failures ({overview.recentFailures.length})</summary>
+                <ul className="mini">
+                  {overview.recentFailures.map((f) => <li key={f.id}>{new Date(f.at).toLocaleString()} — {f.error ?? "—"}</li>)}
+                </ul>
+              </details>
+            )}
+          </Panel>
         </>
       )}
 
-      <h2 style={{ fontSize: 16 }}>Integrations</h2>
-      <p className="mini">Set your API keys here instead of editing <code>.env</code>. Secrets are stored encrypted and never shown back — a configured field shows ✓; leave a field blank to keep the current value, or type a new one to replace it.</p>
-      {settingsNote && <p className="mini" style={{ color: "#2563eb" }}>{settingsNote}</p>}
-      {Object.entries(settings.reduce<Record<string, Setting[]>>((acc, s) => { (acc[s.group] ??= []).push(s); return acc; }, {})).map(([group, items]) => (
-        <div key={group} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, marginBottom: 10 }}>
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>{group}</div>
-          <div style={{ display: "grid", gap: 8 }}>
-            {items.map((s) => (
-              <label key={s.key} style={{ display: "grid", gridTemplateColumns: "220px 1fr auto", gap: 10, alignItems: "center" }}>
-                <span className="mini" style={{ fontFamily: "monospace" }}>{s.key}</span>
-                <input
-                  type={s.secret ? "password" : "text"}
-                  placeholder={s.secret ? (s.configured ? "•••••••• (set — type to replace)" : "not set") : (s.value ?? "not set")}
-                  value={draft[s.key] ?? ""}
-                  onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))}
-                />
-                <span className="mini" title={`source: ${s.source}`} style={{ color: s.configured ? "#16a34a" : "#94a3b8" }}>
-                  {s.configured ? `✓ ${s.source}` : "—"}
-                </span>
-              </label>
-            ))}
+      {tab === "integrations" && (
+        <>
+          <p className="mini" style={{ marginTop: 0 }}>Set API keys here instead of editing <code>.env</code>. Secrets are stored encrypted and never shown back. Leave a field blank to keep its current value, or type a new one to replace it.</p>
+          {settingsNote && <p className="ok">{settingsNote}</p>}
+          <div className="settings-grid">
+            {groups.map(([group, items]) => {
+              const done = items.filter((s) => s.configured).length;
+              return (
+                <Panel key={group} title={group} tools={<span className={`pill ${done === items.length ? "success" : done ? "warn" : ""}`}>{done}/{items.length} set</span>}>
+                  <div className="setting-list">
+                    {items.map((s) => (
+                      <label key={s.key} className="setting-row">
+                        <span className="setting-key">{s.key}</span>
+                        <input
+                          type={s.secret ? "password" : "text"}
+                          placeholder={s.secret ? (s.configured ? "•••••••• (set — type to replace)" : "not set") : (s.value ?? "not set")}
+                          value={draft[s.key] ?? ""}
+                          onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))}
+                        />
+                        <span className="cell-sub" title={`source: ${s.source}`} style={{ color: s.configured ? "var(--success)" : "var(--muted)" }}>
+                          {s.configured ? `Set (${s.source})` : "Not set"}{s.hint ? ` · ${s.hint}` : ""}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {group.startsWith("Email") && <TestEmail />}
+                  {group === "Monitoring" && <TestAlert />}
+                </Panel>
+              );
+            })}
           </div>
-          {group.startsWith("Email") && <TestEmail />}
-        </div>
-      ))}
-      <button onClick={saveSettings} disabled={savingSettings} style={{ width: "auto", marginBottom: 24 }}>
-        {savingSettings ? "Saving…" : "Save integrations"}
-      </button>
-
-      <h2 style={{ fontSize: 16 }}>Reconciliation</h2>
-      <p className="mini">Ambiguous Instagram publishes awaiting a provider status check. Recheck asks Meta for the container status; it never re-publishes.</p>
-      {reconNote && <p className="mini" style={{ color: "#2563eb" }}>{reconNote}</p>}
-      {recon.length === 0 ? (
-        <p className="muted">Nothing awaiting reconciliation. 🎉</p>
-      ) : (
-        <div style={{ overflowX: "auto", marginBottom: 24 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead><tr>{["Post", "Provider", "Profile", "Container", "Attempts", "Last error", "Created", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
-            <tbody>
-              {recon.map((j) => (
-                <tr key={j.jobId} style={{ borderTop: "1px solid #e2e8f0" }}>
-                  <td style={{ padding: "6px 8px" }}>{j.post.caption || <span className="muted">No caption</span>}</td>
-                  <td style={{ padding: "6px 8px" }}>{j.provider}</td>
-                  <td style={{ padding: "6px 8px" }}>{j.profile.name}</td>
-                  <td style={{ padding: "6px 8px" }} className="mini">{j.providerContainerId ?? "—"}</td>
-                  <td style={{ padding: "6px 8px" }}>{j.attempts}</td>
-                  <td style={{ padding: "6px 8px" }} className="mini">{j.lastError ?? "—"}</td>
-                  <td style={{ padding: "6px 8px" }} className="mini">{new Date(j.createdAt).toLocaleString()}</td>
-                  <td style={{ padding: "6px 8px" }}>
-                    <button style={{ width: "auto" }} disabled={recheckingId === j.jobId} onClick={() => recheck(j.jobId)}>
-                      {recheckingId === j.jobId ? "Checking…" : "Recheck status"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          <div className="sticky-save">
+            <span className="mini">Changes apply after saving.</span>
+            <button onClick={saveSettings} disabled={savingSettings}>{savingSettings ? "Saving…" : "Save integrations"}</button>
+          </div>
+        </>
       )}
 
-      <h2 style={{ fontSize: 16 }}>Users</h2>
-      <div style={{ overflowX: "auto", marginBottom: 24 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead><tr>{["Name", "Email", "Status", "WS", "Verified", "2FA", "Admin", "Joined"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id} style={{ borderTop: "1px solid #e2e8f0" }}>
-                <td style={{ padding: "6px 8px" }}>{u.name}</td>
-                <td style={{ padding: "6px 8px" }}>{u.email}</td>
-                <td style={{ padding: "6px 8px" }}>{u.status}</td>
-                <td style={{ padding: "6px 8px" }}>{u.workspaces}</td>
-                <td style={{ padding: "6px 8px" }}>{u.emailVerified ? "✓" : "—"}</td>
-                <td style={{ padding: "6px 8px" }}>{u.twoFactor ? "✓" : "—"}</td>
-                <td style={{ padding: "6px 8px" }}>{u.isPlatformAdmin ? "✓" : "—"}</td>
-                <td style={{ padding: "6px 8px" }} className="mini">{new Date(u.createdAt).toLocaleDateString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {tab === "health" && <Panel title="Deployment & health"><DeploymentPanel /></Panel>}
 
-      <h2 style={{ fontSize: 16 }}>Workspaces</h2>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead><tr>{["Name", "Slug", "Plan", "Members", "Posts", "Accounts", "Created"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
-          <tbody>
-            {workspaces.map((w) => (
-              <tr key={w.id} style={{ borderTop: "1px solid #e2e8f0" }}>
-                <td style={{ padding: "6px 8px" }}>{w.name}</td>
-                <td style={{ padding: "6px 8px" }} className="mini">{w.slug}</td>
-                <td style={{ padding: "6px 8px" }}>
-                  <select
-                    aria-label={`Plan for ${w.name}`}
-                    value={w.plan}
-                    onChange={async (e) => {
-                      const planCode = e.target.value;
-                      try {
-                        await api.adminSetWorkspacePlan(w.id, planCode);
-                        setWorkspaces((list) => list.map((x) => (x.id === w.id ? { ...x, plan: planCode } : x)));
-                      } catch (err) {
-                        setError(err instanceof ApiError ? err.message : "Couldn't change the plan");
-                      }
-                    }}
-                  >
-                    {w.plan === "custom" && <option value="custom" disabled>Custom</option>}
-                    <option value="free">Free</option>
-                    <option value="pro">Pro</option>
-                    <option value="business">Business</option>
-                  </select>
-                </td>
-                <td style={{ padding: "6px 8px" }}>{w.members}</td>
-                <td style={{ padding: "6px 8px" }}>{w.posts}</td>
-                <td style={{ padding: "6px 8px" }}>{w.accounts}</td>
-                <td style={{ padding: "6px 8px" }} className="mini">{new Date(w.createdAt).toLocaleDateString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </main>
+      {tab === "recon" && (
+        <Panel title="Reconciliation" count={recon.length} flush>
+          <p className="mini" style={{ padding: "12px 18px 0", margin: 0 }}>Publishes whose result was unclear, waiting for a provider status check. Recheck only asks the provider what happened; it never publishes again. The worker also rechecks these every minute.</p>
+          {reconNote && <p className="ok" style={{ padding: "0 18px" }}>{reconNote}</p>}
+          {recon.length === 0 ? <EmptyState title="Nothing awaiting reconciliation">Every publish has a confirmed result.</EmptyState> : (
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Post</th><th>Provider</th><th>Profile</th><th>Container</th><th className="num">Attempts</th><th>Last error</th><th>Created</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                <tbody>
+                  {recon.map((j) => (
+                    <tr key={j.jobId}>
+                      <td>{j.post.caption || <span className="muted">No caption</span>}</td>
+                      <td>{j.provider}</td>
+                      <td>{j.profile.name}</td>
+                      <td className="mini">{j.providerContainerId ?? "—"}</td>
+                      <td className="num">{j.attempts}</td>
+                      <td className="mini">{j.lastError ?? "—"}</td>
+                      <td className="mini" style={{ whiteSpace: "nowrap" }}>{new Date(j.createdAt).toLocaleString()}</td>
+                      <td><div className="row-actions">
+                        <button className="mini-btn" disabled={recheckingId === j.jobId} onClick={() => recheck(j.jobId)}>{recheckingId === j.jobId ? "Checking…" : "Recheck status"}</button>
+                      </div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {tab === "users" && (
+        <Panel title="Users" count={users.length} flush>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>User</th><th>Status</th><th className="num">Workspaces</th><th>Email confirmed</th><th>2FA</th><th>Admin</th><th>Joined</th></tr></thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.id}>
+                    <td><span className="cell-main"><span className="avatar">{(u.name || u.email).slice(0, 1).toUpperCase()}</span><span><strong>{u.name}</strong><span className="cell-sub">{u.email}</span></span></span></td>
+                    <td><span className={`pill ${u.status === "ACTIVE" ? "success" : "warn"}`}>{u.status.charAt(0) + u.status.slice(1).toLowerCase()}</span></td>
+                    <td className="num">{u.workspaces}</td>
+                    <td>{yes(u.emailVerified)}</td>
+                    <td>{yes(u.twoFactor)}</td>
+                    <td>{yes(u.isPlatformAdmin)}</td>
+                    <td className="mini" style={{ whiteSpace: "nowrap" }}>{new Date(u.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      {tab === "workspaces" && (
+        <Panel title="Workspaces" count={workspaces.length} flush>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Workspace</th><th>Plan</th><th className="num">Members</th><th className="num">Posts</th><th className="num">Accounts</th><th>Created</th></tr></thead>
+              <tbody>
+                {workspaces.map((w) => (
+                  <tr key={w.id}>
+                    <td><strong>{w.name}</strong><span className="cell-sub">{w.slug}</span></td>
+                    <td>
+                      <select
+                        aria-label={`Plan for ${w.name}`}
+                        value={w.plan}
+                        style={{ width: "auto" }}
+                        onChange={async (e) => {
+                          const planCode = e.target.value;
+                          try {
+                            await api.adminSetWorkspacePlan(w.id, planCode);
+                            setWorkspaces((list) => list.map((x) => (x.id === w.id ? { ...x, plan: planCode } : x)));
+                          } catch (err) {
+                            setError(err instanceof ApiError ? err.message : "Couldn't change the plan");
+                          }
+                        }}
+                      >
+                        {w.plan === "custom" && <option value="custom" disabled>Custom</option>}
+                        <option value="free">Free</option>
+                        <option value="pro">Pro</option>
+                        <option value="business">Business</option>
+                      </select>
+                    </td>
+                    <td className="num">{w.members}</td>
+                    <td className="num">{w.posts}</td>
+                    <td className="num">{w.accounts}</td>
+                    <td className="mini" style={{ whiteSpace: "nowrap" }}>{new Date(w.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+    </Shell>
   );
 }
 

@@ -49,7 +49,7 @@ export class EngagementService {
   async createRule(workspaceId: string, userId: string, dto: CreateRuleDto) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const profile = await this.prisma.socialProfile.findFirst({
-      where: { id: dto.socialProfileId, socialAccount: { workspaceId } },
+      where: { id: dto.socialProfileId, socialAccount: { workspaceId, status: { not: "REMOVED" } } },
     });
     if (!profile) throw new BadRequestException("Page not in this workspace");
     const count = await this.prisma.autoReplyRule.count({ where: { workspaceId } });

@@ -108,6 +108,9 @@ jobs:
           exit 1
       - name: End-to-end test
         run: E2E_BASE=http://$HOST E2E_MAILPIT_URL=http://localhost:8025 E2E_FIXTURE_BASE=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/e2e/fixtures pnpm exec tsx e2e/run.ts
+      # Real backup → restore into a scratch database → exact row counts of every table.
+      - name: Backup and restore drill
+        run: bash infrastructure/scripts/verify-backup.sh
       - name: Install Chromium for the browser check
         if: always()
         run: pnpm exec playwright install --with-deps chromium

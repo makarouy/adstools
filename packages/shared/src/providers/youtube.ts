@@ -45,10 +45,15 @@ export class YouTubeError extends Error {
 }
 
 interface GoogleErrBody {
-  error?: { message?: string; code?: number; errors?: { reason?: string }[]; status?: string };
+  /** API errors are an object; OAuth token-endpoint errors are a string code (e.g. "invalid_grant"). */
+  error?: { message?: string; code?: number; errors?: { reason?: string }[]; status?: string } | string;
+  error_description?: string;
 }
 
 function toError(body: GoogleErrBody | null, status: number): YouTubeError {
+  if (typeof body?.error === "string") {
+    return new YouTubeError(`${body.error}${body.error_description ? `: ${body.error_description}` : ""}`, status, body.error);
+  }
   const e = body?.error;
   const reason = e?.errors?.[0]?.reason;
   const msg = e?.message || `YouTube API error (HTTP ${status})`;
@@ -57,12 +62,13 @@ function toError(body: GoogleErrBody | null, status: number): YouTubeError {
 
 /* ----------------------------- OAuth ----------------------------- */
 
-export function getLoginUrl(opts: { clientId: string; redirectUri: string; state: string }): string {
+export function getLoginUrl(opts: { clientId: string; redirectUri: string; state: string; scopes?: string[]; loginHint?: string }): string {
   const u = new URL(OAUTH_AUTH);
   u.searchParams.set("client_id", opts.clientId);
   u.searchParams.set("redirect_uri", opts.redirectUri);
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", YOUTUBE_SCOPES.join(" "));
+  u.searchParams.set("scope", (opts.scopes ?? YOUTUBE_SCOPES).join(" "));
+  if (opts.loginHint) u.searchParams.set("login_hint", opts.loginHint);
   u.searchParams.set("access_type", "offline"); // request a refresh token
   u.searchParams.set("prompt", "consent");
   u.searchParams.set("include_granted_scopes", "true");
@@ -143,11 +149,77 @@ export async function getChannels(accessToken: string): Promise<YouTubeChannel[]
   return (body.items ?? []).map((c) => ({ id: c.id, title: c.snippet?.title ?? c.id }));
 }
 
+export interface ChannelStatus {
+  id: string;
+  title: string;
+  /** Channels use "public" or "private". */
+  privacyStatus: string | null;
+  isLinked: boolean | null;
+  /** allowed | eligible | disallowed | longUploadsUnspecified (non-owner requests). */
+  longUploadsStatus: string | null;
+  madeForKids: boolean | null;
+}
+
+/** channels.list(part=snippet,status) for one of the authorized user's channels; null if not accessible. */
+export async function getChannelStatus(accessToken: string, channelId: string): Promise<ChannelStatus | null> {
+  const u = new URL(`${API}/channels`);
+  u.searchParams.set("part", "snippet,status");
+  u.searchParams.set("mine", "true");
+  const res = await fetch(u, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const body = (await res.json().catch(() => null)) as
+    | ({ items?: { id: string; snippet?: { title?: string }; status?: { privacyStatus?: string; isLinked?: boolean; longUploadsStatus?: string; madeForKids?: boolean } }[] } & GoogleErrBody)
+    | null;
+  if (!res.ok || !body || body.error) throw toError(body as GoogleErrBody | null, res.status);
+  const c = (body.items ?? []).find((x) => x.id === channelId);
+  if (!c) return null;
+  return {
+    id: c.id,
+    title: c.snippet?.title ?? c.id,
+    privacyStatus: c.status?.privacyStatus ?? null,
+    isLinked: c.status?.isLinked ?? null,
+    longUploadsStatus: c.status?.longUploadsStatus ?? null,
+    madeForKids: c.status?.madeForKids ?? null,
+  };
+}
+
+export interface VideoStatusInfo {
+  privacyStatus: string | null;
+  uploadStatus: string | null;
+  failureReason: string | null;
+  rejectionReason: string | null;
+}
+
+/** videos.list(part=status) for the owner's videos; missing ids are absent from the map. */
+export async function getVideoStatuses(accessToken: string, videoIds: string[]): Promise<Map<string, VideoStatusInfo>> {
+  const out = new Map<string, VideoStatusInfo>();
+  if (!videoIds.length) return out;
+  const u = new URL(`${API}/videos`);
+  u.searchParams.set("part", "status");
+  u.searchParams.set("id", videoIds.slice(0, 50).join(","));
+  const res = await fetch(u, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const body = (await res.json().catch(() => null)) as
+    | ({ items?: { id: string; status?: { privacyStatus?: string; uploadStatus?: string; failureReason?: string; rejectionReason?: string } }[] } & GoogleErrBody)
+    | null;
+  if (!res.ok || !body || body.error) throw toError(body as GoogleErrBody | null, res.status);
+  for (const v of body.items ?? []) {
+    out.set(v.id, {
+      privacyStatus: v.status?.privacyStatus ?? null,
+      uploadStatus: v.status?.uploadStatus ?? null,
+      failureReason: v.status?.failureReason ?? null,
+      rejectionReason: v.status?.rejectionReason ?? null,
+    });
+  }
+  return out;
+}
+
 /* --------------------------- Publishing --------------------------- */
 
 export type YouTubePrivacy = "public" | "unlisted" | "private";
 
 export interface YouTubeUploadInput {
+  /** Called after YouTube opens the upload session, right before bytes are sent.
+   * From this point a failure may still have created the video. */
+  onSessionStarted?: () => Promise<void>;
   accessToken: string;
   title: string;
   description?: string;
@@ -215,6 +287,7 @@ export async function publishVideo(input: YouTubeUploadInput): Promise<YouTubeUp
   }
   const sessionUrl = startRes.headers.get("location") || startRes.headers.get("Location");
   if (!sessionUrl) throw new YouTubeError("YouTube did not return a resumable upload URL.", startRes.status);
+  await input.onSessionStarted?.();
 
   // Step 2 — upload the bytes. A failure here is NOT auto-retried: the upload
   // may have partially/fully registered and YouTube has no container-style
@@ -248,6 +321,48 @@ export async function publishVideo(input: YouTubeUploadInput): Promise<YouTubeUp
     throw e;
   }
   return { providerPostId: putBody.id, permalink: `https://www.youtube.com/watch?v=${putBody.id}` };
+}
+
+/** True when an upload error leaves it unclear whether the video was created. */
+export function isAmbiguousUploadError(err: unknown): boolean {
+  if (!(err instanceof YouTubeError)) return true; // network/abort around the upload
+  return err.reason === "uploadInterrupted" || err.httpStatus === undefined || err.httpStatus >= 500;
+}
+
+/**
+ * Find a video in the channel's uploads playlist added after `since` with this
+ * exact title — resolves an unclear upload instead of uploading again.
+ * playlistItems.list costs 1 quota unit (search.list would cost 100).
+ */
+export async function findRecentUpload(
+  accessToken: string,
+  opts: { since: Date; title: string },
+): Promise<{ id: string } | null> {
+  const ch = new URL(`${API}/channels`);
+  ch.searchParams.set("part", "contentDetails");
+  ch.searchParams.set("mine", "true");
+  const chRes = await fetch(ch, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const chBody = (await chRes.json().catch(() => null)) as
+    | ({ items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] } & GoogleErrBody)
+    | null;
+  if (!chRes.ok || !chBody || chBody.error) throw toError(chBody as GoogleErrBody | null, chRes.status);
+  const uploads = chBody.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploads) return null;
+  const pl = new URL(`${API}/playlistItems`);
+  pl.searchParams.set("part", "snippet,contentDetails");
+  pl.searchParams.set("playlistId", uploads);
+  pl.searchParams.set("maxResults", "25");
+  const plRes = await fetch(pl, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const plBody = (await plRes.json().catch(() => null)) as
+    | ({ items?: { snippet?: { title?: string; publishedAt?: string }; contentDetails?: { videoId?: string } }[] } & GoogleErrBody)
+    | null;
+  if (!plRes.ok || !plBody || plBody.error) throw toError(plBody as GoogleErrBody | null, plRes.status);
+  const want = opts.title.trim();
+  const hit = (plBody.items ?? []).find((i) =>
+    (i.snippet?.title ?? "").trim() === want &&
+    !!i.contentDetails?.videoId &&
+    (!i.snippet?.publishedAt || Date.parse(i.snippet.publishedAt) >= opts.since.getTime()));
+  return hit?.contentDetails?.videoId ? { id: hit.contentDetails.videoId } : null;
 }
 
 /** True for a streaming body (web ReadableStream or Node stream), which Node's

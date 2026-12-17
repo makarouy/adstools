@@ -137,10 +137,7 @@ export default function CalendarPage() {
   return (
     <Shell active="calendar">
       <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Content calendar</h1>
-        </div>
+        <div className="ph-text"><h1>Content calendar</h1><p>Everything scheduled and published. Drag a post to another day to move it.</p></div>
         <div style={{ display: "flex", gap: 8 }}>
           {(["month", "week", "day"] as View[]).map((v) => (
             <button key={v} className={v === view ? "" : "ghost"} onClick={() => setView(v)} style={{ width: "auto", textTransform: "capitalize" }}>
@@ -161,7 +158,7 @@ export default function CalendarPage() {
       {items === null ? (
         <p className="muted">Loading…</p>
       ) : view === "month" || view === "week" ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
             <div key={d} className="mini" style={{ textAlign: "center", fontWeight: 600 }}>{d}</div>
           ))}
@@ -178,8 +175,8 @@ export default function CalendarPage() {
                 onDrop={(e) => { e.preventDefault(); void dropOnDay(d); }}
                 style={{
                   minHeight: 92, borderRadius: 8, padding: 6,
-                  border: isOver ? "2px dashed #2563eb" : "1px solid #e2e8f0",
-                  background: isOver ? "#eff6ff" : sameDay(d, new Date()) ? "#f1f5f9" : "#fff",
+                  border: isOver ? "2px dashed var(--accent-ink)" : sameDay(d, new Date()) ? "1px solid var(--accent)" : "1px solid var(--border)",
+                  background: isOver ? "var(--accent-soft)" : sameDay(d, new Date()) ? "var(--accent-soft)" : "var(--surface-2)",
                   opacity: dim ? 0.5 : 1,
                 }}
               >

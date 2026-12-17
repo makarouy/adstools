@@ -9,3 +9,7 @@ coverage
 .DS_Store
 *.log
 apps/api/prisma/*.db
+.turbo
+*.tsbuildinfo
+apps/web/demo/dist/
+apps/web/out/

@@ -55,8 +55,8 @@ function Reset() {
         </h1>
         {done ? (
           <>
-            <p style={{ color: "#c9d4ea" }}>{done}</p>
-            <p style={{ marginTop: 20 }}><a href="/login" style={{ color: "#8da2ff" }}>Back to sign in</a></p>
+            <p style={{ color: "var(--ink-2)" }}>{done}</p>
+            <p style={{ marginTop: 20 }}><a href="/login" style={{ color: "var(--accent-ink)" }}>Back to sign in</a></p>
           </>
         ) : token ? (
           <form onSubmit={setNewPassword} style={{ display: "grid", gap: 14 }}>
@@ -68,19 +68,19 @@ function Reset() {
               Repeat new password
               <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </label>
-            {error && <p style={{ color: "#ff8097" }}>{error}</p>}
+            {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
             <button disabled={busy}>{busy ? "Please wait…" : "Change password"}</button>
           </form>
         ) : (
           <form onSubmit={requestLink} style={{ display: "grid", gap: 14 }}>
-            <p style={{ color: "#9cabc7", margin: 0 }}>Enter your account email and we'll send you a link to set a new password.</p>
+            <p style={{ color: "var(--muted)", margin: 0 }}>Enter your account email and we'll send you a link to set a new password.</p>
             <label style={field}>
               Email
               <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
-            {error && <p style={{ color: "#ff8097" }}>{error}</p>}
+            {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
             <button disabled={busy || !email}>{busy ? "Please wait…" : "Send reset link"}</button>
-            <p style={{ margin: 0 }}><a href="/login" style={{ color: "#8da2ff" }}>Back to sign in</a></p>
+            <p style={{ margin: 0 }}><a href="/login" style={{ color: "var(--accent-ink)" }}>Back to sign in</a></p>
           </form>
         )}
       </section>

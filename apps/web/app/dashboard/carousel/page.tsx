@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
 import { AddMedia, MediaRow, mediaBusy, readyIds, startUpload, type MediaItem } from "../add-media";
+import { CarouselAdEditor } from "./ad-editor";
 
 /**
  * Carousel Editor. Slides are ordered MediaAssets (images/videos) stored via
@@ -12,7 +13,7 @@ import { AddMedia, MediaRow, mediaBusy, readyIds, startUpload, type MediaItem } 
  * queues anything. Mirror of the shared capability table for instant feedback.
  */
 const CAP: Record<string, { min: number; max: number; image: boolean; video: boolean; mixed: boolean; note: string }> = {
-  facebook: { min: 2, max: 10, image: true, video: false, mixed: false, note: "Up to 10 photos (organic video carousels are ads-only)." },
+  facebook: { min: 2, max: 10, image: true, video: false, mixed: false, note: "Up to 10 photos. Videos and buttons: use the \"Carousel ad\" tab." },
   instagram: { min: 2, max: 10, image: true, video: true, mixed: true, note: "2–10 items, photos and videos can be mixed." },
   tiktok: { min: 2, max: 35, image: true, video: false, mixed: false, note: "Photo carousel only (2–35 images)." },
   youtube: { min: 0, max: 0, image: false, video: false, mixed: false, note: "YouTube has no carousel." },
@@ -35,6 +36,9 @@ function validate(platform: string, types: string[]): string[] {
 
 export default function CarouselPage() {
   const router = useRouter();
+  // "Post" publishes an organic carousel; "Carousel ad" creates a paused ad with buttons in an ad account.
+  const [mode, setMode] = useState<"post" | "ad">("post");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("mode") === "ad") setMode("ad"); }, []);
   const [profiles, setProfiles] = useState<{ id: string; name: string; platform: string }[]>([]);
   const [targets, setTargets] = useState<Set<string>>(new Set());
   const [slides, setSlides] = useState<MediaItem[]>([]);
@@ -48,7 +52,7 @@ export default function CarouselPage() {
 
   useEffect(() => {
     if (!auth.access || !auth.workspace) { router.push("/login"); return; }
-    api.listAccounts(auth.workspace).then((accts) => {
+    api.listVisibleAccounts(auth.workspace).then((accts) => {
       const ps = accts.flatMap((a) => a.profiles.map((p) => ({ id: p.id, name: p.name, platform: a.provider.toLowerCase() })));
       setProfiles(ps);
       if (ps[0]) setTargets(new Set([ps[0].id]));
@@ -88,16 +92,35 @@ export default function CarouselPage() {
     finally { setBusy(""); }
   }
 
+  const tabs = (
+    <div role="tablist" aria-label="Carousel type" style={{ display: "flex", gap: 6, margin: "4px 0 14px" }}>
+      {([["post", "Post (photos / Instagram mix)"], ["ad", "Carousel with buttons"]] as const).map(([m, label]) => (
+        <button key={m} role="tab" type="button" aria-selected={mode === m} className={mode === m ? undefined : "ghost"}
+          onClick={() => { setMode(m); router.replace(m === "ad" ? "/dashboard/carousel?mode=ad" : "/dashboard/carousel"); }}>{label}</button>
+      ))}
+    </div>
+  );
+  if (mode === "ad") {
+    return (
+      <Shell active="carousel">
+        <div className="head"><div className="ph-text"><h1>Carousel editor</h1><p>Swipeable posts: photo carousels for Pages and Instagram, or cards with Follow / Like Page buttons.</p></div></div>
+        {tabs}
+        <CarouselAdEditor />
+      </Shell>
+    );
+  }
+
   return (
     <Shell active="carousel">
       <div className="head">
-        <div><span className="eyebrow">COMPOSE</span><h1>Carousel editor</h1></div>
+        <div className="ph-text"><h1>Carousel editor</h1><p>Swipeable posts: photo carousels for Pages and Instagram, or cards with Follow / Like Page buttons.</p></div>
         <div style={{ display: "flex", gap: 8 }}>
           <button className="ghost" disabled={!!busy} onClick={() => go(true)}>{busy === "draft" ? "Saving…" : "Save draft"}</button>
           <button disabled={!!busy} onClick={() => go(false)}>{busy === "publish" ? "Publishing…" : schedule ? "Schedule" : "Publish"}</button>
         </div>
       </div>
 
+      {tabs}
       {msg && <p className={msg.t === "err" ? "err" : "ok"}>{msg.m}</p>}
 
       <div className="two">
@@ -133,7 +156,7 @@ export default function CarouselPage() {
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <input value={hashtag} onChange={(e) => setHashtag(e.target.value)} placeholder="Add a hashtag" style={inp}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const t = hashtag.trim().replace(/^#/, ""); if (t) setCaption((c) => `${c}${c && !c.endsWith(" ") ? " " : ""}#${t} `); setHashtag(""); } }} />
-            <button type="button" style={{ background: "#1a2540" }} onClick={() => { const t = hashtag.trim().replace(/^#/, ""); if (t) setCaption((c) => `${c}${c && !c.endsWith(" ") ? " " : ""}#${t} `); setHashtag(""); }}>Add #</button>
+            <button type="button" className="ghost" style={{ whiteSpace: "nowrap" }} onClick={() => { const t = hashtag.trim().replace(/^#/, ""); if (t) setCaption((c) => `${c}${c && !c.endsWith(" ") ? " " : ""}#${t} `); setHashtag(""); }}>Add #</button>
           </div>
         </div>
 
@@ -154,7 +177,7 @@ export default function CarouselPage() {
           <fieldset style={fs}><legend style={lg}>Platform check</legend>
             {perPlatform.length === 0 ? <span className="mini">Pick accounts to validate.</span> : perPlatform.map((p) => (
               <div key={p.pl} style={{ marginBottom: 8 }}>
-                <div style={{ fontWeight: 600, textTransform: "capitalize" }}>{p.pl} {!p.publishable ? <span className="mini" style={{ color: "#ffcf6b" }}>· not connected yet</span> : p.errors.length ? <span className="mini" style={{ color: slides.length === 0 ? "#9cabc7" : "#ff8097" }}>· {p.errors.join(", ")}</span> : <span className="mini" style={{ color: "#7ee0a8" }}>· ok</span>}</div>
+                <div style={{ fontWeight: 600, textTransform: "capitalize" }}>{p.pl} {!p.publishable ? <span className="mini" style={{ color: "var(--warn)" }}>· not connected yet</span> : p.errors.length ? <span className="mini" style={{ color: slides.length === 0 ? "var(--muted)" : "var(--danger)" }}>· {p.errors.join(", ")}</span> : <span className="mini" style={{ color: "var(--success)" }}>· ok</span>}</div>
                 <div className="mini">{CAP[p.pl]?.note}</div>
               </div>
             ))}
@@ -164,7 +187,7 @@ export default function CarouselPage() {
             <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: 4 }}>
               {slides.length === 0 ? <span className="mini">Slides appear here.</span> : slides.map((s) => (
                 <div key={s.key} style={{ flex: "0 0 96px" }}>
-                  <div style={{ width: 96, height: 96, borderRadius: 8, overflow: "hidden", background: "#0e1629", display: "grid", placeItems: "center" }}>
+                  <div style={{ width: 96, height: 96, borderRadius: 8, overflow: "hidden", background: "var(--surface-2)", display: "grid", placeItems: "center" }}>
                     {s.previewUrl ? (s.type === "video" && s.previewUrl.startsWith("blob:") ? <video src={s.previewUrl} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <img src={s.previewUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />) : <span>{s.type === "video" ? "🎬" : "🖼️"}</span>}
                   </div>
                 </div>
@@ -185,6 +208,6 @@ export default function CarouselPage() {
   );
 }
 
-const inp: React.CSSProperties = { padding: "10px 12px", borderRadius: 9, border: "1px solid #2a3a4e", background: "#0e1629", color: "#eef2ff", width: "100%" };
-const fs: React.CSSProperties = { border: "1px solid #26334e", borderRadius: 12, padding: 14, margin: 0 };
+const inp: React.CSSProperties = { padding: "10px 12px", borderRadius: 9, border: "1px solid var(--border-strong)", background: "var(--surface-2)", color: "var(--ink)", width: "100%" };
+const fs: React.CSSProperties = { border: "1px solid var(--border)", borderRadius: 12, padding: 14, margin: 0 };
 const lg: React.CSSProperties = { padding: "0 8px", fontWeight: 700 };

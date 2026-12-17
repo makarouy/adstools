@@ -1,4 +1,5 @@
 "use client";
+import { isVisibleProvider } from "./platforms";
 
 // Browser API client. Tokens live in localStorage for this foundation; move to
 // httpOnly cookies before production (noted in the README security checklist).
@@ -28,6 +29,60 @@ export const auth = {
     [ACCESS, REFRESH, WORKSPACE].forEach((k) => localStorage.removeItem(k));
   },
 };
+
+/** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
+export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string; blocking?: boolean };
+export type ImportStatus =
+  | "checking_access" | "downloading" | "processing" | "uploading" | "completed"
+  | "permission_required" | "connected_account_required" | "public_content_access_required"
+  | "original_required" | "unavailable" | "canceled" | "failed";
+export type PreviewFormat = {
+  id: string; label: string; ext: string; mimeType: string; width: number | null; height: number | null; fps: number | null;
+  bitrate: number | null; sizeBytes: number | null; estimatedSizeBytes: number | null; hasVideo: boolean; hasAudio: boolean;
+};
+export type ImportView = {
+  id: string; status: string; importStatus: ImportStatus; stage: string | null;
+  progress: { bytes: number; total: number | null; percent: number | null; speedBps: number | null; etaSec: number | null; part: number | null } | null;
+  fileName: string; mimeType: string; sizeBytes: number; error: string | null;
+  title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
+  sourceUrl: string | null; durationSec: number | null; format: string | null; authorizedVia: string | null;
+  width: number | null; height: number | null; definition: string | null;
+  needs: "permission" | "connected_account" | "public_content_access" | "original_file" | "unavailable" | null; retries: number; canRetry: boolean;
+  canCancel: boolean; formatLabel: string | null; audioMerged: boolean; source: string | null;
+  duplicateOf: { id: string; fileName: string } | null; url: string | null;
+};
+export type ImportPreview =
+  | { input: string; valid: false; error: string }
+  | {
+    input: string; valid: true; normalizedUrl: string; kind: string; platform: string | null; cloud: string | null;
+    mediaType: "video" | "image" | "unknown";
+    access: "download" | "connected_account" | "page_public_content_access" | "platform_api" | "extractor" | "original_file" | "unavailable" | "none";
+    requiresRightsConfirmation: boolean;
+    source: string; sourceLabel: string; durationSec: number | null; definition: "hd" | "sd" | null; available: boolean | null;
+    formats: PreviewFormat[]; defaultFormatId: string | null; resolvedFrom: string | null;
+    label: string; reason: string | null; title: string | null; thumbnail: string | null; author: string | null;
+    existing: { mediaAssetId: string; status: string } | null;
+  };
+export type OpsCheck = { ok: boolean; ms?: number; detail?: string };
+export type Deployment = {
+  apiUrl: string;
+  webUrl: string | null;
+  callbacks: { provider: string; field: string; url: string }[];
+  credentials: { meta: boolean; youtube: boolean; tiktok: boolean };
+  queue: Record<string, number> | null;
+  warnings: string[];
+  readiness: { ready: boolean; checks: Record<"database" | "redis" | "storage" | "worker", OpsCheck>; timestamp: string };
+};
+export type StorageCheck = {
+  ok: boolean;
+  publicUrl: string;
+  upload: OpsCheck;
+  publicFetch: OpsCheck & { status?: number; contentType?: string | null; bytesMatch?: boolean };
+  cleanup: OpsCheck;
+  warnings: string[];
+  note: string;
+};
+export type Eligibility = { canPublish: boolean | null; checks: EligibilityCheck[]; checkedAt: string };
 
 export class ApiError extends Error {}
 
@@ -136,8 +191,10 @@ export const api = {
     }),
   listAccounts: (ws: string) =>
     request<
-      { id: string; provider: string; displayName: string; status: string; profiles: { id: string; name: string; type: string | null }[] }[]
+      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "access_expired_refreshable" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null; providerProfileId?: string; eligibility: { canPublish: boolean | null; checkedAt: string | null; problems: string[] } | null }[] }[]
     >(`/social/workspaces/${ws}/accounts`),
+  /** What the screens list: only the platforms shown in this app (lib/platforms.ts). */
+  listVisibleAccounts: (ws: string) => api.listAccounts(ws).then((list) => list.filter((a) => isVisibleProvider(a.provider))),
   connectFacebook: (ws: string) =>
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/facebook/connect`, {
       method: "POST",
@@ -150,6 +207,34 @@ export const api = {
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/tiktok/connect`, {
       method: "POST",
     }),
+  reconsentAccount: (ws: string, accountId: string) =>
+    request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/accounts/${accountId}/reconsent`, { method: "POST" }),
+  accountDiagnostics: (ws: string, accountId: string) =>
+    request<{
+      accountId: string; provider: string; connectionStatus: string;
+      tokenValidity: "valid" | "invalid" | "unknown";
+      grantedScopes: string[]; requiredScopes: string[]; missingScopes: string[]; declinedScopes: string[]; canReconsent: boolean;
+      scopesCheckedAt: string | null; diagnosticError: string | null; note: string;
+      granularScopes: { scope: string; targetIds: string[] | null }[];
+      profiles: { id: string; name: string; type: string; pageTasks: string[] | null; canCreateContent: boolean | null; metaTargetedScopes: string[]; metaScopesApplyingToAllTargets: string[]; eligibility: Eligibility | null }[];
+    }>(`/social/workspaces/${ws}/accounts/${accountId}/diagnostics`),
+  disconnectAccount: (ws: string, accountId: string) =>
+    request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
+      method: "DELETE",
+    }),
+  /** Step 1 of removing a connected account: emails a confirmation link. Nothing changes yet. */
+  requestAccountRemoval: (ws: string, accountId: string) =>
+    request<{ sentTo: string; accounts: string[] }>(`/social/workspaces/${ws}/accounts/${accountId}/removal`, { method: "POST" }),
+  describeAccountRemoval: (token: string) =>
+    request<{ accountName: string; provider: string; expiresAt: string }>(`/social/account-removal/describe`, { method: "POST", body: JSON.stringify({ token }) }),
+  confirmAccountRemoval: (token: string) =>
+    request<{ removed: string[]; keptForHistory: number }>(`/social/account-removal/confirm`, { method: "POST", body: JSON.stringify({ token }) }),
+  // carousel ads (Meta Marketing API, created PAUSED)
+  adsSetup: (ws: string) => request<AdsSetup>(`/workspaces/${ws}/ads/setup`),
+  createCarouselAd: (ws: string, data: CreateCarouselAdInput) =>
+    request<AdCreationView & { warnings: string[]; currency: string }>(`/workspaces/${ws}/ads/carousel`, { method: "POST", body: JSON.stringify(data) }),
+  getAdCreation: (ws: string, id: string) => request<AdCreationView>(`/workspaces/${ws}/ads/creations/${id}`),
+  listAdCreations: (ws: string) => request<{ items: AdCreationView[] }>(`/workspaces/${ws}/ads/creations`),
   createPost: (ws: string, data: unknown) =>
     request<{ id: string; status: string; targets: number }>(`/workspaces/${ws}/posts`, {
       method: "POST",
@@ -172,16 +257,22 @@ export const api = {
   deleteMedia: (ws: string, id: string) =>
     request(`/workspaces/${ws}/media/${id}`, { method: "DELETE" }),
   // url import
-  createImport: (ws: string, url: string) =>
-    request<{ mediaAssetId: string; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null }>(
-      `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url }) }),
+  createImport: (ws: string, url: string, opts: { formatId?: string; rightsConfirmed?: boolean } = {}) =>
+    request<{ mediaAssetId: string; duplicate: boolean; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null; access: string }>(
+      `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url, ...opts }) }),
   getImport: (ws: string, id: string) =>
-    request<{
-      id: string; status: string; fileName: string; mimeType: string; sizeBytes: number; error: string | null;
-      title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
-      durationSec: number | null; format: string | null; authorizedVia: string | null; url: string | null;
-    }>(
-      `/workspaces/${ws}/media/imports/${id}`),
+    request<ImportView>(`/workspaces/${ws}/media/imports/${id}`),
+  previewImports: (ws: string, urls: string[]) =>
+    request<{ items: ImportPreview[] }>(`/workspaces/${ws}/media/imports/preview`, { method: "POST", body: JSON.stringify({ urls }) }),
+  createImports: (ws: string, urls: string[], formats: Record<string, string> = {}, rightsConfirmed = false) =>
+    request<{ items: ({ input: string; ok: true; mediaAssetId: string; duplicate: boolean } | { input: string; ok: false; error: string })[] }>(
+      `/workspaces/${ws}/media/imports/batch`, { method: "POST", body: JSON.stringify({ urls, formats, rightsConfirmed }) }),
+  cancelImport: (ws: string, id: string) =>
+    request<ImportView>(`/workspaces/${ws}/media/imports/${id}/cancel`, { method: "POST" }),
+  getImports: (ws: string, ids: string[]) =>
+    request<{ items: ImportView[] }>(`/workspaces/${ws}/media/imports?ids=${ids.map(encodeURIComponent).join(",")}`),
+  retryImport: (ws: string, id: string) =>
+    request<ImportView>(`/workspaces/${ws}/media/imports/${id}/retry`, { method: "POST" }),
     // provider-side post management
   providerPosts: (ws: string, profileId: string, type: string, after?: string) =>
     request<{ posts: { id: string; message: string; permalink?: string; time: number; scheduled: boolean }[]; after?: string }>(
@@ -207,10 +298,20 @@ export const api = {
   plans: () => request<{ code: string; name: string; priceCents: number; interval: string; features: { key: string; limit: number | null }[] }[]>(`/billing/plans`),
   checkout: (ws: string, planCode: string) =>
     request<{ url: string }>(`/billing/workspaces/${ws}/checkout`, { method: "POST", body: JSON.stringify({ planCode }) }).catch((e) => { throw e; }),
-  listPosts: (ws: string) =>
-    request<{ id: string; status: string; caption: string | null; targetCount: number; createdAt: string }[]>(
-      `/workspaces/${ws}/posts`,
-    ),
+  /** Filters: q, profileId, kind, status (comma list), from/to (unix s), before (ISO), limit. */
+  listPosts: (ws: string, filter: Record<string, string | number | undefined> = {}) => {
+    const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+    return request<PostView[]>(`/workspaces/${ws}/posts${q.size ? `?${q}` : ""}`);
+  },
+  getPost: (ws: string, id: string) => request<PostView>(`/workspaces/${ws}/posts/${id}`),
+  updatePost: (ws: string, id: string, data: { caption?: string; link?: string | null; title?: string | null; firstComment?: string | null }) =>
+    request<PostView>(`/workspaces/${ws}/posts/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  publishDraft: (ws: string, id: string, scheduledAt?: number) =>
+    request<{ id: string; status: string }>(`/workspaces/${ws}/posts/${id}/publish`, { method: "POST", body: JSON.stringify(scheduledAt ? { scheduledAt } : {}) }),
+  duplicatePost: (ws: string, id: string) =>
+    request<{ id: string; status: string }>(`/workspaces/${ws}/posts/${id}/duplicate`, { method: "POST" }),
+  retryPost: (ws: string, id: string) =>
+    request<{ id: string; retried: number }>(`/workspaces/${ws}/posts/${id}/retry`, { method: "POST" }),
   // calendar
   calendar: (ws: string, from: number, to: number) =>
     request<{
@@ -288,14 +389,59 @@ export const api = {
     request<{ jobId: string; reconciled: boolean; providerStatus: string; status: string; alreadyRecovered?: boolean }>(
       `/admin/reconciliation/${jobId}/recheck`, { method: "POST" }),
   adminSettings: () =>
-    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(`/admin/settings`),
+    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null; hint: string | null }[]>(`/admin/settings`),
   adminSettingsSave: (values: Record<string, string>) =>
-    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(
+    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null; hint: string | null }[]>(
       `/admin/settings`, { method: "PUT", body: JSON.stringify(values) }),
+  adminDeployment: () => request<Deployment>(`/admin/deployment`),
+  adminStorageCheck: () => request<StorageCheck>(`/admin/deployment/storage-check`, { method: "POST" }),
+  adminTestAlert: () => request<{ sent: boolean; error?: string }>(`/admin/deployment/test-alert`, { method: "POST" }),
   adminTestEmail: (to: string) =>
     request<{ sent: boolean; error?: string }>(`/admin/settings/test-email`, { method: "POST", body: JSON.stringify({ to }) }),
   // billing gateway
   checkoutWith: (ws: string, planCode: string, gateway: string) =>
     request<{ url?: string; endpoint?: string; fields?: Record<string, string> }>(
       `/billing/workspaces/${ws}/checkout?gateway=${gateway}`, { method: "POST", body: JSON.stringify({ planCode }) }),
+};
+
+
+export interface CtaOption { type: string; label: string; labelKm: string }
+export interface AdsSetup {
+  ctas: CtaOption[];
+  pagePostCtas: CtaOption[];
+  limits: { minCards: number; maxCards: number; headlineMax: number; headlineRecommended: number; descriptionMax: number; descriptionRecommended: number; primaryTextMax: number; primaryTextRecommended: number };
+  adsPermissionEnabled: boolean;
+  accounts: {
+    socialAccountId: string; name: string; hasAdsPermission: boolean;
+    pages: { profileId: string; pageId: string; name: string }[];
+    adAccounts: { id: string; name: string; currency: string; status: number }[] | null;
+    error: string | null;
+  }[];
+}
+export interface CreateCarouselAdInput {
+  socialAccountId: string; pageProfileId: string; adAccountId: string;
+  spec: {
+    mode?: "ad" | "page_post";
+    name: string; primaryText: string; link: string; autoOrder: boolean; endCard: boolean;
+    dailyBudget?: number; countries?: string[]; ageMin?: number; ageMax?: number;
+    cards: { mediaAssetId: string; headline: string; description?: string; link: string; cta: string }[];
+  };
+}
+export interface AdCreationView {
+  id: string; status: "QUEUED" | "PROCESSING" | "CREATED" | "FAILED"; step: string | null; error: string | null;
+  name: string; cards: number; adAccountId: string; pageId: string;
+  adId: string | null; campaignId: string | null; adSetId: string | null; creativeId: string | null;
+  adsManagerUrl: string | null; createdAt: string;
+  mode: "ad" | "page_post"; postId: string | null; postUrl: string | null;
+}
+
+/** One post as the Posts list and detail show it: every Page has its own result. */
+export type PostView = {
+  id: string; status: string; caption: string | null; kind: string | null; link: string | null; title: string | null; firstComment: string | null;
+  scheduledAt: number | null; createdAt: string; updatedAt: string; targetCount: number; mediaCount: number;
+  canEdit: boolean; canCancel: boolean; canPublish: boolean; canRetry: boolean;
+  targets: {
+    id: string; profileId: string; profile: string; provider: string; status: string; jobStatus: string | null; error: string | null; attempts: number;
+    providerPostId: string | null; permalink: string | null; publishedAt: string | null; canRetry: boolean; needsReconciliation: boolean;
+  }[];
 };

@@ -50,7 +50,7 @@ function makeService(provider: "FACEBOOK" | "INSTAGRAM") {
     socialProfile: {
       findMany: async () => [profile],
     },
-    mediaAsset: { findMany: async () => [] },
+    mediaAsset: { findMany: async () => [{ id: "asset1", mimeType: "image/jpeg" }] },
     post: {
       findFirst: async () => ({
         id: "post1", workspaceId: "ws1", status: "DRAFT",
@@ -95,18 +95,18 @@ test("createPost: Facebook scheduled → enqueued now (delay 0) + native schedul
   assert.equal(h.get().targetStatus === "" ? h.createdTargets[0].status : h.get().targetStatus, "SCHEDULED");
 });
 
-test("createPost: Instagram immediate → enqueued now, status PENDING", async () => {
+test("createPost: Instagram photo post immediate → enqueued now, status PENDING", async () => {
   const h = makeService("INSTAGRAM");
-  await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"] } as any);
+  await h.svc.createPost("ws1", "u1", { kind: "photos", caption: "hi", mediaAssetIds: ["asset1"], socialProfileIds: ["prof1"] } as any);
   assert.equal(h.createdJobs[0].scheduledAt, null);
   assert.equal(h.enqueued[0]!.delayMs, 0);
   assert.equal(h.get().postStatus, "PENDING");
 });
 
-test("createPost: Instagram scheduled → BullMQ delay until the time, target SCHEDULED (not PUBLISHED)", async () => {
+test("createPost: Instagram photo post scheduled → BullMQ delay until the time, target SCHEDULED (not PUBLISHED)", async () => {
   const h = makeService("INSTAGRAM");
   const when = NOW() + 3600;
-  await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], scheduledAt: when } as any);
+  await h.svc.createPost("ws1", "u1", { kind: "photos", caption: "hi", mediaAssetIds: ["asset1"], socialProfileIds: ["prof1"], scheduledAt: when } as any);
   assert.notEqual(h.createdJobs[0].scheduledAt, null, "IG job is worker-delayed");
   assert.equal(new Date(h.createdJobs[0].scheduledAt).getTime(), when * 1000);
   assert.ok((h.enqueued[0]!.delayMs ?? 0) > 0, "IG enqueued with a positive delay");
@@ -139,4 +139,17 @@ test("publishDraft: Instagram immediate → enqueued now, status PENDING", async
   assert.equal(h.createdJobs[0].scheduledAt, null);
   assert.equal(h.enqueued[0]!.delayMs, 0);
   assert.equal(h.get().postStatus, "PENDING");
+});
+
+test("createPost: batch delay holds a publish-now post in the queue (server side), ignored when scheduled", async () => {
+  const h = makeService("FACEBOOK");
+  const before = Date.now();
+  await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], startDelaySeconds: 30 } as any);
+  const at = (h.createdJobs[0].scheduledAt as Date).getTime();
+  assert.ok(at >= before + 29_000 && at <= Date.now() + 31_000, "job starts ~30 s later");
+  assert.ok(h.enqueued[0]!.delayMs! > 25_000, "BullMQ delay, not a browser timer");
+
+  const s = makeService("FACEBOOK");
+  await s.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], scheduledAt: NOW() + 3600, startDelaySeconds: 30 } as any);
+  assert.equal(s.createdJobs[0].scheduledAt, null, "Facebook's native schedule wins; no extra delay");
 });

@@ -41,21 +41,38 @@ interface TikTokEnvelope<T> {
   error?: { code?: string; message?: string; log_id?: string };
 }
 
+/** Plain-language text for TikTok's documented posting restrictions. */
+const KNOWN_CODES: Record<string, string> = {
+  unaudited_client_can_only_post_to_private_accounts:
+    "TikTok only lets apps that haven't passed its audit post to private accounts. Set the TikTok account to private, or complete TikTok's Content Posting API audit.",
+  spam_risk_too_many_posts: "This TikTok account reached TikTok's daily limit for API posts. Try again later.",
+  spam_risk_user_banned_from_posting: "TikTok has banned this account from making new posts.",
+  reached_active_user_cap: "The app reached TikTok's daily limit of active posting users. Try again tomorrow.",
+  scope_not_authorized: "The TikTok connection doesn't include video.publish. Refresh permissions and approve it.",
+  access_token_invalid: "TikTok rejected the access token. Reconnect the account.",
+};
+
+/** Error text always ends with TikTok's code, so stored errors stay searchable. */
+function tiktokErrorText(code: string | undefined, message: string | undefined, status: number): string {
+  const text = (code && KNOWN_CODES[code]) || message || `TikTok API error (HTTP ${status})`;
+  return code && code !== "ok" ? `${text} (${code})` : text;
+}
+
 function checkError<T>(body: TikTokEnvelope<T> | null, status: number): T {
   const code = body?.error?.code;
   if (!body || (code && code !== "ok") || status >= 400) {
-    throw new TikTokError(body?.error?.message || `TikTok API error (HTTP ${status})`, status, code);
+    throw new TikTokError(tiktokErrorText(code, body?.error?.message, status), status, code);
   }
   return (body.data ?? {}) as T;
 }
 
 /* ----------------------------- OAuth ----------------------------- */
 
-export function getLoginUrl(opts: { clientKey: string; redirectUri: string; state: string }): string {
+export function getLoginUrl(opts: { clientKey: string; redirectUri: string; state: string; scopes?: string[] }): string {
   const u = new URL(AUTH);
   u.searchParams.set("client_key", opts.clientKey);
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", TIKTOK_SCOPES.join(","));
+  u.searchParams.set("scope", (opts.scopes ?? TIKTOK_SCOPES).join(","));
   u.searchParams.set("redirect_uri", opts.redirectUri);
   u.searchParams.set("state", opts.state);
   return u.toString();
@@ -130,11 +147,48 @@ export async function getCreatorInfo(accessToken: string): Promise<TikTokCreator
   return { openId: data.user?.open_id ?? "", displayName: data.user?.display_name ?? "TikTok" };
 }
 
+/** Content Posting API creator_info (POST /v2/post/publish/creator_info/query/, scope video.publish). */
+export interface TikTokPostingInfo {
+  username: string | null;
+  nickname: string | null;
+  /** Public accounts: PUBLIC_TO_EVERYONE / MUTUAL_FOLLOW_FRIENDS / SELF_ONLY; private: FOLLOWER_OF_CREATOR / MUTUAL_FOLLOW_FRIENDS / SELF_ONLY. */
+  privacyLevelOptions: string[];
+  commentDisabled: boolean | null;
+  duetDisabled: boolean | null;
+  stitchDisabled: boolean | null;
+  maxVideoPostDurationSec: number | null;
+}
+
+export async function queryCreatorPostingInfo(accessToken: string): Promise<TikTokPostingInfo> {
+  const res = await fetch(`${API}/post/publish/creator_info/query/`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json; charset=UTF-8" },
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = (await res.json().catch(() => null)) as TikTokEnvelope<{
+    creator_username?: string; creator_nickname?: string; privacy_level_options?: string[];
+    comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean; max_video_post_duration_sec?: number;
+  }> | null;
+  const d = checkError(body, res.status);
+  return {
+    username: d.creator_username ?? null,
+    nickname: d.creator_nickname ?? null,
+    privacyLevelOptions: d.privacy_level_options ?? [],
+    commentDisabled: d.comment_disabled ?? null,
+    duetDisabled: d.duet_disabled ?? null,
+    stitchDisabled: d.stitch_disabled ?? null,
+    maxVideoPostDurationSec: d.max_video_post_duration_sec ?? null,
+  };
+}
+
 /* --------------------------- Publishing --------------------------- */
 
 export type TikTokPrivacy = "SELF_ONLY" | "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR";
 
 export interface TikTokPublishInput {
+  /** Called with TikTok's publish_id right after init, before bytes are sent.
+   * Persist it: from here on the post may complete even if this call fails. */
+  onInit?: (publishId: string) => Promise<void>;
   accessToken: string;
   title?: string;
   privacy?: TikTokPrivacy;
@@ -154,7 +208,7 @@ async function postJson<T>(path: string, token: string, body: unknown): Promise<
   });
   const json = (await res.json().catch(() => null)) as TikTokEnvelope<T> | null;
   // Surface HTTP-level failures through checkError below by attaching status.
-  if (!res.ok) throw new TikTokError(json?.error?.message || `TikTok API error (HTTP ${res.status})`, res.status, json?.error?.code);
+  if (!res.ok) throw new TikTokError(tiktokErrorText(json?.error?.code, json?.error?.message, res.status), res.status, json?.error?.code);
   return json ?? {};
 }
 
@@ -182,6 +236,7 @@ export async function publishVideo(input: TikTokPublishInput): Promise<TikTokPub
     200,
   );
   if (!init.publish_id || !init.upload_url) throw new TikTokError("TikTok did not return an upload URL.", 200, "no_upload_url");
+  await input.onInit?.(init.publish_id);
 
   // Step 2 — upload the bytes (single chunk). Non-retryable on failure.
   try {
@@ -214,17 +269,10 @@ export async function publishVideo(input: TikTokPublishInput): Promise<TikTokPub
   const interval = input.pollIntervalMs ?? 3000;
   const attempts = input.pollMaxAttempts ?? 20;
   for (let i = 0; i < attempts; i++) {
-    const st = checkError(
-      await postJson<{ status?: string; fail_reason?: string; publicaly_available_post_id?: string[] }>(
-        "/post/publish/status/fetch/", token, { publish_id: init.publish_id },
-      ),
-      200,
-    );
-    if (st.status === "PUBLISH_COMPLETE" || st.status === "SEND_TO_USER_INBOX") {
-      return { providerPostId: init.publish_id, postId: st.publicaly_available_post_id?.[0] };
-    }
-    if (st.status === "FAILED") {
-      const e = new TikTokError(`TikTok rejected the post: ${st.fail_reason ?? "unknown"}.`, 200, "publish_failed");
+    const st = await getPublishStatus(token, init.publish_id);
+    if (st.state === "complete") return { providerPostId: init.publish_id, postId: st.postId };
+    if (st.state === "failed") {
+      const e = new TikTokError(`TikTok rejected the post: ${st.failReason ?? "unknown"}.`, 200, "publish_failed");
       e.retryable = false;
       throw e;
     }
@@ -234,6 +282,32 @@ export async function publishVideo(input: TikTokPublishInput): Promise<TikTokPub
   const e = new TikTokError("TikTok is still processing the upload. Check your TikTok before retrying.", 200, "processing_timeout");
   e.retryable = false;
   throw e;
+}
+
+export interface TikTokPublishStatus {
+  /** complete = PUBLISH_COMPLETE or SEND_TO_USER_INBOX; failed = FAILED; processing = anything else. */
+  state: "complete" | "failed" | "processing";
+  raw: string;
+  failReason?: string;
+  postId?: string;
+}
+
+/** POST /v2/post/publish/status/fetch/ for one publish_id. */
+export async function getPublishStatus(accessToken: string, publishId: string): Promise<TikTokPublishStatus> {
+  const st = checkError(
+    await postJson<{ status?: string; fail_reason?: string; publicaly_available_post_id?: (string | number)[] }>(
+      "/post/publish/status/fetch/", accessToken, { publish_id: publishId },
+    ),
+    200,
+  );
+  const raw = st.status ?? "UNKNOWN";
+  const postId = st.publicaly_available_post_id?.[0];
+  return {
+    state: raw === "PUBLISH_COMPLETE" || raw === "SEND_TO_USER_INBOX" ? "complete" : raw === "FAILED" ? "failed" : "processing",
+    raw,
+    failReason: st.fail_reason,
+    postId: postId != null ? String(postId) : undefined,
+  };
 }
 
 function isStream(body: BodyInit): boolean {

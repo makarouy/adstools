@@ -6,10 +6,12 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsObject,
   IsString,
   IsUrl,
   IsUUID,
   MaxLength,
+  Max,
   Min,
   ValidateNested,
 } from "class-validator";
@@ -72,6 +74,30 @@ export class CreatePostDto {
   scheduledAt?: number;
 
   /** Save as a draft instead of publishing/scheduling. */
+  @IsOptional() @IsIn(["public", "unlisted", "private"])
+  youtubePrivacy?: "public" | "unlisted" | "private";
+
+  @IsOptional() @IsObject()
+  targetKinds?: Record<string, PostKind>;
+
   @IsOptional() @IsBoolean()
   draft?: boolean;
+
+  /** Publish-now posts only: wait this many seconds before sending (spaces out a batch). Server-side delay. */
+  @IsOptional() @IsInt() @Min(0) @Max(3600)
+  startDelaySeconds?: number;
+}
+
+/** Fields that can change on a draft or a not-yet-sent scheduled post. */
+export class UpdatePostDto {
+  @IsOptional() @IsString() @MaxLength(63206) caption?: string;
+  /** null clears it. */
+  @IsOptional() @IsUrl() @MaxLength(2000) link?: string | null;
+  @IsOptional() @IsString() @MaxLength(255) title?: string | null;
+  @IsOptional() @IsString() @MaxLength(8000) firstComment?: string | null;
+}
+
+export class PublishDraftDto {
+  /** Unix seconds; omit to publish now. */
+  @IsOptional() @IsInt() scheduledAt?: number;
 }

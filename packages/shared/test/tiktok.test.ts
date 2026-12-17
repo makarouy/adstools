@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   getLoginUrl, exchangeCodeForToken, refreshAccessToken, getCreatorInfo,
-  publishVideo, classifyTikTokOutcome, TikTokError,
+  publishVideo, classifyTikTokOutcome, TikTokError, queryCreatorPostingInfo,
 } from "../src/providers/tiktok";
 import { classifyPublishOutcome } from "../src/providers/instagram";
 
@@ -105,4 +105,27 @@ test("classification: a rate-limit init error is retryable via both helpers", ()
   const perm = new TikTokError("bad", 400, "invalid_params");
   assert.equal(classifyTikTokOutcome(perm), "permanent");
   assert.equal(classifyPublishOutcome(perm), "permanent");
+});
+
+test("queryCreatorPostingInfo POSTs creator_info and maps the documented fields", async () => {
+  const calls = mock(() => ({ json: { data: {
+    creator_username: "brand", creator_nickname: "Brand", privacy_level_options: ["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
+    comment_disabled: false, duet_disabled: true, stitch_disabled: true, max_video_post_duration_sec: 600,
+  }, error: { code: "ok" } } }));
+  const i = await queryCreatorPostingInfo("AT");
+  assert.equal(calls[0], "POST https://open.tiktokapis.com/v2/post/publish/creator_info/query/");
+  assert.deepEqual(i.privacyLevelOptions, ["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]);
+  assert.equal(i.maxVideoPostDurationSec, 600);
+  assert.equal(i.duetDisabled, true);
+});
+
+test("TikTok restriction codes keep the code in the message (searchable in stored errors)", async () => {
+  mock(() => ({ status: 200, json: { error: { code: "spam_risk_user_banned_from_posting", message: "x" } } }));
+  await assert.rejects(queryCreatorPostingInfo("AT"), (e: unknown) =>
+    e instanceof TikTokError && e.code === "spam_risk_user_banned_from_posting" && /banned/.test(e.message) && /\(spam_risk_user_banned_from_posting\)$/.test(e.message));
+  mock(() => ({ status: 403, json: { error: { code: "unaudited_client_can_only_post_to_private_accounts", message: "Please review our integration guidelines" } } }));
+  await assert.rejects(
+    publishVideo({ accessToken: "AT", title: "t", privacy: "SELF_ONLY", media: { body: "x" as unknown as BodyInit, contentType: "video/mp4", contentLength: 1 } }),
+    (e: unknown) => e instanceof TikTokError && /unaudited_client_can_only_post_to_private_accounts/.test(e.message) && /private accounts/.test(e.message),
+  );
 });

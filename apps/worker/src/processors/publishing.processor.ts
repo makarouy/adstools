@@ -24,6 +24,29 @@ function recovered(containerId: string): PublishOutcome {
   return { providerPostId: null, recovered: true, containerId };
 }
 
+/** A failure that must not be retried automatically (BullMQ gives up at once). */
+class PermanentPublishError extends Error {
+  readonly retryable = false;
+}
+
+/** Record that a provider-side step has started (or reset with null). */
+async function setPhase(prisma: PrismaClient, jobId: string, phase: string | null, providerContainerId?: string | null) {
+  await prisma.publishJob.update({
+    where: { id: jobId },
+    data: { phase, phaseAt: phase ? new Date() : null, ...(providerContainerId !== undefined ? { providerContainerId } : {}) },
+  });
+}
+
+/** How long an unclear publish may stay unresolved before "not found" means "never published". */
+function graceMs(envName: string, fallbackMs: number): number {
+  const n = Number(process.env[envName]);
+  return Number.isFinite(n) && n > 0 ? n : fallbackMs;
+}
+
+/** Phases meaning a publish request may already have reached the provider (shared with the API's Retry). */
+import { PUBLISH_STARTED_PHASES } from "@socialflow/shared";
+export { PUBLISH_STARTED_PHASES };
+
 /** Park a job for manual reconciliation without re-publishing. */
 async function markNeedsReconciliation(
   prisma: PrismaClient,
@@ -32,12 +55,13 @@ async function markNeedsReconciliation(
   postId: string,
   containerId: string | null,
   message: string,
+  phase = "ambiguous",
 ): Promise<{ status: "needs_reconciliation" }> {
   await prisma.publishJob.update({
     where: { id: jobId },
     data: {
       status: "NEEDS_RECONCILIATION",
-      phase: "ambiguous",
+      phase,
       providerContainerId: containerId,
       lastError: message,
     },
@@ -80,6 +104,7 @@ export async function processPublishJob(
     kind?: facebook.PublishKind;
     carouselMode?: "media" | "link" | null;
     title?: string | null;
+    youtubePrivacy?: "public" | "unlisted" | "private" | null;
     link?: string | null;
     cta?: facebook.CtaType | null;
     cards?: facebook.CarouselCard[] | null;
@@ -98,6 +123,12 @@ export async function processPublishJob(
       account.provider !== "YOUTUBE" && account.provider !== "TIKTOK"
     ) {
       throw new Error(`Provider ${account.provider} is not supported yet`);
+    }
+    // Don't call a provider with credentials we already know are dead. A job
+    // whose publish may have started still goes through its provider branch,
+    // which only checks status (and needs no new publish).
+    if ((account.status === "EXPIRED" || account.status === "REVOKED") && !PUBLISH_STARTED_PHASES.has(job.phase ?? "")) {
+      throw new PermanentPublishError(`This account's connection is ${account.status.toLowerCase()}. Reconnect it, then publish again.`);
     }
     // Facebook/Instagram publish with the Page token stored in the profile
     // metadata. YouTube/TikTok use the account's OAuth tokens (own branches).
@@ -124,6 +155,7 @@ export async function processPublishJob(
     const nativeScheduled = providerSchedulesNatively(account.provider) && !!options.scheduledAt;
 
     let out: PublishOutcome | undefined;
+    let fbFoundByLookup = false;
 
     if (account.provider === "INSTAGRAM") {
       // Instagram has no native scheduling: the delayed job publishes now.
@@ -237,31 +269,71 @@ export async function processPublishJob(
         },
       });
 
-      const first = target.post.media.find((m) => m.mediaAsset.objectKey);
-      if (!first) throw new Error("YouTube post has no uploadable video");
-      const mediaUrl = s3PublicUrl(first.mediaAsset.objectKey as string);
-      const mediaRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(120_000) });
-      if (!mediaRes.ok || !mediaRes.body) {
-        throw new Error(`Could not fetch the video from storage (HTTP ${mediaRes.status})`);
-      }
-      const contentLength = Number(mediaRes.headers.get("content-length")) || undefined;
-
       const caption = target.post.caption ?? "";
-      const title = (options.title ?? caption.split("\n")[0] ?? "").trim() || "Untitled video";
-      const publishAt = options.scheduledAt ? new Date(options.scheduledAt * 1000).toISOString() : undefined;
+      const title = ((options.title ?? caption.split("\n")[0] ?? "").trim() || "Untitled video").slice(0, 100); // YouTube title limit
+      const ytStartedAt = job.phaseAt ?? job.createdAt ?? new Date();
+      const findUpload = () =>
+        youtube.findRecentUpload(tokens.accessToken, { since: new Date(ytStartedAt.getTime() - 120_000), title }).catch(() => undefined);
+      const asOutcome = (id: string): PublishOutcome => ({ providerPostId: id, permalink: `https://www.youtube.com/watch?v=${id}` });
 
-      out = await youtube.publishVideo({
-        accessToken: tokens.accessToken,
-        title: title.slice(0, 100), // YouTube title limit
-        description: caption || undefined,
-        privacy: "public",
-        publishAt,
-        media: {
-          body: mediaRes.body as unknown as BodyInit,
-          contentType: first.mediaAsset.mimeType || "video/*",
-          contentLength,
-        },
-      });
+      if (job.phase === "yt_upload_started") {
+        // An earlier run sent bytes and never saw the result: look, never re-upload.
+        const found = await findUpload();
+        if (found) {
+          out = asOutcome(found.id);
+        } else if (found === null && Date.now() - ytStartedAt.getTime() > graceMs("YT_RECONCILE_GRACE_MS", 2 * 3600_000)) {
+          await setPhase(prisma, job.id, null);
+          throw new PermanentPublishError(
+            `No video titled "${title}" appeared on the channel after the interrupted upload, so it wasn't published. Publishing again is safe.`,
+          );
+        } else {
+          return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, null,
+            "An earlier upload may have reached YouTube; waiting for it to appear on the channel instead of uploading again.", "yt_upload_started");
+        }
+      } else {
+        const first = target.post.media.find((m) => m.mediaAsset.objectKey);
+        if (!first) throw new Error("YouTube post has no uploadable video");
+        const mediaUrl = s3PublicUrl(first.mediaAsset.objectKey as string);
+        const mediaRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(120_000) });
+        if (!mediaRes.ok || !mediaRes.body) {
+          throw new Error(`Could not fetch the video from storage (HTTP ${mediaRes.status})`);
+        }
+        const contentLength = Number(mediaRes.headers.get("content-length")) || undefined;
+        const publishAt = options.scheduledAt ? new Date(options.scheduledAt * 1000).toISOString() : undefined;
+
+        let started = false;
+        try {
+          out = await youtube.publishVideo({
+            accessToken: tokens.accessToken,
+            title,
+            description: caption || undefined,
+            privacy: options.youtubePrivacy ?? "public",
+            publishAt,
+            media: {
+              body: mediaRes.body as unknown as BodyInit,
+              contentType: first.mediaAsset.mimeType || "video/*",
+              contentLength,
+            },
+            onSessionStarted: async () => {
+              started = true;
+              await setPhase(prisma, job.id, "yt_upload_started");
+            },
+          });
+        } catch (err) {
+          if (!started) throw err; // the session never opened: nothing was created
+          if (!youtube.isAmbiguousUploadError(err)) {
+            await setPhase(prisma, job.id, null); // YouTube rejected the upload outright
+            throw err;
+          }
+          const found = await findUpload();
+          if (!found) {
+            return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, null,
+              `Upload result unknown (${err instanceof Error ? err.message : String(err)}). Waiting for the video to appear instead of uploading again.`,
+              "yt_upload_started");
+          }
+          out = asOutcome(found.id);
+        }
+      }
     } else if (account.provider === "TIKTOK") {
       // TikTok: refresh the access token, then upload the single video via the
       // Content Posting API (init → upload → poll). No native scheduling — a
@@ -283,21 +355,62 @@ export async function processPublishJob(
         },
       });
 
-      const first = target.post.media.find((m) => m.mediaAsset.objectKey);
-      if (!first) throw new Error("TikTok post has no uploadable video");
-      const mediaUrl = s3PublicUrl(first.mediaAsset.objectKey as string);
-      const mediaRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(120_000) });
-      if (!mediaRes.ok || !mediaRes.body) throw new Error(`Could not fetch the video from storage (HTTP ${mediaRes.status})`);
-      const contentLength = Number(mediaRes.headers.get("content-length")) || 0;
-      if (!contentLength) throw new Error("TikTok upload needs a known video size; storage did not report one");
+      const ttStartedAt = job.phaseAt ?? job.createdAt ?? new Date();
+      if (job.phase === "tt_publish_started" && job.providerContainerId) {
+        // TikTok gave us a publish_id earlier: ask about that post, never post again.
+        const publishId = job.providerContainerId;
+        let st: tiktok.TikTokPublishStatus;
+        try {
+          st = await tiktok.getPublishStatus(tokens.accessToken, publishId);
+        } catch (err) {
+          return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, publishId,
+            `Couldn't read TikTok's status for publish ${publishId}: ${err instanceof Error ? err.message : String(err)}`, "tt_publish_started");
+        }
+        if (st.state === "complete") {
+          out = { providerPostId: publishId, postId: st.postId };
+        } else if (st.state === "failed") {
+          await setPhase(prisma, job.id, null, null);
+          throw new PermanentPublishError(`TikTok rejected the post: ${st.failReason ?? "unknown"}.`);
+        } else if (st.raw === "PROCESSING_UPLOAD" && Date.now() - ttStartedAt.getTime() > graceMs("TT_RECONCILE_GRACE_MS", 2 * 3600_000)) {
+          // TikTok is still waiting for our bytes long after the upload ended: it never arrived.
+          await setPhase(prisma, job.id, null, null);
+          throw new PermanentPublishError("TikTok never received the complete video, so it wasn't published. Publishing again is safe.");
+        } else {
+          return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, publishId,
+            `TikTok status ${st.raw}; still processing.`, "tt_publish_started");
+        }
+      } else {
+        const first = target.post.media.find((m) => m.mediaAsset.objectKey);
+        if (!first) throw new Error("TikTok post has no uploadable video");
+        const mediaUrl = s3PublicUrl(first.mediaAsset.objectKey as string);
+        const mediaRes = await fetch(mediaUrl, { signal: AbortSignal.timeout(120_000) });
+        if (!mediaRes.ok || !mediaRes.body) throw new Error(`Could not fetch the video from storage (HTTP ${mediaRes.status})`);
+        const contentLength = Number(mediaRes.headers.get("content-length")) || 0;
+        if (!contentLength) throw new Error("TikTok upload needs a known video size; storage did not report one");
 
-      const caption = target.post.caption ?? "";
-      out = await tiktok.publishVideo({
-        accessToken: tokens.accessToken,
-        title: (options.title ?? caption.split("\n")[0] ?? "").slice(0, 150),
-        privacy: "SELF_ONLY", // unaudited apps can only post privately
-        media: { body: mediaRes.body as unknown as BodyInit, contentType: first.mediaAsset.mimeType || "video/mp4", contentLength },
-      });
+        const caption = target.post.caption ?? "";
+        let publishId: string | null = null;
+        try {
+          out = await tiktok.publishVideo({
+            accessToken: tokens.accessToken,
+            title: (options.title ?? caption.split("\n")[0] ?? "").slice(0, 150),
+            privacy: "SELF_ONLY", // unaudited apps can only post privately
+            media: { body: mediaRes.body as unknown as BodyInit, contentType: first.mediaAsset.mimeType || "video/mp4", contentLength },
+            onInit: async (id) => {
+              publishId = id;
+              await setPhase(prisma, job.id, "tt_publish_started", id);
+            },
+          });
+        } catch (err) {
+          if (!publishId) throw err; // init failed: nothing exists on TikTok yet
+          if (err instanceof tiktok.TikTokError && err.code === "publish_failed") {
+            await setPhase(prisma, job.id, null, null);
+            throw err; // TikTok's definitive rejection
+          }
+          return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, publishId,
+            `${err instanceof Error ? err.message : String(err)} Tracking publish ${publishId} instead of posting again.`, "tt_publish_started");
+        }
+      }
     } else {
       // A media carousel (ordered images) publishes to a Facebook Page as a
       // multi-photo post; the link-card carousel keeps the child_attachments path.
@@ -320,17 +433,23 @@ export async function processPublishJob(
       if (fbKind === "video" || fbKind === "reel") {
         // Native video: never re-upload after an unclear result, and only
         // report success once Facebook confirms the video was processed.
-        const r = await publishFacebookNativeVideo(prisma, job, fbInput, target.post.createdAt);
+        const r = await publishFacebookNativeVideo(prisma, { ...job, status: job.status }, fbInput, target.post.createdAt);
         if (r.kind === "reconcile") {
           return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, r.videoId ?? null, r.message);
         }
         out = r.out;
       } else {
-        out = await facebook.publish(fbInput);
+        const r = await publishFacebookPost(prisma, job, fbInput, target.post.createdAt);
+        if (r.kind === "reconcile") {
+          return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, null, r.message, "fb_post_started");
+        }
+        out = r.out;
+        fbFoundByLookup = r.foundByLookup;
       }
 
-      // First comment (immediate posts only). Non-fatal.
-      if (out.providerPostId && options.firstComment && !options.scheduledAt) {
+      // First comment (immediate posts only). Non-fatal. Skipped when the post was
+      // found after an unclear result: an earlier run may already have commented.
+      if (out.providerPostId && options.firstComment && !options.scheduledAt && !fbFoundByLookup) {
         try {
           await facebook.comment(out.providerPostId, options.firstComment, pageToken);
         } catch {
@@ -347,6 +466,9 @@ export async function processPublishJob(
     const metadata: Record<string, unknown> = {};
     if (out.permalink) metadata.permalink = out.permalink;
     if (out.videoId) metadata.facebookVideoId = out.videoId;
+    // Which API call made it, for support and reconciliation.
+    metadata.method = options.carouselMode ? `${options.kind}:${options.carouselMode}` : options.kind ?? null;
+    if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") metadata.apiVersion = process.env.FB_API_VERSION ?? "v26.0";
     if (out.postId) metadata.tiktokPostId = out.postId; // public video id for analytics
     if (out.recovered) {
       metadata.recovered = true;
@@ -386,10 +508,26 @@ export async function processPublishJob(
     // (reconcile — handled inline above, so here it is treated as retryable only
     // for non-publish steps).
     const outcome = instagram.classifyPublishOutcome(err);
-    // An expired or revoked Facebook/Instagram token: mark the account so the UI
-    // asks the user to reconnect, instead of retrying with a dead token.
-    if (err instanceof facebook.FacebookError && err.code === 190) {
+    // An expired or revoked token (Meta 190, Google/TikTok invalid_grant): mark
+    // the account so the UI asks the user to reconnect, instead of retrying with
+    // a dead token.
+    const revoked =
+      (err instanceof facebook.FacebookError && err.code === 190) ||
+      (err instanceof youtube.YouTubeError && err.reason === "invalid_grant") ||
+      (err instanceof tiktok.TikTokError && err.code === "invalid_grant");
+    if (revoked) {
       await prisma.socialAccount.update({ where: { id: account.id }, data: { status: "EXPIRED" } }).catch(() => undefined);
+    }
+    // If a publish may already have reached the provider and we failed before
+    // learning the outcome (e.g. a token refresh error on a status check), keep
+    // the job parked for reconciliation rather than marking it failed.
+    if (!(err instanceof PermanentPublishError)) {
+      const current = await prisma.publishJob.findUnique({ where: { id: job.id }, select: { phase: true, providerContainerId: true } }).catch(() => null);
+      if (current?.phase && ["fb_post_started", "yt_upload_started", "tt_publish_started"].includes(current.phase)) {
+        await prisma.publishAttempt.create({ data: { publishJobId: job.id, attemptNumber: job.attempts + 1, error: message } });
+        return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, current.providerContainerId ?? null,
+          `${message} (the earlier publish may have reached the provider; will check again)`, current.phase);
+      }
     }
     await prisma.publishAttempt.create({
       data: { publishJobId: job.id, attemptNumber: job.attempts + 1, error: message },
@@ -407,6 +545,67 @@ export async function processPublishJob(
 }
 
 /**
+ * Publish a Facebook feed post (text, link, photos, carousel) without risking a
+ * duplicate. "fb_post_started" is stored before the request; if the result is
+ * unclear (network error, timeout, 5xx) or a later run finds that phase, the
+ * Page's posts are searched for the same message instead of posting again.
+ * Only a definitive 4xx resets the phase so a retry may post. A post that still
+ * isn't on the Page after FB_POST_RECONCILE_GRACE_MS is reported as not
+ * published (safe to publish again). An empty message can't be matched, so
+ * such a post stays parked for a person to check.
+ */
+async function publishFacebookPost(
+  prisma: PrismaClient,
+  job: { id: string; phase: string | null; phaseAt: Date | null },
+  input: facebook.PublishInput,
+  postCreatedAt: Date,
+): Promise<{ kind: "ok"; out: PublishOutcome; foundByLookup: boolean } | { kind: "reconcile"; message: string }> {
+  const startedAt = job.phaseAt ?? postCreatedAt ?? new Date();
+  const lookup = () =>
+    facebook
+      .findRecentPagePost(input.pageId, input.pageToken, {
+        sinceUnix: Math.floor(startedAt.getTime() / 1000) - 300,
+        message: input.caption,
+        scheduled: !!input.scheduledAt,
+      })
+      .catch(() => undefined);
+  const found = (f: { id: string; permalink?: string; createdTime?: string }) => ({
+    kind: "ok" as const,
+    foundByLookup: true,
+    out: {
+      providerPostId: f.id,
+      permalink: f.permalink,
+      publishedAt: !input.scheduledAt && f.createdTime ? new Date(f.createdTime) : undefined,
+    },
+  });
+
+  if (job.phase === "fb_post_started") {
+    const f = await lookup();
+    if (f) return found(f);
+    if (f === null && (input.caption ?? "").trim() &&
+        Date.now() - startedAt.getTime() > graceMs("FB_POST_RECONCILE_GRACE_MS", 15 * 60_000)) {
+      await setPhase(prisma, job.id, null);
+      throw new PermanentPublishError("The post didn't appear on the Page after an unclear result, so it wasn't published. Publishing again is safe.");
+    }
+    return { kind: "reconcile", message: "An earlier attempt may have posted; checking the Page instead of posting again." };
+  }
+
+  await setPhase(prisma, job.id, "fb_post_started");
+  try {
+    return { kind: "ok", out: await facebook.publish(input), foundByLookup: false };
+  } catch (err) {
+    const definite = err instanceof facebook.FacebookError && err.httpStatus !== undefined && err.httpStatus < 500;
+    if (definite) {
+      await setPhase(prisma, job.id, null);
+      throw err; // Facebook did not accept the post
+    }
+    const f = await lookup();
+    if (f) return found(f);
+    return { kind: "reconcile", message: `Post result unknown (${err instanceof Error ? err.message : String(err)}). Checking the Page instead of posting again.` };
+  }
+}
+
+/**
  * Upload a native Facebook video/reel and confirm Facebook processed it.
  *
  * Phases on the job make it crash- and retry-safe:
@@ -419,7 +618,7 @@ export async function processPublishJob(
  */
 async function publishFacebookNativeVideo(
   prisma: PrismaClient,
-  job: { id: string; phase: string | null; providerContainerId: string | null },
+  job: { id: string; phase: string | null; providerContainerId: string | null; status: string },
   input: facebook.PublishInput,
   postCreatedAt: Date,
 ): Promise<{ kind: "ok"; out: PublishOutcome } | { kind: "reconcile"; message: string; videoId?: string }> {
@@ -459,7 +658,11 @@ async function publishFacebookNativeVideo(
     await prisma.publishJob.update({ where: { id: job.id }, data: { phase: "fb_processing", providerContainerId: videoId } });
   }
 
-  const st = await waitForFacebookVideo(videoId, input.pageToken);
+  const st = await waitForFacebookVideo(
+    videoId,
+    input.pageToken,
+    job.status === "NEEDS_RECONCILIATION" ? 0 : undefined,
+  );
   if (st.state === "error") {
     throw new facebook.FacebookError(`Facebook couldn't process the video: ${st.errorMessage}`); // permanent
   }
@@ -478,8 +681,8 @@ async function publishFacebookNativeVideo(
 }
 
 /** Poll until Facebook finishes processing (or gives up after FB_VIDEO_CONFIRM_MS). */
-async function waitForFacebookVideo(videoId: string, token: string): Promise<facebook.VideoState> {
-  const deadline = Date.now() + Number(process.env.FB_VIDEO_CONFIRM_MS ?? 15 * 60_000);
+async function waitForFacebookVideo(videoId: string, token: string, maxWaitMs?: number): Promise<facebook.VideoState> {
+  const deadline = Date.now() + (maxWaitMs ?? Number(process.env.FB_VIDEO_CONFIRM_MS ?? 15 * 60_000));
   const every = Number(process.env.FB_VIDEO_POLL_MS ?? 10_000);
   let last: facebook.VideoState = { state: "pending", videoStatus: "unknown" };
   for (;;) {
