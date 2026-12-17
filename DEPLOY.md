@@ -1,0 +1,222 @@
+# Deploying adstools to `tools.adsadviser.com`
+
+Target: a single VPS (Ubuntu 24.04 LTS) running the full stack with Docker Compose,
+with **Caddy** terminating HTTPS automatically. Everything (Postgres, Redis, API,
+web, worker, proxy) runs on one host under one public domain.
+
+- **VPS IP:** `208.122.28.240`  (name `n3920-startup-plan-1448`)
+- **SSH user:** `ubuntu` (use `sudo` for privileged commands)
+- **Domain:** `tools.adsadviser.com`
+- **Main site** `adsadviser.com` stays on cPanel/dpdatacenter — untouched.
+
+> ⚠️ This plan has **2 GB RAM**. The web build is memory-hungry, so Step 2 (swap)
+> is **required** or the build can be killed (OOM). If you upgraded to 4 GB you can
+> skip the swap step.
+
+---
+
+## 1. DNS — point the subdomain at the VPS
+
+In your dpdatacenter **cPanel → Zone Editor → adsadviser.com → Manage → + Add Record**:
+
+| Field   | Value                     |
+| ------- | ------------------------- |
+| Type    | A                         |
+| Name    | `tools.adsadviser.com.`   |
+| TTL     | `300`                     |
+| Address | `208.122.28.240`          |
+
+Do **not** use the cPanel "Subdomains" tool. Verify after a few minutes:
+
+```bash
+nslookup tools.adsadviser.com      # must return 208.122.28.240
+```
+
+Caddy cannot issue a certificate until this resolves to the VPS.
+
+---
+
+## 2. Prepare the server
+
+SSH in as the `ubuntu` user:
+
+```bash
+ssh ubuntu@208.122.28.240
+```
+
+### 2a. Add swap (required on 2 GB RAM)
+
+```bash
+sudo fallocate -l 4G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+free -h            # confirm 4.0Gi swap
+```
+
+### 2b. Firewall — expose only 80/443 and SSH
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw --force enable
+```
+
+Postgres, Redis and MinIO are bound to `127.0.0.1` in compose and are never public.
+
+### 2c. Install Docker + Compose plugin
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker ubuntu     # run docker without sudo
+newgrp docker                      # apply the group now (or re-login)
+docker compose version             # confirm v2+
+```
+
+---
+
+## 3. Get the code
+
+```bash
+sudo mkdir -p /opt/adstools && sudo chown ubuntu:ubuntu /opt/adstools
+git clone https://github.com/makarouy/adstools.git /opt/adstools
+cd /opt/adstools
+```
+
+---
+
+## 4. Configure environment
+
+```bash
+cp .env.example .env
+nano .env
+```
+
+Set at least these (see the PRODUCTION block in `.env.example`):
+
+```ini
+NODE_ENV=production
+DOMAIN=tools.adsadviser.com
+ACME_EMAIL=you@adsadviser.com
+APP_URL=https://tools.adsadviser.com
+API_URL=https://tools.adsadviser.com
+NEXT_PUBLIC_API_URL=https://tools.adsadviser.com/v1
+
+# Strong, unique values — generate with the commands below
+POSTGRES_PASSWORD=...
+JWT_ACCESS_SECRET=...
+JWT_REFRESH_SECRET=...
+TOKEN_ENCRYPTION_KEY=...        # 32-byte hex
+
+# First admin account (the email you will register with)
+ADMIN_EMAILS=you@adsadviser.com
+```
+
+Generate secrets:
+
+```bash
+openssl rand -hex 32     # JWT_ACCESS_SECRET
+openssl rand -hex 32     # JWT_REFRESH_SECRET
+openssl rand -hex 32     # TOKEN_ENCRYPTION_KEY
+openssl rand -hex 24     # POSTGRES_PASSWORD
+```
+
+> You can leave the provider API keys (Meta/Google/TikTok/Stripe/PayPal/PayWay)
+> **blank** here and fill them later from **Admin → Integrations** in the web UI.
+
+### Media storage (important)
+
+`MEDIA_PUBLIC_BASE_URL` must be a **public HTTPS** URL — Facebook/Instagram fetch
+your video from it. On a 20 GB disk, don't store lots of video locally. Options:
+
+- **Recommended:** external object storage (Cloudflare R2 / Backblaze B2). Set
+  `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and
+  `MEDIA_PUBLIC_BASE_URL` to the bucket's public/CDN URL.
+- **Test only:** run the bundled MinIO (`--profile storage`) and expose it behind
+  the domain; fine for trials, fills the disk quickly with real video.
+
+---
+
+## 5. Build and start
+
+Name the services explicitly (this starts Caddy and intentionally does **not**
+start the dev-only nginx, so there is no fight for port 80):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  up -d --build postgres redis api web worker caddy
+```
+
+Add `minio` to the list if you are using the bundled storage for testing.
+
+The web image builds with swap active (Step 2a). First build on 2 GB RAM takes a
+while — that's normal.
+
+---
+
+## 6. Run database migrations
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  exec api pnpm --filter @socialflow/database db:deploy
+```
+
+This applies the committed migrations in order against the Postgres container.
+
+---
+
+## 7. Verify
+
+```bash
+curl -s https://tools.adsadviser.com/v1/health      # {"status":"ok", ...}
+```
+
+Open `https://tools.adsadviser.com` in a browser — the padlock should be green
+(Caddy issued the certificate automatically). Register with the email you put in
+`ADMIN_EMAILS`; that account gets admin access.
+
+---
+
+## 8. Register OAuth redirect URIs
+
+In each provider's developer portal, add the callback URL, then paste the app
+keys into **Admin → Integrations**:
+
+| Provider            | Redirect URI                                                     |
+| ------------------- | ---------------------------------------------------------------- |
+| Facebook/Instagram  | `https://tools.adsadviser.com/v1/social/facebook/callback`       |
+| YouTube (Google)    | `https://tools.adsadviser.com/v1/social/youtube/callback`        |
+| TikTok              | `https://tools.adsadviser.com/v1/social/tiktok/callback`         |
+
+Also set each provider's app domain / allowed origin to `tools.adsadviser.com`.
+
+---
+
+## Operations
+
+```bash
+# Logs
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f caddy
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api worker
+
+# Update to the latest code
+git pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  up -d --build postgres redis api web worker caddy
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  exec api pnpm --filter @socialflow/database db:deploy   # if new migrations
+
+# Stop
+docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+```
+
+### Troubleshooting
+
+- **Web build killed / OOM:** confirm swap is on (`free -h`). Build one image at a
+  time: `... up -d --build api` then `... up -d --build web`.
+- **Caddy certificate fails:** DNS must resolve to `208.122.28.240` first, and
+  ports 80 + 443 must be open (Step 2b). Check `logs -f caddy`.
+- **OAuth redirect mismatch:** the provider's registered URI must match the table
+  above exactly, and `API_URL` must be `https://tools.adsadviser.com` (no `/v1`).

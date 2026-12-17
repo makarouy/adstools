@@ -1,0 +1,40 @@
+# Production overlay for a single public domain (e.g. tools.adsadviser.com).
+#
+# Start by naming services explicitly so the dev nginx is NOT started (Caddy owns
+# ports 80/443 and proxies straight to web + api):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+#     up -d --build postgres redis api web worker caddy
+#
+# Caddy terminates TLS and gets/renews Let's Encrypt certificates automatically
+# once the domain's DNS points to this server.
+services:
+  caddy:
+    profiles: ["app"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-tools.adsadviser.com}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@adsadviser.com}
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      web: { condition: service_healthy }
+      api: { condition: service_healthy }
+
+  # NEXT_PUBLIC_* is inlined into the browser bundle at BUILD time, so the public
+  # API URL must be passed as a build arg (not just a runtime env var).
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://tools.adsadviser.com/v1}
+
+volumes:
+  caddy_data:
+  caddy_config:

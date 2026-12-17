@@ -96,8 +96,11 @@ See `.env.example`. Never commit `.env`, production secrets, OAuth tokens, or pa
 
 ## Production notes
 
+For a full step-by-step VPS deployment to a single domain with automatic HTTPS
+(Caddy), see **[DEPLOY.md](DEPLOY.md)** (`docker-compose.prod.yml` overlay).
+
 - Replace all development passwords and secrets.
-- Terminate TLS at Nginx or a managed load balancer.
+- Terminate TLS at Caddy (see DEPLOY.md), Nginx, or a managed load balancer.
 - Do not expose PostgreSQL, Redis, or MinIO ports publicly.
 - Use managed object storage or a secured private S3-compatible service.
 - Run Prisma migrations with `pnpm db:deploy` during deployment.

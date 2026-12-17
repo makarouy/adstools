@@ -8,6 +8,11 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
 RUN pnpm install --frozen-lockfile
 COPY . .
+# NEXT_PUBLIC_* values are inlined into the client bundle at build time. In
+# production pass NEXT_PUBLIC_API_URL (e.g. https://tools.adsadviser.com/v1) via
+# docker-compose build args; it defaults to the local API for dev builds.
+ARG NEXT_PUBLIC_API_URL=http://localhost:4000/v1
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN pnpm --filter @socialflow/web build
 
 # --- runner: non-root, production env ---

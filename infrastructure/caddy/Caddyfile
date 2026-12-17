@@ -1,0 +1,26 @@
+{
+	# Email used by Let's Encrypt / ZeroSSL for certificate notices.
+	email {$ACME_EMAIL}
+}
+
+# Single public domain. Caddy obtains and renews HTTPS automatically once this
+# name's DNS A record points to this server. Set DOMAIN in .env.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# The NestJS API is mounted under the global prefix /v1 (health at /v1/health,
+	# OAuth callbacks at /v1/social/*/callback). Route it to the api container.
+	handle /v1/* {
+		reverse_proxy api:4000
+	}
+
+	# Everything else is the Next.js web app.
+	handle {
+		reverse_proxy web:3000
+	}
+
+	# Allow large media uploads to stream through the proxy.
+	request_body {
+		max_size 2GB
+	}
+}
