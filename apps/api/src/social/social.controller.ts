@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -107,6 +108,13 @@ export class SocialController {
       const message = err instanceof Error ? err.message : "Connection failed";
       res.redirect(`${web}/dashboard/accounts?error=${encodeURIComponent(message)}`);
     }
+  }
+
+  @Post("meta/deauthorize")
+  async metaDeauthorize(
+    @Body("signed_request") signedRequest: string,
+  ): Promise<{ success: true }> {
+    return this.social.handleMetaDeauthorization(signedRequest);
   }
 
   @Delete("workspaces/:workspaceId/accounts/:accountId")
