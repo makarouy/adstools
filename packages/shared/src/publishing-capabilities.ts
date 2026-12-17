@@ -71,7 +71,7 @@ export const PUBLISHING_CAPABILITIES: Readonly<
     platform: "INSTAGRAM",
     scheduling: "WORKER_DELAYED",
     formats: {
-      photos: { status: "SUPPORTED", minMedia: 1, maxMedia: 10, mediaTypes: imageOrVideo, note: "Multiple items are published as an Instagram carousel by the adapter." },
+      photos: { status: "SUPPORTED", minMedia: 1, maxMedia: 10, mediaTypes: image, note: "Multiple images are published as an Instagram carousel by the adapter; use media_carousel for mixed image/video items." },
       video: { status: "SUPPORTED", minMedia: 1, maxMedia: 1, mediaTypes: video },
       reel: { status: "SUPPORTED", minMedia: 1, maxMedia: 1, mediaTypes: video },
       story: { status: "SUPPORTED", minMedia: 1, maxMedia: 1, mediaTypes: imageOrVideo },
