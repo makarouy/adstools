@@ -128,10 +128,14 @@ async function main() {
     await page.getByRole("tab", { name: /URLs/ }).click();
     await page.getByLabel(/Paste links/).fill("https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
     await page.getByRole("button", { name: /Check links/ }).click();
-    // Checked and previewed first; nothing is imported until the user chooses Import.
-    await page.getByText("Preview ready", { exact: true }).waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: /Import all \(1\)/ }).click();
-    if (await waitReady(3, "import by link")) console.log("  ok   Add media: link checked, previewed, then imported on Import all");
+    // Checked and previewed first; nothing is imported until the user chooses Import —
+    // unless this workspace already imported the same link, which is reused as is.
+    const importAll = page.getByRole("button", { name: /Import all \(1\)/ });
+    const reused = page.getByText("Already imported — reusing it");
+    await Promise.race([importAll.waitFor({ timeout: 30_000 }), reused.waitFor({ timeout: 30_000 })]);
+    const how = (await importAll.count()) ? "imported on Import all" : "already in the library, reused";
+    if (await importAll.count()) await importAll.click();
+    if (await waitReady(3, "import by link")) console.log(`  ok   Add media: link checked and previewed, then ${how}`);
     // An unsupported source offers the original-file fallback, which replaces it in place.
     await page.getByLabel(/Paste links/).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
     await page.getByRole("button", { name: /Check links/ }).click();
