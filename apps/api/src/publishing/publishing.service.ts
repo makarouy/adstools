@@ -1,0 +1,373 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { randomToken, decryptSecret, facebook } from "@socialflow/shared";
+import { validateCarousel, needsWorkerDelay, type CarouselPlatform, type MediaType } from "@socialflow/shared";
+import { PrismaService } from "../prisma/prisma.service";
+import { WorkspacesService } from "../workspaces/workspaces.service";
+import { EntitlementsService } from "../billing/entitlements.service";
+import { QueueService } from "../queue/queue.service";
+import { CreatePostDto, type PostKind } from "./dto";
+
+const MIN_SCHEDULE_AHEAD_S = 10 * 60;
+// Platforms with a working publishing adapter today. Others are rejected with a
+// clear message instead of faking success.
+const PUBLISHABLE = new Set(["FACEBOOK", "INSTAGRAM", "YOUTUBE", "TIKTOK"]);
+// Providers that only accept a single video post.
+const VIDEO_ONLY = new Set(["YOUTUBE", "TIKTOK"]);
+const PLATFORM_KEY: Record<string, CarouselPlatform> = {
+  FACEBOOK: "facebook", INSTAGRAM: "instagram", TIKTOK: "tiktok", YOUTUBE: "youtube",
+};
+// 0 means the kind cannot be scheduled (stories publish immediately).
+const MAX_SCHEDULE_AHEAD_S: Record<PostKind, number> = {
+  video: 180 * 86400,
+  reel: 30 * 86400,
+  photos: 30 * 86400,
+  text: 30 * 86400,
+  carousel: 30 * 86400,
+  story: 0,
+};
+
+@Injectable()
+export class PublishingService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workspaces: WorkspacesService,
+    private readonly entitlements: EntitlementsService,
+    private readonly queue: QueueService,
+  ) {}
+
+  private validateShape(dto: CreatePostDto): void {
+    const media = dto.mediaAssetIds ?? [];
+    if ((dto.kind === "video" || dto.kind === "reel") && media.length !== 1) {
+      throw new BadRequestException(`${dto.kind} requires exactly one media file`);
+    }
+    if (dto.kind === "photos" && (media.length < 1 || media.length > 10)) {
+      throw new BadRequestException("photos requires 1 to 10 media files");
+    }
+    if (dto.kind === "story" && media.length !== 1) {
+      throw new BadRequestException("a story requires exactly one photo or video");
+    }
+    if (dto.kind === "carousel") {
+      const mediaCount = dto.mediaAssetIds?.length ?? 0;
+      const cardCount = dto.cards?.length ?? 0;
+      if (mediaCount < 2 && cardCount < 2) {
+        throw new BadRequestException("a carousel needs at least 2 slides (media) or 2 link cards");
+      }
+      if (mediaCount > 10) throw new BadRequestException("a carousel allows at most 10 slides");
+    }
+    if (dto.kind === "text" && !dto.caption?.trim() && !dto.link?.trim()) {
+      throw new BadRequestException("text posts need a caption or a link");
+    }
+    if (dto.scheduledAt !== undefined) {
+      if (MAX_SCHEDULE_AHEAD_S[dto.kind] === 0) {
+        throw new BadRequestException(`${dto.kind} posts cannot be scheduled`);
+      }
+      const now = Math.floor(Date.now() / 1000);
+      if (dto.scheduledAt < now + MIN_SCHEDULE_AHEAD_S) {
+        throw new BadRequestException("scheduledAt must be at least 10 minutes ahead");
+      }
+      if (dto.scheduledAt > now + MAX_SCHEDULE_AHEAD_S[dto.kind]) {
+        throw new BadRequestException("scheduledAt is too far ahead for this post type");
+      }
+    }
+  }
+
+  async createPost(workspaceId: string, userId: string, dto: CreatePostDto) {
+    await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
+    this.validateShape(dto);
+
+    const profiles = await this.prisma.socialProfile.findMany({
+      where: { id: { in: dto.socialProfileIds }, socialAccount: { workspaceId } },
+      include: { socialAccount: true },
+    });
+    if (profiles.length !== dto.socialProfileIds.length) {
+      throw new BadRequestException("One or more targets are not in this workspace");
+    }
+
+    // YouTube and TikTok publish videos only: those targets require a single
+    // video post (kind video or reel). Reject early rather than fail in the worker.
+    const videoOnlyTarget = profiles.find((p) => VIDEO_ONLY.has(p.socialAccount.provider));
+    if (videoOnlyTarget) {
+      const name = videoOnlyTarget.socialAccount.provider === "TIKTOK" ? "TikTok" : "YouTube";
+      if (dto.kind !== "video" && dto.kind !== "reel") {
+        throw new BadRequestException(`${name} targets accept a single video (kind "video" or "reel").`);
+      }
+      if ((dto.mediaAssetIds?.length ?? 0) !== 1) {
+        throw new BadRequestException(`A ${name} video requires exactly one video file.`);
+      }
+    }
+
+    const mediaIds = dto.mediaAssetIds ?? [];
+    let mediaTypes: MediaType[] = [];
+    if (mediaIds.length) {
+      const assets = await this.prisma.mediaAsset.findMany({
+        where: { id: { in: mediaIds }, workspaceId, status: "READY" },
+        select: { id: true, mimeType: true },
+      });
+      if (assets.length !== mediaIds.length) {
+        throw new BadRequestException("One or more media files are missing or not ready");
+      }
+      // Preserve the editor's slide order for type validation.
+      const typeById = new Map(assets.map((a) => [a.id, a.mimeType.startsWith("image/") ? "image" : "video"] as const));
+      mediaTypes = mediaIds.map((id) => typeById.get(id) as MediaType);
+    }
+
+    // Media carousel: enforce each target platform's real API limits, and that
+    // the platform has a working publishing adapter. No fake success.
+    const isMediaCarousel = dto.kind === "carousel" && mediaIds.length >= 2;
+    if (isMediaCarousel) {
+      const items = mediaTypes.map((type) => ({ type }));
+      for (const p of profiles) {
+        const provider = p.socialAccount.provider;
+        if (!PUBLISHABLE.has(provider)) {
+          throw new BadRequestException(
+            `Carousel publishing to ${provider} isn't connected yet — connect it or remove that target.`,
+          );
+        }
+        const key = PLATFORM_KEY[provider];
+        if (key) {
+          const v = validateCarousel(key, items);
+          if (!v.ok) throw new BadRequestException(`${p.name}: ${v.errors.join(" ")}`);
+        }
+      }
+    }
+
+    const draft = !!dto.draft;
+    if (!draft) {
+      await this.entitlements.assertWithinMonthlyLimit(workspaceId, "monthly_posts", profiles.length);
+    }
+    const liveStatus = dto.scheduledAt ? "SCHEDULED" : "PENDING";
+
+    const post = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.post.create({
+        data: {
+          workspaceId,
+          createdById: userId,
+          caption: dto.caption ?? null,
+          status: draft ? "DRAFT" : liveStatus,
+          media: {
+            create: mediaIds.map((id, position) => ({ mediaAssetId: id, position })),
+          },
+          targets: {
+            create: profiles.map((p) => ({
+              socialProfileId: p.id,
+              status: draft ? "DRAFT" : liveStatus,
+              providerOptions: {
+                kind: dto.kind,
+                carouselMode: isMediaCarousel ? "media" : dto.cards ? "link" : null,
+                title: dto.title ?? null,
+                link: dto.link ?? null,
+                cta: dto.cta ?? null,
+                cards: dto.cards ?? null,
+                firstComment: dto.scheduledAt ? null : dto.firstComment ?? null,
+                scheduledAt: dto.scheduledAt ?? null,
+              },
+            })),
+          },
+        },
+        include: { targets: true },
+      });
+      if (!draft) {
+        // Provider → how scheduling is realised. Facebook schedules natively, so
+        // its job is enqueued immediately (no BullMQ delay) and FB holds the
+        // post; every other provider is delayed by the worker until the time.
+        const providerByProfile = new Map(
+          profiles.map((p) => [p.id, p.socialAccount.provider] as const),
+        );
+        for (const target of created.targets) {
+          const provider = providerByProfile.get(target.socialProfileId) ?? "";
+          const delayUntil = needsWorkerDelay(provider, dto.scheduledAt)
+            ? new Date(dto.scheduledAt! * 1000)
+            : null;
+          await tx.publishJob.create({
+            data: {
+              postTargetId: target.id,
+              status: "QUEUED",
+              scheduledAt: delayUntil,
+              idempotencyKey: `pt_${target.id}_${randomToken(8)}`,
+            },
+          });
+        }
+      }
+      return created;
+    });
+
+    if (draft) {
+      return { id: post.id, status: post.status, targets: post.targets.length };
+    }
+
+    await this.entitlements.recordUsage(workspaceId, "monthly_posts", profiles.length);
+    await this.enqueueJobsFor(post.id, dto.scheduledAt ?? null);
+    return { id: post.id, status: post.status, targets: post.targets.length };
+  }
+
+  /** Enqueue every publish job for a post (used by create and publish-draft). */
+  private async enqueueJobsFor(postId: string, scheduledAt: number | null): Promise<void> {
+    const jobs = await this.prisma.publishJob.findMany({ where: { postTarget: { postId } } });
+    for (const job of jobs) {
+      const delayMs = job.scheduledAt ? Math.max(0, job.scheduledAt.getTime() - Date.now()) : 0;
+      await this.queue.enqueuePublish(
+        { publishJobId: job.id },
+        { delayMs, idempotencyKey: job.idempotencyKey },
+      );
+    }
+    void scheduledAt;
+  }
+
+  /** Publish (or schedule) an existing draft: creates jobs and enqueues them. */
+  async publishDraft(workspaceId: string, userId: string, postId: string, scheduledAt?: number) {
+    await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, workspaceId, status: "DRAFT" },
+      include: { targets: { include: { socialProfile: { include: { socialAccount: true } } } } },
+    });
+    if (!post) throw new NotFoundException("Draft not found");
+    if (scheduledAt !== undefined && !(scheduledAt >= Math.floor(Date.now() / 1000) + MIN_SCHEDULE_AHEAD_S)) {
+      throw new BadRequestException("scheduledAt must be at least 10 minutes ahead");
+    }
+    await this.entitlements.assertWithinMonthlyLimit(workspaceId, "monthly_posts", post.targets.length);
+    const status = scheduledAt ? "SCHEDULED" : "PENDING";
+    await this.prisma.$transaction(async (tx) => {
+      await tx.post.update({ where: { id: post.id }, data: { status } });
+      for (const target of post.targets) {
+        await tx.postTarget.update({ where: { id: target.id }, data: { status } });
+        const provider = target.socialProfile.socialAccount.provider;
+        const delayUntil = needsWorkerDelay(provider, scheduledAt) ? new Date(scheduledAt! * 1000) : null;
+        await tx.publishJob.create({
+          data: {
+            postTargetId: target.id,
+            status: "QUEUED",
+            scheduledAt: delayUntil,
+            idempotencyKey: `pt_${target.id}_${randomToken(8)}`,
+          },
+        });
+      }
+    });
+    await this.entitlements.recordUsage(workspaceId, "monthly_posts", post.targets.length);
+    await this.enqueueJobsFor(post.id, scheduledAt ?? null);
+    return { id: post.id, status };
+  }
+
+  /** Duplicate a post (and its media + targets) as a new draft. */
+  async duplicate(workspaceId: string, userId: string, postId: string) {
+    await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
+    const src = await this.prisma.post.findFirst({
+      where: { id: postId, workspaceId },
+      include: { media: true, targets: true },
+    });
+    if (!src) throw new NotFoundException("Post not found");
+    const copy = await this.prisma.post.create({
+      data: {
+        workspaceId,
+        createdById: userId,
+        caption: src.caption,
+        status: "DRAFT",
+        media: { create: src.media.map((m) => ({ mediaAssetId: m.mediaAssetId, position: m.position })) },
+        targets: {
+          create: src.targets.map((t) => ({
+            socialProfileId: t.socialProfileId,
+            status: "DRAFT",
+            providerOptions: t.providerOptions ?? undefined,
+          })),
+        },
+      },
+    });
+    return { id: copy.id, status: copy.status };
+  }
+
+  async getPost(workspaceId: string, userId: string, postId: string) {
+    await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, workspaceId },
+      include: {
+        targets: {
+          include: { socialProfile: true, job: { include: { result: true } } },
+        },
+      },
+    });
+    if (!post) throw new NotFoundException("Post not found");
+    return {
+      id: post.id,
+      status: post.status,
+      caption: post.caption,
+      targets: post.targets.map((t) => ({
+        profile: t.socialProfile.name,
+        status: t.status,
+        jobStatus: t.job?.status ?? null,
+        error: t.job?.lastError ?? null,
+        providerPostId: t.job?.result?.providerPostId ?? null,
+      })),
+    };
+  }
+
+  async listPosts(workspaceId: string, userId: string) {
+    await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
+    const posts = await this.prisma.post.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { targets: true },
+    });
+    return posts.map((p) => ({
+      id: p.id,
+      status: p.status,
+      caption: p.caption,
+      targetCount: p.targets.length,
+      createdAt: p.createdAt,
+    }));
+  }
+
+  /* ----- provider-side post management (list / delete on Facebook) ----- */
+
+  private async pageTokenFor(workspaceId: string, profileId: string) {
+    const profile = await this.prisma.socialProfile.findFirst({
+      where: { id: profileId, socialAccount: { workspaceId } },
+      include: { socialAccount: true },
+    });
+    if (!profile) throw new NotFoundException("Page not found");
+    const meta = (profile.metadata ?? {}) as { tokenCiphertext?: string };
+    if (!meta.tokenCiphertext) throw new BadRequestException("Reconnect this account");
+    return {
+      provider: profile.socialAccount.provider as string,
+      providerProfileId: profile.providerProfileId,
+      token: decryptSecret(meta.tokenCiphertext),
+    };
+  }
+
+  async listProviderPosts(
+    workspaceId: string,
+    userId: string,
+    profileId: string,
+    type: "published" | "scheduled",
+    after?: string,
+  ) {
+    await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
+    const p = await this.pageTokenFor(workspaceId, profileId);
+    if (p.provider !== "FACEBOOK") {
+      throw new BadRequestException("Listing is only supported for Facebook Pages");
+    }
+    return facebook.listPosts(p.providerProfileId, p.token, type, after);
+  }
+
+  async deleteProviderPosts(
+    workspaceId: string,
+    userId: string,
+    profileId: string,
+    postIds: string[],
+  ) {
+    await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
+    const p = await this.pageTokenFor(workspaceId, profileId);
+    const failed: { id: string; error: string }[] = [];
+    for (const id of postIds.slice(0, 100)) {
+      try {
+        await facebook.deletePost(id, p.token);
+      } catch (err) {
+        failed.push({ id, error: err instanceof Error ? err.message : "Delete failed" });
+      }
+    }
+    return { deleted: postIds.length - failed.length, failed };
+  }
+}

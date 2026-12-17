@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+# --- builder: install everything, generate the Prisma client, build ---
+FROM node:22-alpine AS builder
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY packages/database/package.json packages/database/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm --filter @socialflow/database db:generate
+RUN pnpm --filter @socialflow/api build
+
+# --- runner: non-root, production env, healthcheck ---
+FROM node:22-alpine AS runner
+RUN corepack enable && apk add --no-cache wget
+ENV NODE_ENV=production
+WORKDIR /app
+# Copy the built workspace (includes the generated Prisma client in node_modules).
+COPY --from=builder --chown=node:node /app /app
+USER node
+EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:4000/v1/health || exit 1
+CMD ["pnpm", "--filter", "@socialflow/api", "start:prod"]

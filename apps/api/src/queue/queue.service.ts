@@ -1,0 +1,72 @@
+import {
+  Injectable,
+  OnModuleDestroy,
+} from "@nestjs/common";
+import { Queue } from "bullmq";
+import IORedis from "ioredis";
+import { loadConfig } from "../config/configuration";
+import { PUBLISHING_QUEUE, MEDIA_IMPORT_QUEUE, type PublishJobData, type ImportJobData } from "./queue.constants";
+
+@Injectable()
+export class QueueService implements OnModuleDestroy {
+  private readonly connection = new IORedis(loadConfig().redisUrl, {
+    maxRetriesPerRequest: null,
+  });
+  private readonly publishing = new Queue<PublishJobData>(PUBLISHING_QUEUE, {
+    connection: this.connection,
+  });
+  private readonly imports = new Queue<ImportJobData>(MEDIA_IMPORT_QUEUE, {
+    connection: this.connection,
+  });
+
+  /** Enqueue a publish job. delayMs schedules it; idempotencyKey dedupes retries. */
+  async enqueuePublish(
+    data: PublishJobData,
+    opts: { delayMs?: number; idempotencyKey: string },
+  ): Promise<void> {
+    await this.publishing.add("publish", data, {
+      jobId: opts.idempotencyKey,
+      delay: opts.delayMs && opts.delayMs > 0 ? opts.delayMs : undefined,
+      attempts: 5,
+      backoff: { type: "exponential", delay: 10_000 },
+      removeOnComplete: 1000,
+      removeOnFail: 5000,
+    });
+  }
+
+  /** Move a delayed publish job to a new delay (reschedule). Removes the
+   * existing job by its stable jobId and re-adds it, so the calendar can shift
+   * a not-yet-run job. A delay of 0 enqueues it to run immediately. */
+  async reschedulePublish(
+    data: PublishJobData,
+    opts: { delayMs?: number; idempotencyKey: string },
+  ): Promise<void> {
+    await this.publishing.remove(opts.idempotencyKey).catch(() => {
+      /* already gone — re-add below */
+    });
+    await this.enqueuePublish(data, opts);
+  }
+
+  /** Remove a delayed/queued publish job (cancel). No-op if already gone. */
+  async cancelPublish(idempotencyKey: string): Promise<void> {
+    await this.publishing.remove(idempotencyKey).catch(() => {
+      /* already removed, running, or completed */
+    });
+  }
+
+  async enqueueImport(data: ImportJobData): Promise<void> {
+    await this.imports.add("import", data, {
+      jobId: `import_${data.mediaAssetId}`,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 15_000 },
+      removeOnComplete: 500,
+      removeOnFail: 2000,
+    });
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.publishing.close();
+    await this.imports.close();
+    await this.connection.quit();
+  }
+}

@@ -1,0 +1,221 @@
+"use client";
+
+// Browser API client. Tokens live in localStorage for this foundation; move to
+// httpOnly cookies before production (noted in the README security checklist).
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/v1";
+
+const ACCESS = "sf_access";
+const REFRESH = "sf_refresh";
+const WORKSPACE = "sf_workspace";
+
+export const auth = {
+  get access() {
+    return typeof window === "undefined" ? null : localStorage.getItem(ACCESS);
+  },
+  get workspace() {
+    return typeof window === "undefined" ? null : localStorage.getItem(WORKSPACE);
+  },
+  set workspace(id: string | null) {
+    if (id) localStorage.setItem(WORKSPACE, id);
+    else localStorage.removeItem(WORKSPACE);
+  },
+  save(tokens: { accessToken: string; refreshToken: string }) {
+    localStorage.setItem(ACCESS, tokens.accessToken);
+    localStorage.setItem(REFRESH, tokens.refreshToken);
+  },
+  clear() {
+    [ACCESS, REFRESH, WORKSPACE].forEach((k) => localStorage.removeItem(k));
+  },
+};
+
+export class ApiError extends Error {}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (auth.access) headers.set("Authorization", `Bearer ${auth.access}`);
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 204) return undefined as T;
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = (body && (body.message || body.error)) || `Request failed (${res.status})`;
+    throw new ApiError(Array.isArray(message) ? message.join(", ") : String(message));
+  }
+  return body as T;
+}
+
+export async function uploadToStorage(uploadUrl: string, file: File): Promise<void> {
+  const res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+  if (!res.ok) throw new ApiError(`Upload failed (${res.status})`);
+}
+
+export const api = {
+  register: (data: { name: string; email: string; password: string }) =>
+    request<{ accessToken: string; refreshToken: string }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  login: (data: { email: string; password: string }) =>
+    request<{ accessToken: string; refreshToken: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  listWorkspaces: () =>
+    request<{ id: string; name: string; slug: string; role: string }[]>("/workspaces"),
+  createWorkspace: (name: string) =>
+    request<{ id: string }>("/workspaces", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  listAccounts: (ws: string) =>
+    request<
+      { id: string; provider: string; displayName: string; status: string; profiles: { id: string; name: string; type: string | null }[] }[]
+    >(`/social/workspaces/${ws}/accounts`),
+  connectFacebook: (ws: string) =>
+    request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/facebook/connect`, {
+      method: "POST",
+    }),
+  connectYouTube: (ws: string) =>
+    request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/youtube/connect`, {
+      method: "POST",
+    }),
+  connectTikTok: (ws: string) =>
+    request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/tiktok/connect`, {
+      method: "POST",
+    }),
+  createPost: (ws: string, data: unknown) =>
+    request<{ id: string; status: string; targets: number }>(`/workspaces/${ws}/posts`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  // media
+  createUpload: (ws: string, data: { fileName: string; mimeType: string; sizeBytes: number }) =>
+    request<{ mediaAssetId: string; uploadUrl: string; method: string }>(`/workspaces/${ws}/media/uploads`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  finalizeUpload: (ws: string, mediaAssetId: string) =>
+    request<{ id: string; status: string }>(`/workspaces/${ws}/media/finalize`, {
+      method: "POST",
+      body: JSON.stringify({ mediaAssetId }),
+    }),
+  listMedia: (ws: string) =>
+    request<{ id: string; fileName: string; mimeType: string; sizeBytes: number; status: string; source: string; thumbnail: string | null; error: string | null; createdAt: string }[]>(
+      `/workspaces/${ws}/media`),
+  deleteMedia: (ws: string, id: string) =>
+    request(`/workspaces/${ws}/media/${id}`, { method: "DELETE" }),
+  // url import
+  createImport: (ws: string, url: string) =>
+    request<{ mediaAssetId: string; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null }>(
+      `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url }) }),
+  getImport: (ws: string, id: string) =>
+    request<{ id: string; status: string; fileName: string; sizeBytes: number; error: string | null; title: string | null; thumbnail: string | null; author: string | null }>(
+      `/workspaces/${ws}/media/imports/${id}`),
+    // provider-side post management
+  providerPosts: (ws: string, profileId: string, type: string, after?: string) =>
+    request<{ posts: { id: string; message: string; permalink?: string; time: number; scheduled: boolean }[]; after?: string }>(
+      `/workspaces/${ws}/profiles/${profileId}/provider-posts?type=${type}${after ? "&after=" + encodeURIComponent(after) : ""}`,
+    ),
+  deleteProviderPosts: (ws: string, profileId: string, postIds: string[]) =>
+    request<{ deleted: number; failed: { id: string; error: string }[] }>(
+      `/workspaces/${ws}/profiles/${profileId}/provider-posts/delete`,
+      { method: "POST", body: JSON.stringify({ postIds }) },
+    ),
+  // engagement
+  listRules: (ws: string) =>
+    request<{ id: string; page: string; keywords: string[]; replyText: string; mentionAuthor: boolean; delaySeconds: number; enabled: boolean; replyCount: number; lastError: string | null }[]>(
+      `/workspaces/${ws}/engagement/rules`,
+    ),
+  createRule: (ws: string, data: unknown) =>
+    request(`/workspaces/${ws}/engagement/rules`, { method: "POST", body: JSON.stringify(data) }),
+  toggleRule: (ws: string, id: string) =>
+    request(`/workspaces/${ws}/engagement/rules/${id}/toggle`, { method: "POST" }),
+  deleteRule: (ws: string, id: string) =>
+    request(`/workspaces/${ws}/engagement/rules/${id}`, { method: "DELETE" }),
+  // billing
+  plans: () => request<{ code: string; name: string; priceCents: number; interval: string; features: { key: string; limit: number | null }[] }[]>(`/billing/plans`),
+  checkout: (ws: string, planCode: string) =>
+    request<{ url: string }>(`/workspaces/${ws}/billing/checkout`, { method: "POST", body: JSON.stringify({ planCode }) }).catch((e) => { throw e; }),
+  listPosts: (ws: string) =>
+    request<{ id: string; status: string; caption: string | null; targetCount: number; createdAt: string }[]>(
+      `/workspaces/${ws}/posts`,
+    ),
+  // calendar
+  calendar: (ws: string, from: number, to: number) =>
+    request<{
+      from: number; to: number;
+      items: {
+        postId: string; caption: string | null; kind: string; status: string;
+        scheduledFor: number; scheduled: boolean;
+        targets: { provider: string; profile: string; status: string; jobStatus: string | null }[];
+      }[];
+    }>(`/workspaces/${ws}/calendar?from=${from}&to=${to}`),
+  rescheduleCalendarPost: (ws: string, postId: string, scheduledAt: number) =>
+    request<{ id: string; status: string; scheduledAt: number }>(
+      `/workspaces/${ws}/calendar/posts/${postId}/schedule`,
+      { method: "PATCH", body: JSON.stringify({ scheduledAt }) },
+    ),
+  cancelCalendarPost: (ws: string, postId: string) =>
+    request<{ id: string; status: string }>(
+      `/workspaces/${ws}/calendar/posts/${postId}/cancel`,
+      { method: "POST" },
+    ),
+  // analytics
+  analytics: (ws: string) =>
+    request<{
+      totals: Record<string, number>;
+      analyticsEnabled: boolean;
+      rows: { postId: string; caption: string | null; provider: string; profile: string; metrics: Record<string, number>; fetchedAt: string | null }[];
+    }>(`/workspaces/${ws}/analytics`),
+  refreshAnalytics: (ws: string) =>
+    request<{ refreshed: number; failed: number; failures: { postTargetId: string; error: string }[] }>(
+      `/workspaces/${ws}/analytics/refresh`, { method: "POST" },
+    ),
+  analyticsTrends: (ws: string) =>
+    request<{ days: string[]; series: { metric: string; points: { date: string; value: number }[] }[] }>(
+      `/workspaces/${ws}/analytics/trends`),
+  // members & invites
+  listMembers: (ws: string) =>
+    request<{ userId: string; name: string; email: string; role: string; isOwner: boolean }[]>(`/workspaces/${ws}/members`),
+  listInvites: (ws: string) =>
+    request<{ id: string; email: string; role: string; expiresAt: string; createdAt: string }[]>(`/workspaces/${ws}/invites`),
+  invite: (ws: string, email: string, role: string) =>
+    request<{ id: string; email: string; role: string }>(`/workspaces/${ws}/invites`, { method: "POST", body: JSON.stringify({ email, role }) }),
+  revokeInvite: (ws: string, id: string) =>
+    request(`/workspaces/${ws}/invites/${id}/revoke`, { method: "POST" }),
+  changeRole: (ws: string, userId: string, role: string) =>
+    request(`/workspaces/${ws}/members/${userId}`, { method: "PATCH", body: JSON.stringify({ role }) }),
+  removeMember: (ws: string, userId: string) =>
+    request(`/workspaces/${ws}/members/${userId}`, { method: "DELETE" }),
+  acceptInvite: (token: string) =>
+    request<{ workspaceId: string; role: string }>(`/invites/accept`, { method: "POST", body: JSON.stringify({ token }) }),
+  // admin (platform operators)
+  adminOverview: () =>
+    request<{
+      totals: { users: number; workspaces: number; posts: number; payingCustomers: number; revenueCents: number };
+      queue: Record<string, number>;
+      needsReconciliation: number;
+      recentFailures: { id: string; error: string | null; at: string }[];
+    }>(`/admin/overview`),
+  adminUsers: () =>
+    request<{ id: string; name: string; email: string; status: string; isPlatformAdmin: boolean; emailVerified: boolean; twoFactor: boolean; workspaces: number; createdAt: string }[]>(`/admin/users`),
+  adminWorkspaces: () =>
+    request<{ id: string; name: string; slug: string; members: number; posts: number; accounts: number; createdAt: string }[]>(`/admin/workspaces`),
+  adminReconciliation: () =>
+    request<{
+      jobId: string; status: string; phase: string | null; providerContainerId: string | null;
+      lastError: string | null; attempts: number; createdAt: string; recovered: boolean;
+      publishedAt: string | null; reconciledAt: string | null; providerPostId: string | null;
+      workspaceId: string; provider: string;
+      post: { id: string; caption: string | null; status: string };
+      profile: { id: string; name: string; providerProfileId: string };
+    }[]>(`/admin/reconciliation`),
+  adminReconciliationRecheck: (jobId: string) =>
+    request<{ jobId: string; reconciled: boolean; providerStatus: string; status: string; alreadyRecovered?: boolean }>(
+      `/admin/reconciliation/${jobId}/recheck`, { method: "POST" }),
+  // billing gateway
+  checkoutWith: (ws: string, planCode: string, gateway: string) =>
+    request<{ url?: string; endpoint?: string; fields?: Record<string, string> }>(
+      `/workspaces/${ws}/billing/checkout?gateway=${gateway}`, { method: "POST", body: JSON.stringify({ planCode }) }),
+};

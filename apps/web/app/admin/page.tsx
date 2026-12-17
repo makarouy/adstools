@@ -1,0 +1,174 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { api, auth, ApiError } from "../lib/api";
+
+type Overview = Awaited<ReturnType<typeof api.adminOverview>>;
+type User = Awaited<ReturnType<typeof api.adminUsers>>[number];
+type Workspace = Awaited<ReturnType<typeof api.adminWorkspaces>>[number];
+type ReconJob = Awaited<ReturnType<typeof api.adminReconciliation>>[number];
+
+const money = (c: number) => `$${(c / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+
+export default function AdminPage() {
+  const router = useRouter();
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [recon, setRecon] = useState<ReconJob[]>([]);
+  const [reconNote, setReconNote] = useState<string | null>(null);
+  const [recheckingId, setRecheckingId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [o, u, w, r] = await Promise.all([
+        api.adminOverview(), api.adminUsers(), api.adminWorkspaces(), api.adminReconciliation().catch(() => []),
+      ]);
+      setOverview(o); setUsers(u); setWorkspaces(w); setRecon(r);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to load admin data");
+    }
+  }, []);
+
+  async function recheck(jobId: string) {
+    setRecheckingId(jobId); setReconNote(null);
+    try {
+      const r = await api.adminReconciliationRecheck(jobId);
+      setReconNote(
+        r.reconciled
+          ? `Job ${jobId.slice(0, 8)}: recovered (provider ${r.providerStatus}${r.alreadyRecovered ? ", already recovered" : ""}).`
+          : `Job ${jobId.slice(0, 8)}: still ${r.providerStatus} — kept for reconciliation.`,
+      );
+      await load();
+    } catch (e) {
+      setReconNote(e instanceof ApiError ? e.message : "Recheck failed");
+    } finally {
+      setRecheckingId("");
+    }
+  }
+
+  useEffect(() => {
+    if (!auth.access) { router.push("/login"); return; }
+    load();
+  }, [router, load]);
+
+  const tile = (label: string, value: string | number) => (
+    <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px" }}>
+      <div className="mini">{label}</div>
+      <div style={{ fontSize: 24, fontWeight: 700 }}>{value}</div>
+    </div>
+  );
+
+  return (
+    <main style={{ maxWidth: 1100, margin: "0 auto", padding: 24 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h1>Platform admin</h1>
+        <a href="/dashboard" className="mini">← Back to app</a>
+      </div>
+
+      {error && <p className="err">{error} {error.includes("admin") && "(you need platform-admin access)"}</p>}
+
+      {overview && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px,1fr))", gap: 12, margin: "16px 0" }}>
+            {tile("Users", overview.totals.users)}
+            {tile("Workspaces", overview.totals.workspaces)}
+            {tile("Posts", overview.totals.posts)}
+            {tile("Paying customers", overview.totals.payingCustomers)}
+            {tile("Revenue", money(overview.totals.revenueCents))}
+            {tile("Needs reconciliation", overview.needsReconciliation)}
+          </div>
+
+          <h2 style={{ fontSize: 16 }}>Publishing queue</h2>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+            {Object.entries(overview.queue).map(([k, v]) => (
+              <span key={k} className="mini" style={{ border: "1px solid #e2e8f0", borderRadius: 6, padding: "3px 8px" }}>{k}: {v}</span>
+            ))}
+          </div>
+          {overview.recentFailures.length > 0 && (
+            <details style={{ marginBottom: 20 }}>
+              <summary className="mini">Recent failures ({overview.recentFailures.length})</summary>
+              <ul className="mini">
+                {overview.recentFailures.map((f) => <li key={f.id}>{new Date(f.at).toLocaleString()} — {f.error ?? "—"}</li>)}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+
+      <h2 style={{ fontSize: 16 }}>Reconciliation</h2>
+      <p className="mini">Ambiguous Instagram publishes awaiting a provider status check. Recheck asks Meta for the container status; it never re-publishes.</p>
+      {reconNote && <p className="mini" style={{ color: "#2563eb" }}>{reconNote}</p>}
+      {recon.length === 0 ? (
+        <p className="muted">Nothing awaiting reconciliation. 🎉</p>
+      ) : (
+        <div style={{ overflowX: "auto", marginBottom: 24 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead><tr>{["Post", "Provider", "Profile", "Container", "Attempts", "Last error", "Created", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {recon.map((j) => (
+                <tr key={j.jobId} style={{ borderTop: "1px solid #e2e8f0" }}>
+                  <td style={{ padding: "6px 8px" }}>{j.post.caption || <span className="muted">No caption</span>}</td>
+                  <td style={{ padding: "6px 8px" }}>{j.provider}</td>
+                  <td style={{ padding: "6px 8px" }}>{j.profile.name}</td>
+                  <td style={{ padding: "6px 8px" }} className="mini">{j.providerContainerId ?? "—"}</td>
+                  <td style={{ padding: "6px 8px" }}>{j.attempts}</td>
+                  <td style={{ padding: "6px 8px" }} className="mini">{j.lastError ?? "—"}</td>
+                  <td style={{ padding: "6px 8px" }} className="mini">{new Date(j.createdAt).toLocaleString()}</td>
+                  <td style={{ padding: "6px 8px" }}>
+                    <button style={{ width: "auto" }} disabled={recheckingId === j.jobId} onClick={() => recheck(j.jobId)}>
+                      {recheckingId === j.jobId ? "Checking…" : "Recheck status"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 style={{ fontSize: 16 }}>Users</h2>
+      <div style={{ overflowX: "auto", marginBottom: 24 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <thead><tr>{["Name", "Email", "Status", "WS", "Verified", "2FA", "Admin", "Joined"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id} style={{ borderTop: "1px solid #e2e8f0" }}>
+                <td style={{ padding: "6px 8px" }}>{u.name}</td>
+                <td style={{ padding: "6px 8px" }}>{u.email}</td>
+                <td style={{ padding: "6px 8px" }}>{u.status}</td>
+                <td style={{ padding: "6px 8px" }}>{u.workspaces}</td>
+                <td style={{ padding: "6px 8px" }}>{u.emailVerified ? "✓" : "—"}</td>
+                <td style={{ padding: "6px 8px" }}>{u.twoFactor ? "✓" : "—"}</td>
+                <td style={{ padding: "6px 8px" }}>{u.isPlatformAdmin ? "✓" : "—"}</td>
+                <td style={{ padding: "6px 8px" }} className="mini">{new Date(u.createdAt).toLocaleDateString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 style={{ fontSize: 16 }}>Workspaces</h2>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <thead><tr>{["Name", "Slug", "Members", "Posts", "Accounts", "Created"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {workspaces.map((w) => (
+              <tr key={w.id} style={{ borderTop: "1px solid #e2e8f0" }}>
+                <td style={{ padding: "6px 8px" }}>{w.name}</td>
+                <td style={{ padding: "6px 8px" }} className="mini">{w.slug}</td>
+                <td style={{ padding: "6px 8px" }}>{w.members}</td>
+                <td style={{ padding: "6px 8px" }}>{w.posts}</td>
+                <td style={{ padding: "6px 8px" }}>{w.accounts}</td>
+                <td style={{ padding: "6px 8px" }} className="mini">{new Date(w.createdAt).toLocaleDateString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  );
+}

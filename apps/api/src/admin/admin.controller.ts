@@ -1,0 +1,49 @@
+import { Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import { JwtAuthGuard } from "../common/jwt-auth.guard";
+import { CurrentUser } from "../common/current-user.decorator";
+import type { AuthContext } from "../common/current-user";
+import { AdminGuard } from "./admin.guard";
+import { AdminService } from "./admin.service";
+import { ReconciliationService } from "../reconciliation/reconciliation.service";
+
+// Platform-operator endpoints. JwtAuthGuard authenticates; AdminGuard authorizes.
+@Controller("admin")
+@UseGuards(JwtAuthGuard, AdminGuard)
+export class AdminController {
+  constructor(
+    private readonly admin: AdminService,
+    private readonly reconciliation: ReconciliationService,
+  ) {}
+
+  @Get("overview")
+  overview() {
+    return this.admin.overview();
+  }
+
+  @Get("users")
+  users() {
+    return this.admin.listUsers();
+  }
+
+  @Get("workspaces")
+  workspaces() {
+    return this.admin.listWorkspaces();
+  }
+
+  /* ----- fleet-wide reconciliation (platform admin) ----- */
+
+  @Get("reconciliation")
+  reconciliationList() {
+    return this.reconciliation.listAll();
+  }
+
+  @Get("reconciliation/:jobId")
+  reconciliationGet(@Param("jobId") jobId: string) {
+    return this.reconciliation.getAny(jobId);
+  }
+
+  @Post("reconciliation/:jobId/recheck")
+  reconciliationRecheck(@CurrentUser() user: AuthContext, @Param("jobId") jobId: string) {
+    return this.reconciliation.recheckAny(jobId, user.userId);
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "paths": {
+      "@prisma/client": ["./test/_stubs/prisma-client.ts"],
+      "@socialflow/database": ["./test/_stubs/database.ts"]
+    }
+  },
+  "include": ["**/*.ts", "../src/**/*.ts"]
+}
