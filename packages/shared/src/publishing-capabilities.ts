@@ -103,6 +103,13 @@ export const PUBLISHING_CAPABILITIES: Readonly<
     scheduling: "NATIVE",
     formats: {
       video: { status: "SUPPORTED", minMedia: 1, maxMedia: 1, mediaTypes: video },
+      reel: {
+        status: "PARTIALLY_SUPPORTED",
+        minMedia: 1,
+        maxMedia: 1,
+        mediaTypes: video,
+        note: "Mapped to a standard YouTube video upload; Shorts classification is determined by YouTube.",
+      },
     },
   },
 };
