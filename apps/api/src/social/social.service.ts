@@ -215,6 +215,8 @@ export class SocialService {
           status: "ACTIVE",
           tokenCiphertext: encryptSecret(long.accessToken, key),
           tokenExpiresAt: expiresAt,
+          providerScopes: grantedScopes,
+          scopesCheckedAt,
         },
         update: {
           status: "ACTIVE",
