@@ -120,7 +120,7 @@ test("publishDraft: Facebook scheduled → no worker delay (native), enqueued no
   const when = NOW() + 3600;
   await h.svc.publishDraft("ws1", "u1", "post1", when);
   assert.equal(h.createdJobs[0].scheduledAt, null);
-  assert.equal(h.enqueued[0].delayMs, 0);
+  assert.equal(h.enqueued[0]!.delayMs, 0);
   assert.equal(h.get().postStatus, "SCHEDULED");
 });
 
@@ -130,13 +130,13 @@ test("publishDraft: Instagram scheduled → worker delay until the time", async 
   await h.svc.publishDraft("ws1", "u1", "post1", when);
   assert.notEqual(h.createdJobs[0].scheduledAt, null);
   assert.equal(new Date(h.createdJobs[0].scheduledAt).getTime(), when * 1000);
-  assert.ok((h.enqueued[0].delayMs ?? 0) > 0);
+  assert.ok((h.enqueued[0]!.delayMs ?? 0) > 0);
 });
 
 test("publishDraft: Instagram immediate → enqueued now, status PENDING", async () => {
   const h = makeService("INSTAGRAM");
   await h.svc.publishDraft("ws1", "u1", "post1");
   assert.equal(h.createdJobs[0].scheduledAt, null);
-  assert.equal(h.enqueued[0].delayMs, 0);
+  assert.equal(h.enqueued[0]!.delayMs, 0);
   assert.equal(h.get().postStatus, "PENDING");
 });
