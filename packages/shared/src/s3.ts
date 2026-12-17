@@ -53,7 +53,7 @@ function objectUrl(cfg: S3Config, key: string): { url: URL; host: string } {
  */
 export function presign(
   cfg: S3Config,
-  method: "PUT" | "GET",
+  method: "PUT" | "GET" | "HEAD",
   key: string,
   expiresSeconds = 900,
 ): string {
