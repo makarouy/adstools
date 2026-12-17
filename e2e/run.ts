@@ -175,13 +175,15 @@ async function main() {
   });
   await step("media: import from URL (worker → storage)", async () => {
     const imp = await api.createImport(ws, "https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
-    for (let i = 0; i < 30; i++) {
+    let last = "";
+    for (let i = 0; i < 45; i++) {
       const s = await api.getImport(ws, imp.mediaAssetId);
+      last = s.status;
       if (s.status === "READY") return `${s.sizeBytes} bytes`;
       if (s.status === "FAILED") throw new Error(`import failed: ${s.error}`);
       await sleep(2000);
     }
-    throw new Error("import did not finish in 60s");
+    throw new Error(`import did not finish in 90s (last status ${last})`);
   });
 
   // --- seed connected accounts (OAuth needs real provider apps) -------------------

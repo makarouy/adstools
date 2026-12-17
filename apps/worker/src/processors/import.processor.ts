@@ -1,5 +1,8 @@
-import { createWriteStream } from "node:fs";
-import { stat, rm, open } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { stat, rm } from "node:fs/promises";
+import http from "node:http";
+import https from "node:https";
+import { pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -45,6 +48,7 @@ export async function processImportJob(
   }
   const sourceUrl = asset.sourceUrl ?? "";
   const c = classifyUrl(sourceUrl);
+  console.log(`Import ${asset.id}: ${c.kind} ${c.platform ?? ""}`.trim());
 
   try {
     await prisma.mediaAsset.update({ where: { id: asset.id }, data: { status: "PROCESSING" } });
@@ -98,22 +102,16 @@ export async function processImportJob(
     const ext = EXT_BY_MIME[result.contentType] ?? "mp4";
     const objectKey = `workspaces/${asset.workspaceId}/imports/${asset.id}.${ext}`;
 
-    // Upload the downloaded file to object storage with a presigned PUT.
-    const cfg = s3ConfigFromEnv();
-    const putUrl = presign(cfg, "PUT", objectKey, 900);
-    const fh = await open(tmp, "r");
+    // Upload the downloaded file to object storage with a presigned PUT,
+    // streaming from disk (files can be up to MAX_IMPORT_BYTES).
+    console.log(`Import ${asset.id}: downloaded ${size} bytes (${result.contentType}), uploading`);
+    const putUrl = new URL(presign(s3ConfigFromEnv(), "PUT", objectKey, 900));
     try {
-      const put = await fetch(putUrl, {
-        method: "PUT",
-        headers: { "Content-Type": result.contentType, "Content-Length": String(size) },
-        body: fh.readableWebStream() as unknown as BodyInit,
-        duplex: "half",
-      } as RequestInit);
-      if (!put.ok) throw new Error(`Storage upload failed (HTTP ${put.status})`);
+      await putFile(putUrl, tmp, size, result.contentType);
     } finally {
-      await fh.close();
       await rm(tmp, { force: true });
     }
+    console.log(`Import ${asset.id}: stored as ${objectKey}`);
 
     await prisma.mediaAsset.update({
       where: { id: asset.id },
@@ -135,4 +133,29 @@ export async function processImportJob(
     });
     return { status: "failed" };
   }
+}
+
+/** Stream a local file to a presigned PUT URL. Rejects on non-2xx or timeout. */
+async function putFile(url: URL, path: string, size: number, contentType: string): Promise<void> {
+  const lib = url.protocol === "https:" ? https : http;
+  await new Promise<void>((resolve, reject) => {
+    const req = lib.request(
+      url,
+      {
+        method: "PUT",
+        headers: { "Content-Type": contentType, "Content-Length": String(size) },
+        signal: AbortSignal.timeout(30 * 60_000),
+      },
+      (res) => {
+        res.resume();
+        res.on("end", () => {
+          const code = res.statusCode ?? 0;
+          if (code >= 200 && code < 300) resolve();
+          else reject(new Error(`Storage upload failed (HTTP ${code})`));
+        });
+      },
+    );
+    req.on("error", reject);
+    pipeline(createReadStream(path), req).catch(reject);
+  });
 }
