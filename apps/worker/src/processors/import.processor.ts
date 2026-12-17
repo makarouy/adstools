@@ -99,6 +99,7 @@ export async function processImportJob(
   prisma: PrismaClient,
   mediaAssetId: string,
   deps: ImportDeps = defaultImportDeps,
+  retry: { attemptsMade: number; maxAttempts: number } = { attemptsMade: 0, maxAttempts: 1 },
 ): Promise<{ status: string }> {
   const asset = await prisma.mediaAsset.findUnique({ where: { id: mediaAssetId } });
   if (!asset) return { status: "missing" };
@@ -167,8 +168,7 @@ export async function processImportJob(
     });
     return { status: "ready" };
   } catch (err) {
-    if (err instanceof UnsupportedSourceError) {
-      await prisma.mediaAsset.update({
+    if (err instanceof UnsupportedSourceError) {      await prisma.mediaAsset.update({
         where: { id: asset.id },
         data: {
           status: "UNSUPPORTED_SOURCE",
@@ -180,6 +180,16 @@ export async function processImportJob(
       return { status: "unsupported_source" };
     }
     const message = err instanceof Error ? err.message : "Import failed";
+    // Keep the asset PROCESSING while BullMQ has retries remaining. Throwing
+    // lets BullMQ apply its configured exponential backoff; returning here
+    // would mark the job completed and silently disable those retries.
+    if (retry.attemptsMade + 1 < retry.maxAttempts) {
+      await prisma.mediaAsset.update({
+        where: { id: asset.id },
+        data: { status: "PROCESSING", importError: message },
+      });
+      throw err;
+    }
     await prisma.mediaAsset.update({
       where: { id: asset.id },
       data: { status: "FAILED", importError: message },
