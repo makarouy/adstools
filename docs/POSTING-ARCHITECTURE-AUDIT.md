@@ -39,7 +39,7 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 ## Remaining work
 
-1. Add provider-scope introspection and actionable permission recovery where provider APIs expose granted scopes. Current account diagnostics cover only locally observable credential, profile, connection, and expiry state.
+1. Add provider-scope recovery/re-consent UX and Page-level granular permission/task diagnostics. Account diagnostics now inspect Meta user-token scopes live through debug_token and store YouTube/TikTok OAuth scope snapshots; the latter are not live revalidated.
 2. Add remaining provider-specific metadata controls where official APIs and granted scopes support them. YouTube visibility is configurable (public/unlisted/private); TikTok remains SELF_ONLY in the current adapter because unaudited apps are restricted.
 3. Complete production operations on the target infrastructure: verify public S3/CDN reachability, configure off-host backups and monitoring/alerts, validate provider callback settings, and complete provider app review.
 4. Complete Docker stack / browser E2E and controlled provider publishing checks before production release. These checks have not been run for the latest changes.
@@ -51,7 +51,8 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 - Added a signed Meta deauthorization callback that verifies HMAC-SHA256, revokes Facebook/Instagram account credentials, and clears profile token metadata.
 - Added a signed Meta data-deletion callback with persisted confirmation/status records; it revokes and anonymizes provider account/profile identifiers and removes profile-linked automation/comment records.
 - Added safe disconnect/reconnect controls that retain historical posts and revoke linked Instagram credentials when a Facebook identity is disconnected.
-- Added account health diagnostics for connection status, stored credential presence, profile availability, known token expiry, and expired-but-refreshable access tokens. These do not claim to verify provider-granted scopes.
+- Added account health diagnostics for connection status, stored credential presence, profile availability, known token expiry, and expired-but-refreshable access tokens.
+- Added provider permission diagnostics: Meta scopes are inspected live through Graph API debug_token; YouTube/TikTok granted scope strings are stored from OAuth token responses. The account UI reports missing/unconfirmed scopes without treating OAuth scope snapshots as live provider validation.
 - Added a production operations runbook covering environment configuration, HTTPS/network boundaries, migration rollout, PostgreSQL backup/restore, Redis/object storage persistence, health/log monitoring, and release checks.
 - Added YouTube visibility selection (public/unlisted/private) from the composer through API persistence to the worker; TikTok's current SELF_ONLY restriction is explained in the UI.
 - Story targets are treated as immediate-only and single-media in the composer; a mixed Photos + Story selection is constrained to one image.
