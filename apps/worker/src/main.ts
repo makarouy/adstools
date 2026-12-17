@@ -5,6 +5,7 @@ import { processPublishJob } from "./processors/publishing.processor";
 import { runAutoReplyPass } from "./processors/auto-reply.processor";
 import { processImportJob } from "./processors/import.processor";
 import { runAnalyticsRefreshPass } from "./processors/analytics-refresh";
+import { enqueueReconciliationPass } from "./processors/reconciliation-scheduler";
 
 interface PublishJobData {
   publishJobId: string;
@@ -55,6 +56,34 @@ worker.on("failed", (job, error) =>
   console.error("Publish job failed", job?.id, error.message),
 );
 
+// Recheck ambiguous Facebook/Instagram publishes automatically. The publishing
+// processor resumes from its persisted phase and only asks the provider for
+// status; it never blindly sends a second publish request.
+const RECONCILIATION_INTERVAL_MS = Math.max(
+  15_000,
+  Number(process.env.PUBLISH_RECONCILIATION_INTERVAL_MS ?? 60_000),
+);
+let reconciliationRunning = false;
+async function runReconciliationScheduler(): Promise<void> {
+  if (reconciliationRunning) return;
+  reconciliationRunning = true;
+  try {
+    const result = await enqueueReconciliationPass(prisma, publishingQueue);
+    if (result.enqueued || result.failed) {
+      console.info("Publish reconciliation scheduled", result);
+    }
+  } catch (err) {
+    console.error("Publish reconciliation scheduler failed", err);
+  } finally {
+    reconciliationRunning = false;
+  }
+}
+void runReconciliationScheduler();
+const reconciliationTimer = setInterval(
+  () => void runReconciliationScheduler(),
+  RECONCILIATION_INTERVAL_MS,
+);
+
 // Auto-reply poller: scans enabled rules on a fixed interval. A simple timer is
 // enough; it is idempotent (HandledComment dedupes) so overlapping runs are safe.
 let autoReplyRunning = false;
@@ -92,6 +121,7 @@ const analyticsTimer =
 async function shutdown(): Promise<void> {
   clearInterval(autoReplyTimer);
   if (analyticsTimer) clearInterval(analyticsTimer);
+  clearInterval(reconciliationTimer);
   await worker.close();
   await importWorker.close();
   await prisma.$disconnect();
