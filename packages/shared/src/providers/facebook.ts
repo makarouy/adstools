@@ -302,16 +302,15 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
       { upload_phase: "start" },
       token,
     );
-    await graph(
-      "POST",
-      `https://rupload.facebook.com/video-upload/${v}/${start.video_id}`,
-      {},
-      token,
-    ).catch(() => undefined); // start-phase ack; the hosted upload is driven by the header below
-    // Hosted upload: rupload accepts a file_url header.
+    // Hosted upload: rupload accepts a file_url header. Do not send an
+    // extra empty POST here; the start phase above already created the session.
     const up = await fetch(
       `https://rupload.facebook.com/video-upload/${v}/${start.video_id}`,
-      { method: "POST", headers: { Authorization: `OAuth ${token}`, file_url: file } },
+      {
+        method: "POST",
+        headers: { Authorization: `OAuth ${token}`, file_url: file },
+        signal: AbortSignal.timeout(30 * 60_000),
+      },
     );
     if (!up.ok) throw explain((await up.json().catch(() => null)) as GraphErrorBody, up.status);
     const r = await graph<{ post_id?: string }>(
@@ -381,7 +380,11 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
       );
       const up = await fetch(
         `https://rupload.facebook.com/video-upload/${v}/${start.video_id}`,
-        { method: "POST", headers: { Authorization: `OAuth ${token}`, file_url: file } },
+        {
+        method: "POST",
+        headers: { Authorization: `OAuth ${token}`, file_url: file },
+        signal: AbortSignal.timeout(30 * 60_000),
+      },
       );
       if (!up.ok) throw explain((await up.json().catch(() => null)) as GraphErrorBody, up.status);
       const r = await graph<{ post_id?: string }>(
