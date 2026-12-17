@@ -6,7 +6,7 @@ type PublishJobData = { publishJobId: string };
 /**
  * Re-enqueue ambiguous Facebook/Instagram publish jobs for a safe status check.
  * The publishing processor is phase-aware: it checks provider state and never
- * repeats an ambiguous publish request. A minute-bucket job id deduplicates
+ * repeats an ambiguous publish request. A stable queue job id deduplicates
  * concurrent scheduler passes across multiple worker replicas.
  */
 export async function enqueueReconciliationPass(
