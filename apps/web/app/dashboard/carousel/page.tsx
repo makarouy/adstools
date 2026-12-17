@@ -177,7 +177,7 @@ export default function CarouselPage() {
         <div>
           {/* add media */}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            <label className="btnlike">Bulk upload<input type="file" multiple accept="image/*,video/*" hidden onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.currentTarget.value = ""; }} /></label>
+            <label className="btnlike" title="Choose photos and videos from this device (you can pick several)">Upload photos or videos<input type="file" multiple accept="image/*,video/*" hidden onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.currentTarget.value = ""; }} /></label>
             <button type="button" onClick={openLibrary} style={{ background: "#1a2540" }}>From library</button>
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
@@ -187,7 +187,7 @@ export default function CarouselPage() {
 
           {/* slides (drag to reorder) */}
           {slides.length === 0 ? (
-            <article className="empty"><h2>No slides yet</h2><p className="muted">Upload, import, or add from your library. Drag slides to reorder.</p></article>
+            <article className="empty"><h2>No slides yet</h2><p className="muted">Use “Upload photos or videos” to pick files from this device (several at once), add from your library, or import a link. Drag slides to reorder.</p></article>
           ) : (
             <div style={{ display: "grid", gap: 10 }}>
               {slides.map((s, i) => (
