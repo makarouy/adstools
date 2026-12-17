@@ -13,6 +13,10 @@ export type MediaItem = {
   progress?: number; // 0–100 while uploading
   previewUrl?: string;
   error?: string;
+  sizeBytes?: number;
+  durationSec?: number | null;
+  format?: string | null;
+  source?: string | null; // e.g. "Facebook Page", "Instagram account", "link", "this device"
 };
 
 type Accept = "video" | "image" | "both";
@@ -21,6 +25,37 @@ type Tab = "urls" | "upload" | "recent";
 let n = 0;
 const newKey = () => `m${Date.now()}_${n++}`;
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)(\?|$)/i;
+
+const PLATFORM_NAME: Record<string, string> = {
+  facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", threads: "Threads", capcut: "CapCut",
+};
+
+function fmtSize(b?: number) {
+  if (!b) return "";
+  return b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+}
+function fmtDuration(s?: number | null) {
+  if (!s) return "";
+  const m = Math.floor(s / 60), r = Math.round(s % 60);
+  return m ? `${m}:${String(r).padStart(2, "0")}` : `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+}
+/** "MP4 · 0:42 · 18.3 MB · from Facebook Page" */
+export function mediaDetails(it: MediaItem): string {
+  return [it.format?.toUpperCase(), fmtDuration(it.durationSec), fmtSize(it.sizeBytes), it.source ? `from ${it.source}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Duration of a local video file, read by the browser (no upload needed). */
+function localVideoDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.onloadedmetadata = () => resolve(Number.isFinite(v.duration) ? Math.round(v.duration * 10) / 10 : null);
+    v.onerror = () => resolve(null);
+    v.src = URL.createObjectURL(file);
+  });
+}
 
 export function mediaBusy(items: MediaItem[]): boolean {
   return items.some((i) => i.status === "uploading" || i.status === "importing");
@@ -75,19 +110,7 @@ export function AddMedia(props: {
     for (const f of ok.slice(0, room)) void uploadOne(f);
   }
 
-  async function uploadOne(f: File) {
-    const key = newKey();
-    const type = f.type.startsWith("image") ? "image" : "video";
-    setItems((xs) => [...xs, { key, label: f.name, type, status: "uploading", progress: 0, previewUrl: URL.createObjectURL(f) }]);
-    try {
-      const up = await api.createUpload(ws, { fileName: f.name, mimeType: f.type || "application/octet-stream", sizeBytes: f.size });
-      await putWithProgress(up.uploadUrl, f, (p) => update(key, { progress: p }));
-      await api.finalizeUpload(ws, up.mediaAssetId);
-      update(key, { status: "ready", assetId: up.mediaAssetId, progress: 100 });
-    } catch (e) {
-      update(key, { status: "failed", error: e instanceof ApiError ? e.message : (e as Error).message || "Upload failed" });
-    }
-  }
+  const uploadOne = (f: File) => startUpload(f, ws, setItems);
 
   /* ---------- import from links ---------- */
   async function importUrls() {
@@ -111,19 +134,23 @@ export function AddMedia(props: {
       for (let i = 0; i < 200; i++) {
         await new Promise((res) => setTimeout(res, 3000));
         const st = await api.getImport(ws, r.mediaAssetId);
+        const via = st.platform ? `${PLATFORM_NAME[st.platform] ?? st.platform}${st.authorizedVia ? (st.platform === "facebook" ? " Page" : " account") : ""}` : "link";
         if (st.status === "READY") {
+          const isImage = st.mimeType.startsWith("image/");
           return update(key, {
             status: "ready",
             label: st.title || st.fileName || url,
-            type: IMAGE_EXT.test(st.fileName ?? "") ? "image" : type,
-            previewUrl: st.thumbnail ?? undefined,
+            type: isImage ? "image" : "video",
+            previewUrl: st.thumbnail ?? (isImage ? st.url ?? undefined : undefined),
+            sizeBytes: st.sizeBytes, durationSec: st.durationSec, format: st.format, source: via,
           });
         }
-        if (st.status === "PREVIEW_ONLY") {
+        if (st.status === "UNSUPPORTED_SOURCE" || st.status === "PREVIEW_ONLY") {
           return update(key, {
             status: "preview",
             label: st.title || url,
             previewUrl: st.thumbnail ?? undefined,
+            source: st.platform ? PLATFORM_NAME[st.platform] ?? st.platform : null,
             error: st.error ?? "This site doesn't allow downloading. Upload the original file instead.",
           });
         }
@@ -182,8 +209,9 @@ export function AddMedia(props: {
               />
             </label>
             <p className="mini" style={{ margin: "8px 0 14px" }}>
-              Direct MP4, WebM, MOV and image links, and Google Drive or Dropbox share links, are downloaded into your library.
-              TikTok, YouTube, Facebook and Instagram links show a preview only — those sites don't allow downloading, so upload the original file to publish it.
+              Imported as real files: direct MP4, MOV, WebM and image links, Google Drive and Dropbox share links, and videos from a
+              Facebook Page or Instagram account connected to this workspace. YouTube, TikTok, Threads and CapCut don't offer
+              their video files through an API — those links show a preview and ask you to upload the original file.
             </p>
             <button type="button" onClick={importUrls} disabled={!urls.trim() || room === 0} style={{ width: "auto" }}>＋ Import links</button>
           </>
@@ -233,7 +261,8 @@ export function AddMedia(props: {
             {items.map((it, i) => (
               <MediaRow key={it.key} item={it} index={i} count={items.length}
                 onUp={() => move(i, i - 1)} onDown={() => move(i, i + 1)}
-                onRemove={() => setItems((xs) => xs.filter((x) => x.key !== it.key))} />
+                onRemove={() => setItems((xs) => xs.filter((x) => x.key !== it.key))}
+                onUploadOriginal={(f) => void startUpload(f, ws, setItems, it.key)} />
             ))}
           </div>
         )}
@@ -242,8 +271,35 @@ export function AddMedia(props: {
   );
 }
 
+/**
+ * Upload a local file into the list: appends a new item, or replaces the item
+ * `replaceKey` in place (used for "upload the original" on an unsupported link).
+ */
+export async function startUpload(
+  f: File,
+  ws: string,
+  setItems: React.Dispatch<React.SetStateAction<MediaItem[]>>,
+  replaceKey?: string,
+): Promise<void> {
+  const key = replaceKey ?? newKey();
+  const update = (patch: Partial<MediaItem>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  const type = f.type.startsWith("image") ? "image" : "video";
+  const ext = (f.name.split(".").pop() ?? "").toLowerCase();
+  const item: MediaItem = { key, label: f.name, type, status: "uploading", progress: 0, previewUrl: URL.createObjectURL(f), sizeBytes: f.size, format: ext, source: "this device" };
+  setItems((xs) => (replaceKey ? xs.map((x) => (x.key === key ? item : x)) : [...xs, item]));
+  if (type === "video") void localVideoDuration(f).then((d) => update({ durationSec: d }));
+  try {
+    const up = await api.createUpload(ws, { fileName: f.name, mimeType: f.type || "application/octet-stream", sizeBytes: f.size });
+    await putWithProgress(up.uploadUrl, f, (p) => update({ progress: p }));
+    await api.finalizeUpload(ws, up.mediaAssetId);
+    update({ status: "ready", assetId: up.mediaAssetId, progress: 100 });
+  } catch (e) {
+    update({ status: "failed", error: e instanceof ApiError ? e.message : (e as Error).message || "Upload failed" });
+  }
+}
+
 /** One added item: thumbnail, name, status/progress, reorder and remove. */
-export function MediaRow(props: { item: MediaItem; index: number; count: number; onUp: () => void; onDown: () => void; onRemove: () => void; dragProps?: React.HTMLAttributes<HTMLDivElement> }) {
+export function MediaRow(props: { item: MediaItem; index: number; count: number; onUp: () => void; onDown: () => void; onRemove: () => void; onUploadOriginal?: (f: File) => void; dragProps?: React.HTMLAttributes<HTMLDivElement> }) {
   const { item: it, index: i, count } = props;
   return (
     <div {...props.dragProps} style={{ display: "flex", gap: 12, alignItems: "center", padding: 8, border: "1px solid #22304d", borderRadius: 12, background: "#0e1629" }}>
@@ -255,12 +311,18 @@ export function MediaRow(props: { item: MediaItem; index: number; count: number;
         <div className="mini">
           {it.status === "uploading" && <>Uploading {it.progress ?? 0}%<Bar value={it.progress ?? 0} /></>}
           {it.status === "importing" && "Importing…"}
-          {it.status === "ready" && <span style={{ color: "#7ee0a8" }}>Ready</span>}
-          {it.status === "preview" && <span style={{ color: "#ffcf6b" }}>Preview only — {it.error}</span>}
+          {it.status === "ready" && <><span style={{ color: "#7ee0a8" }}>Ready</span>{mediaDetails(it) ? ` · ${mediaDetails(it)}` : ""}</>}
+          {it.status === "preview" && <span style={{ color: "#ffcf6b" }}>Can't import{it.source ? ` from ${it.source}` : ""} — {it.error}</span>}
           {it.status === "failed" && <span style={{ color: "#ff8097" }}>{it.error ?? "Failed"}</span>}
         </div>
       </div>
-      <div style={{ display: "flex", gap: 4 }}>
+      <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+        {(it.status === "preview" || it.status === "failed") && props.onUploadOriginal && (
+          <label className="mini-btn" style={{ whiteSpace: "nowrap" }}>
+            Upload original file
+            <input type="file" accept={it.type === "image" ? "image/*" : "video/*"} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onUploadOriginal!(f); e.currentTarget.value = ""; }} />
+          </label>
+        )}
         {count > 1 && <button type="button" className="mini-btn" aria-label="Move up" onClick={props.onUp} disabled={i === 0}>↑</button>}
         {count > 1 && <button type="button" className="mini-btn" aria-label="Move down" onClick={props.onDown} disabled={i === count - 1}>↓</button>}
         <button type="button" className="mini-btn" aria-label="Remove" onClick={props.onRemove}>✕</button>

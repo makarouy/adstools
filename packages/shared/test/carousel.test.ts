@@ -11,7 +11,7 @@ test("facebook: 2-10 images ok, video rejected", () => {
   assert.equal(validateCarousel("facebook", imgs(11)).ok, false); // too many
   const v = validateCarousel("facebook", [{ type: "image" }, { type: "video" }]);
   assert.equal(v.ok, false);
-  assert.ok(v.errors.some((e) => /images only/i.test(e)));
+  assert.ok(v.errors.some((e) => /no organic video carousel/i.test(e)));
 });
 
 test("instagram: mixed image+video allowed up to 10", () => {

@@ -72,7 +72,8 @@ enum MediaStatus {
   UPLOADING
   PROCESSING
   READY
-  PREVIEW_ONLY
+  PREVIEW_ONLY        // legacy: social link with metadata only (pre-UNSUPPORTED_SOURCE)
+  UNSUPPORTED_SOURCE  // the source platform offers no authorized file access
   FAILED
   DELETED
 }

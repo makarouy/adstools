@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
-import { AddMedia, MediaRow, mediaBusy, readyIds, type MediaItem } from "../add-media";
+import { AddMedia, MediaRow, mediaBusy, readyIds, startUpload, type MediaItem } from "../add-media";
 
 /**
  * Carousel Editor. Slides are ordered MediaAssets (images/videos) stored via
@@ -28,7 +28,7 @@ function validate(platform: string, types: string[]): string[] {
   if (types.length < cap.min) errs.push(`needs at least ${cap.min} slides`);
   if (types.length > cap.max) errs.push(`allows at most ${cap.max} slides`);
   const img = types.includes("image"), vid = types.includes("video");
-  if (vid && !cap.video) errs.push("supports images only");
+  if (vid && !cap.video) errs.push(platform === "facebook" ? "no organic video carousel on Facebook — post each video as its own video post (Create post → Video)" : "supports images only");
   if (img && vid && !cap.mixed) errs.push("can't mix images and videos");
   return errs;
 }
@@ -113,6 +113,7 @@ export default function CarouselPage() {
               {slides.map((s, i) => (
                 <MediaRow key={s.key} item={s} index={i} count={slides.length}
                   onUp={() => move(i, i - 1)} onDown={() => move(i, i + 1)} onRemove={() => remove(i)}
+                  onUploadOriginal={(f) => void startUpload(f, auth.workspace!, setSlides, s.key)}
                   dragProps={{
                     draggable: true,
                     onDragStart: () => { dragFrom.current = i; },

@@ -89,3 +89,56 @@ test("oembed endpoints", () => {
   assert.equal(oembedEndpoint("tiktok", "https://tiktok.com/x")!.needsToken, false);
   assert.equal(oembedEndpoint("facebook", "https://fb.watch/x")!.needsToken, true);
 });
+
+/* ---- authorized-source helpers (native video import) ---- */
+import { facebookVideoId, instagramShortcode, sniffMediaType, SOCIAL_REASON } from "../src/url-import";
+import { validateCarousel } from "../src/carousel";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+test("Threads and CapCut links are classified as social (never downloaded directly)", () => {
+  for (const [url, platform] of [
+    ["https://www.threads.net/@u/post/C9xyz", "threads"],
+    ["https://www.threads.com/@u/post/C9xyz", "threads"],
+    ["https://www.capcut.com/template-detail/123", "capcut"],
+  ] as const) {
+    const c = classifyUrl(url);
+    assert.equal(c.kind, "social");
+    assert.equal(c.platform, platform);
+    assert.equal(c.downloadable, false);
+    assert.equal(c.reason, SOCIAL_REASON[platform]);
+  }
+});
+
+test("facebookVideoId reads the common Facebook video URL shapes", () => {
+  assert.equal(facebookVideoId("https://www.facebook.com/MyPage/videos/1234567890123/"), "1234567890123");
+  assert.equal(facebookVideoId("https://www.facebook.com/MyPage/videos/launch-day/1234567890123/"), "1234567890123");
+  assert.equal(facebookVideoId("https://www.facebook.com/watch/?v=1234567890123"), "1234567890123");
+  assert.equal(facebookVideoId("https://www.facebook.com/reel/1234567890123"), "1234567890123");
+  assert.equal(facebookVideoId("https://m.facebook.com/video.php?v=1234567890123"), "1234567890123");
+  assert.equal(facebookVideoId("https://fb.watch/abcDEF/"), null);
+  assert.equal(facebookVideoId("https://www.facebook.com/MyPage"), null);
+});
+
+test("instagramShortcode reads post, reel and tv links", () => {
+  assert.equal(instagramShortcode("https://www.instagram.com/reel/C1a2B3c4D5e/?igsh=x"), "C1a2B3c4D5e");
+  assert.equal(instagramShortcode("https://www.instagram.com/p/C1a2B3c4D5e/"), "C1a2B3c4D5e");
+  assert.equal(instagramShortcode("https://www.instagram.com/brand/reel/C1a2B3c4D5e/"), "C1a2B3c4D5e");
+  assert.equal(instagramShortcode("https://www.instagram.com/brand/"), null);
+});
+
+test("sniffMediaType identifies real files by signature, not by name or header", () => {
+  const fx = (f: string) => readFileSync(join(__dirname, "../../../e2e/fixtures", f)).subarray(0, 64);
+  assert.equal(sniffMediaType(fx("sample.mp4")), "video/mp4");
+  assert.equal(sniffMediaType(fx("sample.mov")), "video/quicktime");
+  assert.equal(sniffMediaType(fx("sample.webm")), "video/webm");
+  assert.equal(sniffMediaType(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])), "image/jpeg");
+  assert.equal(sniffMediaType(Buffer.from("\x89PNG\r\n\x1a\n", "latin1")), "image/png");
+  assert.equal(sniffMediaType(Buffer.from("<!doctype html><html>")), null);
+});
+
+test("Facebook video carousel is reported as unsupported (no organic video carousel)", () => {
+  const v = validateCarousel("facebook", [{ type: "video" }, { type: "video" }]);
+  assert.equal(v.ok, false);
+  assert.match(v.errors.join(" "), /no organic video carousel/);
+});

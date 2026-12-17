@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
-import { AddMedia, mediaBusy, readyIds, type MediaItem } from "../add-media";
+import { AddMedia, mediaBusy, mediaDetails, readyIds, type MediaItem } from "../add-media";
 
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
 const KINDS = ["text", "photos", "video", "reel", "story", "carousel"] as const;
@@ -30,6 +30,8 @@ export default function CreatePage() {
   const [cta, setCta] = useState("");
   const [firstComment, setFirstComment] = useState("");
   const [media, setMedia] = useState<MediaItem[]>([]);
+  // Per-video publish time when several videos become separate posts ("" = use the main setting).
+  const [videoTimes, setVideoTimes] = useState<Record<string, string>>({});
   const [cards, setCards] = useState<Card[]>([
     { link: "", picture: "", title: "" },
     { link: "", picture: "", title: "" },
@@ -53,7 +55,8 @@ export default function CreatePage() {
     a.profiles.map((p) => ({ id: p.id, name: p.name, account: a.displayName })),
   );
   const needsMedia = kind === "photos" || kind === "video" || kind === "reel" || kind === "story";
-  const single = kind === "video" || kind === "reel" || kind === "story";
+  const single = kind === "reel" || kind === "story";
+  const multiVideo = kind === "video" && media.length > 1;
 
   function toggle(id: string) {
     const next = new Set(selected);
@@ -73,10 +76,44 @@ export default function CreatePage() {
     if (needsMedia && mediaIds.length === 0) return setError(`Add ${kind === "photos" ? "photos" : kind === "story" ? "a photo or video" : "a video"} first.`);
     if (kind === "carousel" && cards.some((c) => !c.link || !c.picture))
       return setError("Each carousel card needs a link and an image link.");
+    if (kind === "video" && media.some((m) => m.status !== "ready")) {
+      return setError("Remove the videos that couldn't be added (or upload their original files) before publishing.");
+    }
+    const tooSoon = (v: string) => !v || new Date(v).getTime() < Date.now() + 10 * 60000;
     if (schedule) {
       if (kind === "story") return setError("Stories cannot be scheduled.");
-      if (!when || new Date(when).getTime() < Date.now() + 10 * 60000)
+      if (tooSoon(when) && !(multiVideo && media.every((m) => videoTimes[m.key])))
         return setError("Pick a time at least 10 minutes ahead.");
+    }
+    if (multiVideo && media.some((m) => videoTimes[m.key] && tooSoon(videoTimes[m.key]!)))
+      return setError("Each video's time must be at least 10 minutes ahead.");
+
+    // Several videos → one native video post per video, each with its own time.
+    if (multiVideo) {
+      setBusy(true);
+      const made: string[] = [];
+      const failed: string[] = [];
+      for (const m of media) {
+        const t = videoTimes[m.key] || (schedule ? when : "");
+        try {
+          await api.createPost(auth.workspace!, {
+            kind: "video",
+            socialProfileIds: [...selected],
+            caption: caption || undefined,
+            title: title || undefined,
+            mediaAssetIds: [m.assetId],
+            ...(t ? { scheduledAt: Math.floor(new Date(t).getTime() / 1000) } : {}),
+          });
+          made.push(m.label);
+        } catch (err) {
+          failed.push(`${m.label}: ${err instanceof ApiError ? err.message : "failed"}`);
+        }
+      }
+      setBusy(false);
+      if (made.length) setResult(`Created ${made.length} separate video post${made.length === 1 ? "" : "s"}.`);
+      if (failed.length) setError(`Not created — ${failed.join("; ")}`);
+      else { setMedia([]); setVideoTimes({}); setCaption(""); setTitle(""); }
+      return;
     }
     setBusy(true);
     try {
@@ -178,8 +215,28 @@ export default function CreatePage() {
               items={media}
               setItems={setMedia}
               accept={kind === "video" || kind === "reel" ? "video" : "both"}
-              max={single ? 1 : 10}
+              max={kind === "video" ? 20 : single ? 1 : 10}
             />
+          )}
+
+          {multiVideo && (
+            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+              <legend style={{ padding: "0 8px" }}>Separate video posts</legend>
+              <p className="mini" style={{ marginTop: 0 }}>
+                Each video is published as its own native video post (Facebook has no organic multi-video post). Leave a time empty to use the setting below.
+              </p>
+              <div style={{ display: "grid", gap: 8 }}>
+                {media.map((m, i) => (
+                  <div key={m.key} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <span style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>
+                      {i + 1}. {m.label} <span className="mini">{mediaDetails(m)}</span>
+                    </span>
+                    <input type="datetime-local" aria-label={`Publish time for ${m.label}`} value={videoTimes[m.key] ?? ""}
+                      onChange={(e) => setVideoTimes((t) => ({ ...t, [m.key]: e.target.value }))} style={{ ...inp, width: "auto" }} />
+                  </div>
+                ))}
+              </div>
+            </fieldset>
           )}
 
           {kind === "carousel" &&
@@ -231,7 +288,9 @@ export default function CreatePage() {
 
           {error && <p className="err">{error}</p>}
           {result && <p className="ok">{result}</p>}
-          <button disabled={busy}>{busy ? "Publishing…" : schedule ? "Schedule" : "Publish"}</button>
+          <button disabled={busy}>
+            {busy ? "Publishing…" : multiVideo ? `Create ${media.length} video posts` : schedule ? "Schedule" : "Publish"}
+          </button>
         </form>
       )}
     </Shell>

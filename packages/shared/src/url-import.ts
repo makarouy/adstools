@@ -24,7 +24,9 @@ export type SocialPlatform =
   | "youtube"
   | "tiktok"
   | "instagram"
-  | "facebook";
+  | "facebook"
+  | "threads"
+  | "capcut";
 
 export type CloudProvider =
   | "google_drive"
@@ -174,6 +176,8 @@ export function detectPlatform(hostname: string): SocialPlatform | null {
   if (h.endsWith("tiktok.com")) return "tiktok";
   if (h.endsWith("instagram.com")) return "instagram";
   if (h.endsWith("facebook.com") || h === "fb.watch" || h.endsWith("fb.com")) return "facebook";
+  if (h === "threads.net" || h.endsWith(".threads.net") || h === "threads.com" || h.endsWith(".threads.com")) return "threads";
+  if (h === "capcut.com" || h.endsWith(".capcut.com")) return "capcut";
   return null;
 }
 
@@ -201,23 +205,74 @@ export function oembedEndpoint(
   }
 }
 
-const SOCIAL_REASON: Record<SocialPlatform, string> = {
-  youtube:
-    "YouTube links are web pages, not video files. We can show the title and thumbnail. To publish, import your own video from YouTube Studio or upload the original file.",
-  tiktok:
-    "TikTok links are web pages, not video files. We can show the title and thumbnail. To publish, upload the original file.",
-  instagram:
-    "Instagram links are web pages. We can show public metadata via oEmbed. To publish, connect the account or upload the original file.",
+/**
+ * Why each platform's link is (or isn't) importable. Only Facebook and
+ * Instagram offer an official API that returns the video file, and only for
+ * content owned by an account connected to this workspace.
+ */
+export const SOCIAL_REASON: Record<SocialPlatform, string> = {
   facebook:
-    "For a Facebook video you own, connect the Page and we can import it via the Graph API. Otherwise upload the original file.",
+    "Facebook videos can be imported only from a Page connected to this workspace (via the Graph API). For other videos, upload the original file.",
+  instagram:
+    "Instagram videos can be imported only from an Instagram account connected to this workspace (via the Instagram Graph API). For other videos, upload the original file.",
+  youtube:
+    "YouTube's API doesn't provide video files. If it's your video, download it in YouTube Studio and upload the file here.",
+  tiktok:
+    "TikTok's APIs don't provide video files. Upload the original file instead.",
+  threads:
+    "Threads accounts can't be connected to adstools yet, so the video can't be fetched. Upload the original file instead.",
+  capcut:
+    "CapCut has no public API for exporting videos. Export the video from CapCut and upload the file here.",
 };
+
+/** Platforms with an authorized, owner-only file API wired in the worker. */
+export const AUTHORIZED_IMPORT_PLATFORMS: SocialPlatform[] = ["facebook", "instagram"];
 
 const PLATFORM_LABEL: Record<SocialPlatform, string> = {
   youtube: "YouTube video",
   tiktok: "TikTok video",
   instagram: "Instagram video",
   facebook: "Facebook video",
+  threads: "Threads video",
+  capcut: "CapCut video",
 };
+
+/** Facebook video id from the common URL shapes, or null (e.g. fb.watch short links). */
+export function facebookVideoId(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u) return null;
+  const v = u.searchParams.get("v");
+  if (v && /^\d{5,}$/.test(v)) return v; // /watch/?v=…, video.php?v=…
+  const m = u.pathname.match(/\/(?:videos|reel|reels)\/(?:[^/]+\/)?(\d{5,})(?:\/|$)/);
+  return m ? m[1]! : null;
+}
+
+/** Instagram shortcode from /p/…, /reel/…, /reels/…, /tv/… URLs, or null. */
+export function instagramShortcode(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u) return null;
+  const m = u.pathname.match(/^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/);
+  return m ? m[1]! : null;
+}
+
+/**
+ * Identify a media file by its first bytes (magic numbers), independent of the
+ * Content-Type the server claimed. Returns the real MIME type, or null.
+ */
+export function sniffMediaType(head: Uint8Array): string | null {
+  const b = head;
+  const ascii = (from: number, len: number) => String.fromCharCode(...b.subarray(from, from + len));
+  if (b.length >= 12 && ascii(4, 4) === "ftyp") {
+    return ascii(8, 4) === "qt  " ? "video/quicktime" : "video/mp4";
+  }
+  if (b.length >= 8 && ["moov", "mdat", "wide", "free", "skip", "pnot"].includes(ascii(4, 4))) return "video/quicktime";
+  if (b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "video/webm";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 8 && b[0] === 0x89 && ascii(1, 3) === "PNG") return "image/png";
+  if (b.length >= 6 && ascii(0, 4) === "GIF8") return "image/gif";
+  if (b.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") return "image/webp";
+  return null;
+}
 
 /* ------------------------------ classify ------------------------------- */
 

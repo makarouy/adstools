@@ -62,7 +62,13 @@ export function validateCarousel(
   if (items.length > cap.max) errors.push(`${name} allows at most ${cap.max} slides.`);
   const hasImage = items.some((i) => i.type === "image");
   const hasVideo = items.some((i) => i.type === "video");
-  if (hasVideo && !cap.video) errors.push(`${name} carousels support images only.`);
+  if (hasVideo && !cap.video) {
+    errors.push(
+      platform === "facebook"
+        ? "Facebook has no organic video carousel (video carousels are an ads-only format). Post each video as its own video post instead."
+        : `${name} carousels support images only.`,
+    );
+  }
   if (hasImage && hasVideo && !cap.mixed) {
     errors.push(`${name} does not allow mixing images and videos in one carousel.`);
   }

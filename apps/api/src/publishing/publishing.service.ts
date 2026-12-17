@@ -116,6 +116,11 @@ export class PublishingService {
       mediaTypes = mediaIds.map((id) => typeById.get(id) as MediaType);
     }
 
+    // A video post is exactly one real video file (published natively, never as a link).
+    if ((dto.kind === "video" || dto.kind === "reel") && (mediaTypes.length !== 1 || mediaTypes[0] !== "video")) {
+      throw new BadRequestException("A video post needs exactly one imported or uploaded video file. To post several videos, create one post per video.");
+    }
+
     // Media carousel: enforce each target platform's real API limits, and that
     // the platform has a working publishing adapter. No fake success.
     const isMediaCarousel = dto.kind === "carousel" && mediaIds.length >= 2;

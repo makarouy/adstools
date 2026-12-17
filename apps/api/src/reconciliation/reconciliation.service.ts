@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { decryptSecret, instagram } from "@socialflow/shared";
+import { decryptSecret, facebook, instagram } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 
@@ -15,7 +15,7 @@ const JOB_INCLUDE = {
   result: true,
   postTarget: {
     include: {
-      post: { select: { id: true, caption: true, status: true, workspaceId: true } },
+      post: { select: { id: true, caption: true, status: true, workspaceId: true, createdAt: true } },
       socialProfile: { include: { socialAccount: true } },
     },
   },
@@ -85,6 +85,7 @@ export class ReconciliationService {
     }
     const containerId = job.providerContainerId;
     const profile = job.postTarget.socialProfile;
+    if (profile.socialAccount.provider === "FACEBOOK") return this.recheckFacebookVideo(job, actorId);
     if (profile.socialAccount.provider !== "INSTAGRAM" || !containerId) {
       throw new BadRequestException("This job has no Instagram container to reconcile.");
     }
@@ -116,6 +117,91 @@ export class ReconciliationService {
       data: { lastError: `Provider status ${providerStatus}; still unresolved.` },
     });
     return { jobId: job.id, reconciled: false, providerStatus, status: "NEEDS_RECONCILIATION" };
+  }
+
+  /**
+   * Facebook native video: confirm the uploaded video (or find the upload whose
+   * result was unclear) via the Graph API. Never uploads again. Unlike an IG
+   * container, Facebook returns the real video id, permalink and creation time,
+   * so those are stored as-is.
+   */
+  private async recheckFacebookVideo(job: any, actorId: string): Promise<RecheckResult> {
+    const profile = job.postTarget.socialProfile;
+    const meta = (profile.metadata ?? {}) as { tokenCiphertext?: string };
+    if (!meta.tokenCiphertext) throw new BadRequestException("Reconnect this account to reconcile.");
+    const token = decryptSecret(meta.tokenCiphertext);
+    const options = (job.postTarget.providerOptions ?? {}) as { title?: string | null; scheduledAt?: number | null };
+
+    let videoId: string | null = job.providerContainerId;
+    try {
+      if (!videoId) {
+        const found = await facebook.findRecentPageVideo(profile.providerProfileId, token, {
+          sinceUnix: Math.floor(new Date(job.postTarget.post.createdAt).getTime() / 1000) - 300,
+          description: job.postTarget.post.caption ?? undefined,
+          title: options.title ?? undefined,
+        });
+        if (!found) {
+          await this.prisma.publishJob.update({ where: { id: job.id }, data: { lastError: "No matching video found on the Page yet; still unresolved." } });
+          return { jobId: job.id, reconciled: false, providerStatus: "NOT_FOUND", status: "NEEDS_RECONCILIATION" };
+        }
+        videoId = found.id;
+        await this.prisma.publishJob.update({ where: { id: job.id }, data: { providerContainerId: videoId } });
+      }
+      const st = await facebook.getVideoStatus(videoId, token);
+      if (st.state === "error") {
+        const message = `Facebook couldn't process the video: ${st.errorMessage}`;
+        const claim = await this.prisma.publishJob.updateMany({
+          where: { id: job.id, status: "NEEDS_RECONCILIATION" },
+          data: { status: "FAILED", lastError: message },
+        });
+        if (claim.count === 1) {
+          await this.prisma.postTarget.update({ where: { id: job.postTarget.id }, data: { status: "FAILED" } });
+          await this.recomputePostStatus(job.postTarget.postId);
+        }
+        return { jobId: job.id, reconciled: true, providerStatus: "ERROR", status: "FAILED" };
+      }
+      if (st.state === "pending") {
+        await this.prisma.publishJob.update({ where: { id: job.id }, data: { lastError: `Facebook is still processing (status ${st.videoStatus}).` } });
+        return { jobId: job.id, reconciled: false, providerStatus: st.videoStatus.toUpperCase(), status: "NEEDS_RECONCILIATION" };
+      }
+      const scheduled = !!options.scheduledAt && options.scheduledAt * 1000 > Date.now();
+      const won = await this.commitResult(job, {
+        providerPostId: videoId,
+        publishedAt: !scheduled && st.createdTime ? new Date(st.createdTime) : null,
+        targetStatus: scheduled ? "SCHEDULED" : "PUBLISHED",
+        metadata: { facebookVideoId: videoId, ...(st.permalink ? { permalink: st.permalink } : {}), reconciledAt: new Date().toISOString(), reconciledBy: actorId },
+      });
+      if (won) await this.recomputePostStatus(job.postTarget.postId);
+      return { jobId: job.id, reconciled: true, providerStatus: "READY", status: "SUCCEEDED", ...(won ? {} : { alreadyRecovered: true }) };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Provider status check failed";
+      await this.prisma.publishJob.update({ where: { id: job.id }, data: { lastError: message } });
+      return { jobId: job.id, reconciled: false, providerStatus: "UNKNOWN", status: "NEEDS_RECONCILIATION" };
+    }
+  }
+
+  /** Same race-safe transition as commitRecovery, for a provider-confirmed result. */
+  private async commitResult(
+    job: any,
+    r: { providerPostId: string; publishedAt: Date | null; targetStatus: "PUBLISHED" | "SCHEDULED"; metadata: Record<string, unknown> },
+  ): Promise<boolean> {
+    try {
+      return await this.prisma.$transaction(async (tx: any) => {
+        const claim = await tx.publishJob.updateMany({
+          where: { id: job.id, status: "NEEDS_RECONCILIATION" },
+          data: { status: "SUCCEEDED", phase: "confirmed", lastError: null },
+        });
+        if (claim.count !== 1) return false;
+        await tx.publishingResult.create({
+          data: { publishJobId: job.id, providerPostId: r.providerPostId, publishedAt: r.publishedAt, responseMetadata: r.metadata },
+        });
+        await tx.postTarget.update({ where: { id: job.postTarget.id }, data: { status: r.targetStatus } });
+        return true;
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) return false;
+      throw err;
+    }
   }
 
   /**

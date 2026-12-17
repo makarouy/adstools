@@ -38,7 +38,7 @@ export default function MediaPage() {
 
   const size = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : b > 0 ? Math.ceil(b / 1000) + " KB" : "—");
   const label: Record<string, string> = {
-    READY: "Ready", PROCESSING: "Processing…", PREVIEW_ONLY: "Preview only", FAILED: "Failed", UPLOADING: "Uploading…",
+    READY: "Ready", PROCESSING: "Processing…", PREVIEW_ONLY: "Preview only", UNSUPPORTED_SOURCE: "Unsupported source", FAILED: "Failed", UPLOADING: "Uploading…",
   };
 
   return (

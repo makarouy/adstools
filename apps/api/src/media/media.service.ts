@@ -53,7 +53,10 @@ export class MediaService {
     await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
     const a = await this.prisma.mediaAsset.findFirst({ where: { id: mediaAssetId, workspaceId } });
     if (!a) throw new NotFoundException("Import not found");
-    const meta = (a.metadata ?? {}) as { title?: string; thumbnail?: string; author?: string };
+    const meta = (a.metadata ?? {}) as {
+      title?: string; thumbnail?: string; author?: string; platform?: string; kind?: string;
+      durationSec?: number; format?: string; authorizedVia?: string;
+    };
     return {
       id: a.id,
       status: a.status,
@@ -64,6 +67,12 @@ export class MediaService {
       title: meta.title ?? null,
       thumbnail: meta.thumbnail ?? null,
       author: meta.author ?? null,
+      platform: meta.platform ?? null,
+      sourceKind: meta.kind ?? null,
+      durationSec: meta.durationSec ?? null,
+      format: meta.format ?? null,
+      authorizedVia: meta.authorizedVia ?? null,
+      url: a.status === "READY" && a.objectKey ? publicMediaUrl(a.objectKey) : null,
     };
   }
 
@@ -76,7 +85,7 @@ export class MediaService {
       take: 200,
     });
     return assets.map((a) => {
-      const meta = (a.metadata ?? {}) as { thumbnail?: string };
+      const meta = (a.metadata ?? {}) as { thumbnail?: string; durationSec?: number };
       return {
         id: a.id,
         fileName: a.fileName,
@@ -86,6 +95,7 @@ export class MediaService {
         source: a.source,
         thumbnail: meta.thumbnail ?? null,
         url: a.status === "READY" && a.objectKey ? publicMediaUrl(a.objectKey) : null,
+        durationSec: meta.durationSec ?? null,
         error: a.importError,
         createdAt: a.createdAt,
       };

@@ -107,7 +107,7 @@ jobs:
           done
           exit 1
       - name: End-to-end test
-        run: E2E_BASE=http://$HOST E2E_MAILPIT_URL=http://localhost:8025 pnpm exec tsx e2e/run.ts
+        run: E2E_BASE=http://$HOST E2E_MAILPIT_URL=http://localhost:8025 E2E_FIXTURE_BASE=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/e2e/fixtures pnpm exec tsx e2e/run.ts
       - name: Install Chromium for the browser check
         if: always()
         run: pnpm exec playwright install --with-deps chromium

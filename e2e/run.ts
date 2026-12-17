@@ -210,6 +210,57 @@ async function main() {
     throw new Error(`import did not finish in 90s (last status ${last})`);
   });
 
+  // --- direct video import (real files → real storage) -------------------------------
+  const FIXTURES = process.env.E2E_FIXTURE_BASE;
+  const importedVideos: string[] = [];
+  if (FIXTURES) {
+    for (const [file, mime, duration] of [["sample.mp4", "video/mp4", 3], ["sample.mov", "video/quicktime", 2], ["sample.webm", "video/webm", null]] as const) {
+      await step(`video import: direct ${file.split(".")[1]!.toUpperCase()} → real file in storage`, async () => {
+        const src = `${FIXTURES}/${file}`;
+        const original = Buffer.from(await (await fetch(src)).arrayBuffer());
+        const imp = await api.createImport(ws, src);
+        for (let i = 0; i < 45; i++) {
+          const st = await api.getImport(ws, imp.mediaAssetId);
+          if (st.status === "READY") {
+            expect(st.mimeType === mime, `type ${st.mimeType}`);
+            expect(st.sizeBytes === original.length, `size ${st.sizeBytes} vs ${original.length}`);
+            expect(st.durationSec === (duration ?? null), `duration ${st.durationSec}`);
+            const stored = Buffer.from(await (await fetch(st.url!)).arrayBuffer());
+            expect(stored.equals(original), "stored file differs from the source");
+            importedVideos.push(imp.mediaAssetId);
+            return `${st.format} · ${st.durationSec ?? "?"} s · ${st.sizeBytes} bytes, identical`;
+          }
+          if (st.status === "FAILED" || st.status === "UNSUPPORTED_SOURCE") throw new Error(`${st.status}: ${st.error}`);
+          await sleep(2000);
+        }
+        throw new Error("import did not finish in 90s");
+      });
+    }
+  }
+  for (const [name, url, reason] of [
+    ["YouTube", "https://www.youtube.com/watch?v=jNQXAC9IVRw", /YouTube's API doesn't provide video files/],
+    ["TikTok", "https://www.tiktok.com/@scout2015/video/6718335390845095173", /TikTok's APIs don't provide video files/],
+    ["Facebook (no Page connected)", "https://www.facebook.com/watch/?v=1234567890123", /Page connected to this workspace/],
+    ["Threads", "https://www.threads.net/@zuck/post/C9xyz12345", /Threads accounts can't be connected/],
+    ["CapCut", "https://www.capcut.com/template-detail/7200000000000000000", /CapCut has no public API/],
+  ] as const) {
+    await step(`video import: ${name} → UNSUPPORTED_SOURCE with reason, nothing downloaded`, async () => {
+      const imp = await api.createImport(ws, url);
+      for (let i = 0; i < 20; i++) {
+        const st = await api.getImport(ws, imp.mediaAssetId);
+        if (st.status === "UNSUPPORTED_SOURCE") {
+          expect(reason.test(st.error ?? ""), `reason: ${st.error}`);
+          expect(st.url === null, "an unsupported source must not have a stored file");
+          return;
+        }
+        if (st.status === "READY") throw new Error("a social link was downloaded");
+        if (st.status === "FAILED") throw new Error(`FAILED: ${st.error}`);
+        await sleep(1500);
+      }
+      throw new Error("did not resolve in 30s");
+    });
+  }
+
   // --- seed connected accounts (OAuth needs real provider apps) -------------------
   await step("seed Facebook + Instagram test accounts", async () => {
     for (const [prov, pid, name, type] of [["FACEBOOK", "e2e-page", "E2E Page", "page"], ["INSTAGRAM", "e2e-ig", "E2E Instagram", "instagram"]]) {
@@ -236,6 +287,31 @@ async function main() {
     const r = await raw(`/workspaces/${ws}/posts/not-a-uuid`, {}, auth.access);
     expect(r.status === 400 || r.status === 404, `GET bad post id → ${r.status}`);
   });
+
+  // --- native video post rules ------------------------------------------------------
+  if (importedVideos.length >= 2) {
+    await step("video post: exactly one video file per post (several → rejected)", async () => {
+      try {
+        await api.createPost(ws, { kind: "video", socialProfileIds: [fbProfile], caption: "x", mediaAssetIds: importedVideos.slice(0, 2) });
+        throw new Error("accepted two videos in one video post");
+      } catch (e) {
+        expect(/exactly one/i.test((e as Error).message), (e as Error).message);
+      }
+    });
+    await step("video post: an image is not accepted as a video", async () => {
+      try {
+        await api.createPost(ws, { kind: "video", socialProfileIds: [fbProfile], caption: "x", mediaAssetIds: [mediaId] });
+        throw new Error("accepted an image as a video");
+      } catch (e) {
+        expect(/exactly one/i.test((e as Error).message), (e as Error).message);
+      }
+    });
+    await step("video post: one imported video → scheduled native video post", async () => {
+      const at = Math.floor(Date.now() / 1000) + 86400;
+      const p = await api.createPost(ws, { kind: "video", socialProfileIds: [fbProfile], caption: "e2e native video", mediaAssetIds: [importedVideos[0]!], scheduledAt: at });
+      expect(p.status === "SCHEDULED", `status ${p.status}`);
+    });
+  }
 
   // --- posts, scheduling, calendar -------------------------------------------------
   await step("create draft post", async () => {

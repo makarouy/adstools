@@ -125,11 +125,40 @@ async function main() {
     await page.getByLabel(/Paste links/).fill("https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
     await page.getByRole("button", { name: /Import links/ }).click();
     if (await waitReady(3, "import by link")) console.log("  ok   Add media: link imported");
+    // An unsupported source offers the original-file fallback, which replaces it in place.
+    await page.getByLabel(/Paste links/).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
+    await page.getByRole("button", { name: /Import links/ }).click();
+    await page.getByText(/Can't import from YouTube/).waitFor({ timeout: 30_000 });
+    await page.locator("label", { hasText: "Upload original file" }).locator('input[type="file"]').setInputFiles({ name: "original.png", mimeType: "image/png", buffer: PNG });
+    if (await waitReady(4, "upload original for an unsupported link")) console.log("  ok   Add media: unsupported link → upload original file works");
     await page.getByRole("tab", { name: /Recent/ }).click();
     await page.getByRole("button", { pressed: true }).first().waitFor({ timeout: 10_000 });
     console.log("  ok   Add media: Recent shows the added files");
   } catch (e) {
     problems.push({ page: current, what: `Add media panel: ${(e as Error).message.split("\n")[0]}` });
+  }
+
+  // Create post → Video: several videos become separate native video posts.
+  current = "/dashboard/create";
+  try {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const mp4 = readFileSync(join(__dirname, "fixtures", "sample.mp4"));
+    await page.goto(`${BASE}/dashboard/create`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Video", exact: true }).click();
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: "clip-one.mp4", mimeType: "video/mp4", buffer: mp4 },
+      { name: "clip-two.mp4", mimeType: "video/mp4", buffer: mp4 },
+    ]);
+    for (let i = 0; i < 60 && (await ready.count()) < 2; i++) await page.waitForTimeout(1000);
+    await page.getByText("Separate video posts").waitFor({ timeout: 10_000 });
+    await page.getByLabel(/E2E Page/).check();
+    await page.getByRole("button", { name: "Create 2 video posts" }).click();
+    await page.getByText("Created 2 separate video posts.").waitFor({ timeout: 20_000 });
+    console.log("  ok   Create post: 2 videos → 2 separate video posts");
+  } catch (e) {
+    problems.push({ page: current, what: `multiple video posts: ${(e as Error).message.split("\n")[0]}` });
   }
 
   // Forgot-password page sends a request.

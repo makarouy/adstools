@@ -167,7 +167,7 @@ export const api = {
       body: JSON.stringify({ mediaAssetId }),
     }),
   listMedia: (ws: string) =>
-    request<{ id: string; fileName: string; mimeType: string; sizeBytes: number; status: string; source: string; thumbnail: string | null; url: string | null; error: string | null; createdAt: string }[]>(
+    request<{ id: string; fileName: string; mimeType: string; sizeBytes: number; status: string; source: string; thumbnail: string | null; url: string | null; durationSec: number | null; error: string | null; createdAt: string }[]>(
       `/workspaces/${ws}/media`),
   deleteMedia: (ws: string, id: string) =>
     request(`/workspaces/${ws}/media/${id}`, { method: "DELETE" }),
@@ -176,7 +176,11 @@ export const api = {
     request<{ mediaAssetId: string; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null }>(
       `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url }) }),
   getImport: (ws: string, id: string) =>
-    request<{ id: string; status: string; fileName: string; sizeBytes: number; error: string | null; title: string | null; thumbnail: string | null; author: string | null }>(
+    request<{
+      id: string; status: string; fileName: string; mimeType: string; sizeBytes: number; error: string | null;
+      title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
+      durationSec: number | null; format: string | null; authorizedVia: string | null; url: string | null;
+    }>(
       `/workspaces/${ws}/media/imports/${id}`),
     // provider-side post management
   providerPosts: (ws: string, profileId: string, type: string, after?: string) =>

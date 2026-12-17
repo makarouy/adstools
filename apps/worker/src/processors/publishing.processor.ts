@@ -13,6 +13,10 @@ type PublishOutcome = {
   containerId?: string;
   /** TikTok's public video id (for analytics), when returned. */
   postId?: string;
+  /** Real publication time reported by the provider, when known. */
+  publishedAt?: Date;
+  /** Facebook video id of a native video/reel upload. */
+  videoId?: string;
 };
 
 /** Build a recovered outcome: confirmed published, real media id unknown. */
@@ -301,7 +305,7 @@ export async function processPublishJob(
         options.kind === "carousel" && options.carouselMode === "media"
           ? "photos"
           : options.kind ?? "text";
-      out = await facebook.publish({
+      const fbInput: facebook.PublishInput = {
         kind: fbKind,
         pageId: profile.providerProfileId,
         pageToken,
@@ -312,7 +316,18 @@ export async function processPublishJob(
         cards: options.cards ?? undefined,
         mediaUrls,
         scheduledAt: options.scheduledAt ?? undefined,
-      });
+      };
+      if (fbKind === "video" || fbKind === "reel") {
+        // Native video: never re-upload after an unclear result, and only
+        // report success once Facebook confirms the video was processed.
+        const r = await publishFacebookNativeVideo(prisma, job, fbInput, target.post.createdAt);
+        if (r.kind === "reconcile") {
+          return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, r.videoId ?? null, r.message);
+        }
+        out = r.out;
+      } else {
+        out = await facebook.publish(fbInput);
+      }
 
       // First comment (immediate posts only). Non-fatal.
       if (out.providerPostId && options.firstComment && !options.scheduledAt) {
@@ -331,6 +346,7 @@ export async function processPublishJob(
     // keep the container id in metadata — never a fabricated `ig_container:` id.
     const metadata: Record<string, unknown> = {};
     if (out.permalink) metadata.permalink = out.permalink;
+    if (out.videoId) metadata.facebookVideoId = out.videoId;
     if (out.postId) metadata.tiktokPostId = out.postId; // public video id for analytics
     if (out.recovered) {
       metadata.recovered = true;
@@ -348,7 +364,7 @@ export async function processPublishJob(
           // publishedAt is the ACTUAL publication time. A recovered publish has
           // an unknown real time, so it stays null (never fabricated); so does a
           // Facebook native-scheduled post that hasn't gone live yet.
-          publishedAt: out.recovered || nativeScheduled ? null : new Date(),
+          publishedAt: out.recovered || nativeScheduled ? null : out.publishedAt ?? new Date(),
           responseMetadata: Object.keys(metadata).length ? (metadata as Prisma.InputJsonValue) : undefined,
         },
       }),
@@ -370,6 +386,11 @@ export async function processPublishJob(
     // (reconcile — handled inline above, so here it is treated as retryable only
     // for non-publish steps).
     const outcome = instagram.classifyPublishOutcome(err);
+    // An expired or revoked Facebook/Instagram token: mark the account so the UI
+    // asks the user to reconnect, instead of retrying with a dead token.
+    if (err instanceof facebook.FacebookError && err.code === 190) {
+      await prisma.socialAccount.update({ where: { id: account.id }, data: { status: "EXPIRED" } }).catch(() => undefined);
+    }
     await prisma.publishAttempt.create({
       data: { publishJobId: job.id, attemptNumber: job.attempts + 1, error: message },
     });
@@ -382,6 +403,94 @@ export async function processPublishJob(
     // Rethrow retryable errors so BullMQ schedules a bounded, backed-off retry.
     if (outcome === "retryable") throw err;
     return { status: "failed", error: message };
+  }
+}
+
+/**
+ * Upload a native Facebook video/reel and confirm Facebook processed it.
+ *
+ * Phases on the job make it crash- and retry-safe:
+ *  - "fb_upload_started": the upload request may have reached Facebook. On a
+ *    re-run we look the video up instead of uploading again.
+ *  - "fb_processing" + providerContainerId = video id: uploaded; only confirm.
+ * A definitive 4xx rejection resets the phase so a retry may upload again. An
+ * unclear result (network error, timeout, 5xx) is resolved by lookup, else the
+ * job is parked for reconciliation — never blindly re-uploaded.
+ */
+async function publishFacebookNativeVideo(
+  prisma: PrismaClient,
+  job: { id: string; phase: string | null; providerContainerId: string | null },
+  input: facebook.PublishInput,
+  postCreatedAt: Date,
+): Promise<{ kind: "ok"; out: PublishOutcome } | { kind: "reconcile"; message: string; videoId?: string }> {
+  const sinceUnix = Math.floor(postCreatedAt.getTime() / 1000) - 300;
+  const lookup = () =>
+    facebook
+      .findRecentPageVideo(input.pageId, input.pageToken, { sinceUnix, description: input.caption, title: input.title })
+      .catch(() => null);
+
+  let videoId = job.providerContainerId;
+  if (!videoId && (job.phase === "fb_upload_started" || job.phase === "ambiguous")) {
+    const found = await lookup();
+    if (!found) {
+      return { kind: "reconcile", message: "An earlier upload attempt may have reached Facebook and no matching video was found yet. Left for reconciliation to avoid a duplicate video." };
+    }
+    videoId = found.id;
+  }
+
+  if (!videoId) {
+    await prisma.publishJob.update({ where: { id: job.id }, data: { phase: "fb_upload_started", providerContainerId: null } });
+    try {
+      const r = await facebook.publish(input);
+      videoId = r.videoId ?? r.providerPostId;
+    } catch (err) {
+      const definite = err instanceof facebook.FacebookError && err.httpStatus !== undefined && err.httpStatus < 500;
+      if (definite) {
+        await prisma.publishJob.update({ where: { id: job.id }, data: { phase: null } });
+        throw err; // Facebook did not accept the upload; classified retryable/permanent by the caller
+      }
+      const found = await lookup();
+      if (!found) {
+        const why = err instanceof Error ? err.message : String(err);
+        return { kind: "reconcile", message: `Upload result unknown (${why}). Left for reconciliation instead of uploading again.` };
+      }
+      videoId = found.id;
+    }
+    await prisma.publishJob.update({ where: { id: job.id }, data: { phase: "fb_processing", providerContainerId: videoId } });
+  }
+
+  const st = await waitForFacebookVideo(videoId, input.pageToken);
+  if (st.state === "error") {
+    throw new facebook.FacebookError(`Facebook couldn't process the video: ${st.errorMessage}`); // permanent
+  }
+  if (st.state === "pending") {
+    return { kind: "reconcile", videoId, message: "Facebook is still processing the video. It will be confirmed when rechecked." };
+  }
+  return {
+    kind: "ok",
+    out: {
+      providerPostId: videoId,
+      videoId,
+      permalink: st.permalink,
+      publishedAt: !input.scheduledAt && st.createdTime ? new Date(st.createdTime) : undefined,
+    },
+  };
+}
+
+/** Poll until Facebook finishes processing (or gives up after FB_VIDEO_CONFIRM_MS). */
+async function waitForFacebookVideo(videoId: string, token: string): Promise<facebook.VideoState> {
+  const deadline = Date.now() + Number(process.env.FB_VIDEO_CONFIRM_MS ?? 15 * 60_000);
+  const every = Number(process.env.FB_VIDEO_POLL_MS ?? 10_000);
+  let last: facebook.VideoState = { state: "pending", videoStatus: "unknown" };
+  for (;;) {
+    try {
+      last = await facebook.getVideoStatus(videoId, token);
+      if (last.state !== "pending") return last;
+    } catch {
+      /* transient status read failure — keep polling until the deadline */
+    }
+    if (Date.now() + every > deadline) return last;
+    await new Promise((r) => setTimeout(r, every));
   }
 }
 

@@ -60,7 +60,7 @@ interface GraphErrorBody {
 function explain(body: GraphErrorBody | null, status: number): FacebookError {
   const e = body?.error;
   const said = e?.error_user_msg || e?.message || `Graph API error (HTTP ${status})`;
-  return new FacebookError(said, e?.code, e?.error_subcode);
+  return new FacebookError(said, e?.code, e?.error_subcode, status);
 }
 
 async function graph<T = Record<string, unknown>>(
@@ -257,6 +257,8 @@ export interface PublishInput {
 export interface PublishOutput {
   providerPostId: string;
   permalink?: string;
+  /** Video id for native video/reel uploads (used to confirm processing). */
+  videoId?: string;
 }
 
 function scheduleFields(scheduledAt?: number): Record<string, string | number> {
@@ -288,7 +290,7 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
       },
       token,
     );
-    return { providerPostId: r.id };
+    return { providerPostId: r.id, videoId: r.id };
   }
 
   if (input.kind === "reel") {
@@ -324,7 +326,7 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
       },
       token,
     );
-    return { providerPostId: r.post_id ?? start.video_id };
+    return { providerPostId: r.post_id ?? start.video_id, videoId: start.video_id };
   }
 
   if (input.kind === "photos") {
@@ -388,7 +390,7 @@ export async function publish(input: PublishInput): Promise<PublishOutput> {
         { upload_phase: "finish", video_id: start.video_id },
         token,
       );
-      return { providerPostId: r.post_id ?? start.video_id };
+      return { providerPostId: r.post_id ?? start.video_id, videoId: start.video_id };
     }
     // photo story: upload unpublished photo, then /photo_stories
     const photo = await graph<{ id: string }>(
@@ -577,23 +579,71 @@ export async function deletePost(
   await graph("DELETE", `${GRAPH(v)}/${postId}`, {}, pageToken);
 }
 
-/** Poll a video's processing status (videos and reels publish asynchronously). */
+export type VideoState = {
+  /** ready = processed and published/scheduled; error = Facebook rejected it; pending = still working. */
+  state: "ready" | "error" | "pending";
+  videoStatus: string;
+  errorMessage?: string;
+  permalink?: string;
+  createdTime?: string;
+};
+
+/** A video's processing status (videos and reels publish asynchronously). */
 export async function getVideoStatus(
   videoId: string,
   pageToken: string,
   version?: string,
-): Promise<{ status: string; permalink?: string }> {
+): Promise<VideoState> {
   const v = version ?? DEFAULT_VERSION;
   const r = await graph<{
-    status?: { video_status?: string };
+    status?: {
+      video_status?: string;
+      processing_phase?: { status?: string; errors?: { message?: string }[] };
+      uploading_phase?: { status?: string; errors?: { message?: string }[] };
+      publishing_phase?: { status?: string; errors?: { message?: string }[] };
+    };
     permalink_url?: string;
-  }>("GET", `${GRAPH(v)}/${videoId}`, { fields: "status,permalink_url" }, pageToken);
+    created_time?: string;
+  }>("GET", `${GRAPH(v)}/${videoId}`, { fields: "status,permalink_url,created_time" }, pageToken);
+  const st = r.status ?? {};
+  const vs = st.video_status ?? "unknown";
+  const phases = [st.uploading_phase, st.processing_phase, st.publishing_phase];
+  const phaseError = phases.find((p) => p?.status === "error");
+  const errorMessage = phaseError?.errors?.map((e) => e.message).filter(Boolean).join("; ") || undefined;
+  const state: VideoState["state"] =
+    vs === "error" || vs === "expired" || phaseError ? "error" : vs === "ready" ? "ready" : "pending";
   return {
-    status: r.status?.video_status ?? "unknown",
-    permalink: r.permalink_url
-      ? new URL(r.permalink_url, "https://www.facebook.com").href
-      : undefined,
+    state,
+    videoStatus: vs,
+    errorMessage: state === "error" ? errorMessage ?? `video status "${vs}"` : undefined,
+    permalink: r.permalink_url ? new URL(r.permalink_url, "https://www.facebook.com").href : undefined,
+    createdTime: r.created_time,
   };
+}
+
+/**
+ * Find a video this Page uploaded since `sinceUnix` whose description/title
+ * matches — used to resolve an upload whose result we never saw, instead of
+ * re-uploading (Facebook does not de-duplicate uploads).
+ */
+export async function findRecentPageVideo(
+  pageId: string,
+  pageToken: string,
+  opts: { sinceUnix: number; description?: string; title?: string },
+  version?: string,
+): Promise<{ id: string } | null> {
+  const v = version ?? DEFAULT_VERSION;
+  const norm = (x?: string) => (x ?? "").trim();
+  const r = await graph<{ data?: { id: string; description?: string; title?: string; created_time?: string }[] }>(
+    "GET",
+    `${GRAPH(v)}/${pageId}/videos`,
+    { fields: "id,description,title,created_time", type: "uploaded", since: opts.sinceUnix, limit: 50 },
+    pageToken,
+  );
+  const hit = (r.data ?? []).find(
+    (x) => norm(x.description) === norm(opts.description) && (!opts.title || norm(x.title) === norm(opts.title)),
+  );
+  return hit ? { id: hit.id } : null;
 }
 
 /* ----------------------------- Insights ----------------------------- */
