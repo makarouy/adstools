@@ -137,21 +137,97 @@ export class MediaService {
     };
   }
 
-  /** Mark an asset READY after the browser's PUT succeeded. */
+  /** Verify the uploaded object and its file signature before marking it READY. */
   async finalize(workspaceId: string, userId: string, mediaAssetId: string) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const asset = await this.prisma.mediaAsset.findFirst({
       where: { id: mediaAssetId, workspaceId },
     });
     if (!asset) throw new NotFoundException("Media not found");
-    if (asset.status === "DELETED") {
-      throw new BadRequestException("Media was deleted");
+    if (asset.status === "DELETED") throw new BadRequestException("Media was deleted");
+    if (asset.status === "READY") return { id: asset.id, status: asset.status };
+    if (asset.status !== "UPLOADING" || !asset.objectKey) {
+      throw new BadRequestException("Media is not awaiting upload finalization");
     }
-    const updated = await this.prisma.mediaAsset.update({
-      where: { id: asset.id },
+
+    const cfg = s3ConfigFromEnv();
+    let head: Response;
+    try {
+      head = await fetch(presign(cfg, "HEAD", asset.objectKey, 60), {
+        method: "HEAD",
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new BadRequestException("Could not verify the uploaded file in object storage");
+    }
+    if (!head.ok) throw new BadRequestException("Uploaded file was not found in object storage");
+
+    const actualSize = Number(head.headers.get("content-length"));
+    if (!Number.isSafeInteger(actualSize) || actualSize !== Number(asset.sizeBytes)) {
+      throw new BadRequestException("Uploaded file size does not match the declared size");
+    }
+
+    // Content-Type metadata is client-controlled. Inspect the first bytes instead
+    // so a renamed image/video cannot pass validation based on its filename.
+    let sample: Uint8Array;
+    try {
+      const response = await fetch(presign(cfg, "GET", asset.objectKey, 60), {
+        headers: { Range: "bytes=0-31" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok || !response.body) {
+        throw new Error("Unable to read object bytes");
+      }
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (total < 32) {
+        const part = await reader.read();
+        if (part.done) break;
+        chunks.push(part.value);
+        total += part.value.byteLength;
+      }
+      await reader.cancel().catch(() => undefined);
+      sample = new Uint8Array(Math.min(total, 32));
+      let offset = 0;
+      for (const chunk of chunks) {
+        const take = Math.min(chunk.byteLength, sample.byteLength - offset);
+        sample.set(chunk.subarray(0, take), offset);
+        offset += take;
+        if (offset >= sample.byteLength) break;
+      }
+    } catch {
+      throw new BadRequestException("Could not inspect the uploaded file contents");
+    }
+
+    const starts = (bytes: number[]) => bytes.every((byte, index) => sample[index] === byte);
+    const ascii = (start: number, length: number) =>
+      String.fromCharCode(...sample.subarray(start, start + length));
+    const isJpeg = starts([0xff, 0xd8, 0xff]);
+    const isPng = starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const isGif = ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a";
+    const isIsoBmff = ascii(4, 4) === "ftyp";
+    const isQuickTime = isIsoBmff && ascii(8, 4) === "qt  ";
+    const isWebm = starts([0x1a, 0x45, 0xdf, 0xa3]);
+    const signatureMatches =
+      (asset.mimeType === "image/jpeg" && isJpeg) ||
+      (asset.mimeType === "image/png" && isPng) ||
+      (asset.mimeType === "image/gif" && isGif) ||
+      (asset.mimeType === "video/mp4" && isIsoBmff && !isQuickTime) ||
+      (asset.mimeType === "video/quicktime" && isQuickTime) ||
+      (asset.mimeType === "video/webm" && isWebm);
+    if (!signatureMatches) {
+      throw new BadRequestException("Uploaded file content does not match its declared media type");
+    }
+
+    const result = await this.prisma.mediaAsset.updateMany({
+      where: { id: asset.id, workspaceId, status: "UPLOADING" },
       data: { status: "READY" },
     });
-    return { id: updated.id, status: updated.status };
+    if (result.count !== 1) {
+      throw new BadRequestException("Media upload state changed; refresh the media library");
+    }
+    return { id: asset.id, status: "READY" };
   }
 }
 
