@@ -73,6 +73,9 @@ export class CreatePostDto {
   scheduledAt?: number;
 
   /** Save as a draft instead of publishing/scheduling. */
+  @IsOptional() @IsIn(["public", "unlisted", "private"])
+  youtubePrivacy?: "public" | "unlisted" | "private";
+
   @IsOptional() @IsObject()
   targetKinds?: Record<string, PostKind>;
 
