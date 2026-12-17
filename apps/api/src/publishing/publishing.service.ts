@@ -118,7 +118,19 @@ export class PublishingService {
         throw new BadRequestException("One or more media files are missing or not ready");
       }
       // Preserve the editor's slide order for type validation.
-      const typeById = new Map(assets.map((a) => [a.id, a.mimeType.startsWith("image/") ? "image" : "video"] as const));
+      const allowedImageMime = new Set(["image/jpeg", "image/png", "image/gif"]);
+      const allowedVideoMime = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+      for (const asset of assets) {
+        if (!allowedImageMime.has(asset.mimeType) && !allowedVideoMime.has(asset.mimeType)) {
+          throw new BadRequestException(`Unsupported media MIME type: ${asset.mimeType}`);
+        }
+      }
+      const typeById = new Map(
+        assets.map((asset) => [
+          asset.id,
+          allowedImageMime.has(asset.mimeType) ? "image" : "video",
+        ] as const),
+      );
       mediaTypes = mediaIds.map((id) => typeById.get(id) as MediaType);
     }
 
