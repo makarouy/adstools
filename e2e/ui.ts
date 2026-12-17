@@ -171,15 +171,21 @@ async function main() {
     expectUi((await readyBlocks.count()) === 2, `${await readyBlocks.count()} of 2 video blocks ready`);
     await page.getByLabel("E2E Page", { exact: true }).check();
     await page.getByText(/2\s*posts\s*×\s*1\s*Page/).waitFor({ timeout: 5_000 }).catch(() => undefined);
+    const step = async (what: string, fn: () => Promise<unknown>) => {
+      try { await fn(); } catch (e) {
+        const shown = await page.locator(".err, .ok").allTextContents().catch(() => []);
+        throw new Error(`${what}: ${(e as Error).message.split("\n")[0]}${shown.length ? ` — page says: ${shown.join(" | ").slice(0, 300)}` : ""}`);
+      }
+    };
     await page.getByRole("button", { name: "Post now" }).click();
     // E2E Page has no token, so its last permission check failed: the composer warns first,
     // and only a second, explicit click submits anyway.
-    await page.getByText(/The last permission check found problems for E2E Page/).waitFor({ timeout: 10_000 });
+    await step("permission warning", () => page.getByText(/The last permission check found problems for E2E Page/).waitFor({ timeout: 10_000 }));
     await page.getByRole("button", { name: "Post now" }).click();
-    await page.getByText(/Sent 2 posts to 1 Page/).waitFor({ timeout: 20_000 });
-    // Both posts show up in Posts with a per-Page result.
+    await step("sent confirmation", () => page.getByText(/Sent 2 posts to 1 Page/).waitFor({ timeout: 20_000 }));
+    // Both posts show up in Posts with a per-Page result chip.
     await page.goto(`${BASE}/dashboard/posts`);
-    await page.getByText("E2E Page").first().waitFor({ timeout: 10_000 });
+    await step("Posts list result", () => page.locator(".result-dot", { hasText: "E2E Page" }).first().waitFor({ timeout: 15_000 }));
     console.log("  ok   Create post: 2 videos → 2 separate video posts");
   } catch (e) {
     problems.push({ page: current, what: `multiple video posts: ${(e as Error).message.split("\n")[0]}` });
