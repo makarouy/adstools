@@ -27,7 +27,10 @@ export async function enqueueReconciliationPass(
     select: { id: true },
   });
 
-  const bucket = Math.floor(now / Math.max(1, intervalMs));
+  // Keep one stable queue id per publish job. BullMQ deduplicates while queued
+  // or active; auto-removal allows the next polling pass to recheck unresolved jobs.
+  void now;
+  void intervalMs;
   let enqueued = 0;
   let failed = 0;
   for (const job of jobs) {
@@ -36,10 +39,10 @@ export async function enqueueReconciliationPass(
         "publish",
         { publishJobId: job.id },
         {
-          jobId: `reconcile_${job.id}_${bucket}`,
+          jobId: `reconcile_${job.id}`,
           attempts: 1,
-          removeOnComplete: 1000,
-          removeOnFail: 1000,
+          removeOnComplete: true,
+          removeOnFail: true,
         },
       );
       enqueued++;
