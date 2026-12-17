@@ -36,7 +36,16 @@ export class MediaService {
         sourceUrl: rawUrl,
       },
     });
-    await this.queue.enqueueImport({ mediaAssetId: asset.id });
+    try {
+      await this.queue.enqueueImport({ mediaAssetId: asset.id });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not queue media import";
+      await this.prisma.mediaAsset.update({
+        where: { id: asset.id },
+        data: { status: "FAILED", importError: `Could not start import: ${message}` },
+      });
+      throw error;
+    }
     return {
       mediaAssetId: asset.id,
       kind: c.kind,
