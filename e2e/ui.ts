@@ -53,6 +53,9 @@ async function visibleErrors(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
     document.querySelectorAll<HTMLElement>(".err, [style*='255, 128, 151'], [style*='#ff8097']").forEach((el) => {
+      // A status verdict (e.g. "Can't publish" for an account with no token) is
+      // expected content, not an error — those carry data-status.
+      if (el.closest("[data-status]")) return;
       const t = el.innerText.trim();
       if (t && el.offsetParent !== null) out.push(t);
     });
