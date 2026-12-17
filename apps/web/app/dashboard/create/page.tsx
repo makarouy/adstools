@@ -90,9 +90,6 @@ export default function CreatePage() {
     if (incompatibleProfiles.length) {
       return setError(`${kind} is not available for: ${incompatibleProfiles.map((p) => `${p.name} (${p.provider})`).join(", ")}. Remove those targets or choose a compatible format.`);
     }
-    if (activeKinds.some((k) => k !== "story" && k !== "carousel") && !caption.trim() && kind !== "text") {
-      // Captions are optional for media posts; required only for text/link posts.
-    }
     if (kind === "text" && !caption.trim() && !link.trim())
       return setError("Write a caption or add a link.");
     if (needsMedia && mediaBusy(media)) return setError("Wait for your files to finish uploading.");
@@ -345,6 +342,33 @@ export default function CreatePage() {
               </div>
             </fieldset>
           )}
+          <section aria-label="Post preview" style={{ border: "1px solid #26334e", borderRadius: 14, padding: 16, display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <strong>Content preview</strong>
+              <span className="mini">Approximate preview · final layout is controlled by each platform</span>
+            </div>
+            <div className="mini">
+              {selectedProfiles.length
+                ? selectedProfiles.map((p) => `${p.name}: ${KIND_LABEL[effectiveKind(p.id)]}`).join(" · ")
+                : KIND_LABEL[kind]}
+            </div>
+            {caption && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 }}>{caption}</p>}
+            {title && <strong>{title}</strong>}
+            {link && <a href={link} target="_blank" rel="noreferrer">{link}</a>}
+            {media.length > 0 && (
+              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(media.length, 3)}, minmax(0, 1fr))`, gap: 8 }}>
+                {media.map((m) => (
+                  <div key={m.key} style={{ minWidth: 0, aspectRatio: "1 / 1", borderRadius: 8, overflow: "hidden", background: "#0b1020", display: "grid", placeItems: "center" }}>
+                    {m.previewUrl && m.type === "image" ? <img src={m.previewUrl} alt={m.label} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      : m.previewUrl && m.type === "video" ? <video src={m.previewUrl} controls muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      : <span>{m.type === "image" ? "🖼" : "🎬"} {m.label}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+            {!caption && !title && !link && media.length === 0 && <p className="mini" style={{ margin: 0 }}>Your caption, link and media preview will appear here.</p>}
+          </section>
+
           <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
             <legend style={{ padding: "0 8px" }}>Post to</legend>
             <div style={{ display: "grid", gap: 8 }}>
