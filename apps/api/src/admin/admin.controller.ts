@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { MailService } from "../mail/mail.service";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { CurrentUser } from "../common/current-user.decorator";
 import type { AuthContext } from "../common/current-user";
@@ -15,6 +16,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly reconciliation: ReconciliationService,
     private readonly settings: SettingsService,
+    private readonly mail: MailService,
   ) {}
 
   /* ----- integration settings ----- */
@@ -34,6 +36,14 @@ export class AdminController {
   @Get("access")
   access() {
     return { admin: true };
+  }
+
+  /** Send a test message with the current SMTP settings; returns the real error if it fails. */
+  @Post("settings/test-email")
+  testEmail(@Body() body: { to?: string }) {
+    const to = String(body?.to ?? "").trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) throw new BadRequestException("Enter a valid email address");
+    return this.mail.sendTest(to);
   }
 
   @Get("overview")

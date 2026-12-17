@@ -374,6 +374,60 @@ async function main() {
     expect(access.status === 403, `admin link check for non-admin → ${access.status}`);
   });
 
+  // --- email: SMTP settings, verification, password reset, invite (needs Mailpit) -----------
+  const MAILPIT = process.env.E2E_MAILPIT_URL;
+  if (MAILPIT) {
+    type MpMsg = { ID: string; Subject: string; To: { Address: string }[] };
+    const inbox = async (to: string, subject: RegExp): Promise<string> => {
+      for (let i = 0; i < 20; i++) {
+        const list = (await (await fetch(`${MAILPIT}/api/v1/messages`)).json()) as { messages: MpMsg[] };
+        const m = list.messages.find((x) => subject.test(x.Subject) && x.To.some((t) => t.Address.toLowerCase() === to.toLowerCase()));
+        if (m) return ((await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as { Text: string }).Text;
+        await sleep(1000);
+      }
+      throw new Error(`no email "${subject}" to ${to}`);
+    };
+    const tokenIn = (text: string, path: string) => {
+      const m = text.match(new RegExp(`${path}\\?token=([^\\s)]+)`));
+      expect(m, `no ${path} link in: ${text}`);
+      return decodeURIComponent(m![1]!);
+    };
+    const adminTokens = { accessToken: auth.access!, refreshToken: localStorage.getItem("sf_refresh")! };
+    const USER = "e2e-mail@example.com";
+
+    await step("email: SMTP settings + test email arrives", async () => {
+      await api.adminSettingsSave({ SMTP_HOST: "mailpit", SMTP_PORT: "1025", MAIL_FROM: "adstools <no-reply@adstools.test>" });
+      const r = await api.adminTestEmail(ADMIN_EMAIL);
+      expect(r.sent, `test email not sent: ${r.error}`);
+      await inbox(ADMIN_EMAIL, /adstools test email/i);
+    });
+    await step("email: sign-up confirmation link verifies the address", async () => {
+      auth.save(await api.register({ name: "Mail User", email: USER, password: PASSWORD }));
+      const token = tokenIn(await inbox(USER, /verify/i), "/verify-email");
+      await api.verifyEmail(token);
+      expect((await api.me()).emailVerified, "address still unconfirmed");
+    });
+    await step("email: password reset link sets a new password", async () => {
+      await api.forgotPassword(USER);
+      const token = tokenIn(await inbox(USER, /reset/i), "/reset-password");
+      await api.resetPassword(token, "New-password-456!");
+      auth.save(await api.login({ email: USER, password: "New-password-456!" }));
+    });
+    await step("email: invite link adds the user to the workspace", async () => {
+      auth.save(adminTokens);
+      await api.invite(ws, USER, "EDITOR");
+      const token = tokenIn(await inbox(USER, /invited/i), "/invite");
+      auth.save(await api.login({ email: USER, password: "New-password-456!" }));
+      const r = await api.acceptInvite(token);
+      expect(r.workspaceId === ws, `joined ${r.workspaceId}`);
+      auth.save(adminTokens);
+      expect((await api.listMembers(ws)).some((m) => m.email === USER), "user not listed as a member");
+    });
+    auth.save(adminTokens);
+  } else {
+    console.log("  skip email checks (E2E_MAILPIT_URL not set)");
+  }
+
   // --- cleanup ------------------------------------------------------------------------------
   await step("media delete", async () => {
     await api.deleteMedia(ws, mediaId);

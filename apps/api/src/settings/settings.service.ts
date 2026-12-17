@@ -17,6 +17,11 @@ export const SETTING_KEYS = [
   { key: "PAYPAL_CLIENT_SECRET", group: "Billing — PayPal", secret: true },
   { key: "PAYWAY_MERCHANT_ID", group: "Billing — ABA PayWay", secret: false },
   { key: "PAYWAY_API_KEY", group: "Billing — ABA PayWay", secret: true },
+  { key: "SMTP_HOST", group: "Email (SMTP)", secret: false },
+  { key: "SMTP_PORT", group: "Email (SMTP)", secret: false },
+  { key: "SMTP_USER", group: "Email (SMTP)", secret: false },
+  { key: "SMTP_PASS", group: "Email (SMTP)", secret: true },
+  { key: "MAIL_FROM", group: "Email (SMTP)", secret: false },
   { key: "ADMIN_EMAILS", group: "Access", secret: false },
 ] as const;
 

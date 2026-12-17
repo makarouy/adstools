@@ -143,6 +143,7 @@ export default function AdminPage() {
               </label>
             ))}
           </div>
+          {group.startsWith("Email") && <TestEmail />}
         </div>
       ))}
       <button onClick={saveSettings} disabled={savingSettings} style={{ width: "auto", marginBottom: 24 }}>
@@ -240,5 +241,34 @@ export default function AdminPage() {
         </table>
       </div>
     </main>
+  );
+}
+
+/** Sends a test message with the saved SMTP settings and shows the real result. */
+function TestEmail() {
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  async function send() {
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await api.adminTestEmail(to.trim());
+      setResult(r.sent ? { ok: true, text: `Sent to ${to.trim()}. Check that inbox (and spam).` } : { ok: false, text: r.error ?? "Not sent" });
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof ApiError ? e.message : "Couldn't send the test email" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="mini" style={{ marginBottom: 6 }}>Save first, then send a test. Port 465 uses SSL; 587 uses STARTTLS.</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input type="email" placeholder="you@example.com" value={to} onChange={(e) => setTo(e.target.value)} style={{ flex: "1 1 220px" }} />
+        <button style={{ width: "auto" }} disabled={busy || !to.trim()} onClick={send}>{busy ? "Sending…" : "Send test email"}</button>
+      </div>
+      {result && <p className={result.ok ? "ok" : "err"} style={{ marginBottom: 0 }}>{result.text}</p>}
+    </div>
   );
 }

@@ -288,6 +288,8 @@ export const api = {
   adminSettingsSave: (values: Record<string, string>) =>
     request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(
       `/admin/settings`, { method: "PUT", body: JSON.stringify(values) }),
+  adminTestEmail: (to: string) =>
+    request<{ sent: boolean; error?: string }>(`/admin/settings/test-email`, { method: "POST", body: JSON.stringify({ to }) }),
   // billing gateway
   checkoutWith: (ws: string, planCode: string, gateway: string) =>
     request<{ url?: string; endpoint?: string; fields?: Record<string, string> }>(
