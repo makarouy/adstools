@@ -178,6 +178,7 @@ export class PublishingService {
                 kind: kindByProfile.get(p.id) ?? dto.kind,
                 carouselMode: mediaCarouselByProfile.get(p.id) ? "media" : ((kindByProfile.get(p.id) ?? dto.kind) === "carousel" && dto.cards ? "link" : null),
                 title: dto.title ?? null,
+                youtubePrivacy: dto.youtubePrivacy ?? "public",
                 link: dto.link ?? null,
                 cta: dto.cta ?? null,
                 cards: dto.cards ?? null,
