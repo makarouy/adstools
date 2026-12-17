@@ -12,6 +12,8 @@ export default function AccountsPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [diagnostics, setDiagnostics] = useState<Record<string, Awaited<ReturnType<typeof api.accountDiagnostics>> | null>>({});
+  const [checking, setChecking] = useState<string | null>(null);
 
   useEffect(() => {
     if (!auth.access || !auth.workspace) {
@@ -67,6 +69,19 @@ export default function AccountsPage() {
         : a) ?? null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not disconnect account");
+    }
+  }
+
+  async function inspectPermissions(accountId: string) {
+    setChecking(accountId);
+    setError(null);
+    try {
+      const result = await api.accountDiagnostics(auth.workspace!, accountId);
+      setDiagnostics((current) => ({ ...current, [accountId]: result }));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not inspect provider permissions");
+    } finally {
+      setChecking(null);
     }
   }
 
@@ -127,6 +142,29 @@ export default function AccountsPage() {
                 {a.health === "no_profiles" && "No publishable profiles are currently associated with this account."}
                 {a.tokenExpiresAt && <> Token expiry: {new Date(a.tokenExpiresAt).toLocaleString()}.</>}
               </p>
+              <div style={{ marginTop: 12 }}>
+                <button className="ghost" style={{ width: "auto" }} disabled={checking === a.id} onClick={() => void inspectPermissions(a.id)}>
+                  {checking === a.id ? "Checking permissions…" : "Check permissions"}
+                </button>
+                {diagnostics[a.id] && (
+                  <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: "rgba(120,140,180,.08)" }}>
+                    <strong>Permission diagnostics</strong>
+                    <p className="mini" style={{ marginTop: 6 }}>
+                      Token validity: {diagnostics[a.id]!.tokenValidity}. Checked: {diagnostics[a.id]!.scopesCheckedAt ? new Date(diagnostics[a.id]!.scopesCheckedAt!).toLocaleString() : "not available"}.
+                    </p>
+                    {diagnostics[a.id]!.missingScopes.length > 0 ? (
+                      <p className="mini" style={{ color: "#ffcf6b" }}>
+                        Missing or unconfirmed: {diagnostics[a.id]!.missingScopes.join(", ")}
+                      </p>
+                    ) : (
+                      <p className="mini" style={{ color: "#7ee0a8" }}>All listed required scopes are present in the available scope record.</p>
+                    )}
+                    <p className="mini" style={{ marginTop: 6 }}>Granted: {diagnostics[a.id]!.grantedScopes.length ? diagnostics[a.id]!.grantedScopes.join(", ") : "No scope list returned"}.</p>
+                    {diagnostics[a.id]!.diagnosticError && <p className="mini" style={{ color: "#ffcf6b" }}>{diagnostics[a.id]!.diagnosticError}</p>}
+                    <p className="mini" style={{ marginTop: 6 }}>{diagnostics[a.id]!.note}</p>
+                  </div>
+                )}
+              </div>
               <ul style={{ color: "#aab7d2", marginTop: 10 }}>
                 {a.profiles.map((p) => (
                   <li key={p.id}>{p.name}</li>
