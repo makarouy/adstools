@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
@@ -11,34 +11,52 @@ export default function MediaPage() {
   const router = useRouter();
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async (quiet = false) => {
+    if (!auth.workspace) return;
+    if (!quiet) setRefreshing(true);
+    try {
+      setAssets(await api.listMedia(auth.workspace));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to load media");
+      if (!quiet) setAssets([]);
+    } finally {
+      if (!quiet) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!auth.access || !auth.workspace) {
       router.push("/login");
       return;
     }
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
+    void load();
+  }, [router, load]);
 
-  async function load() {
-    try {
-      setAssets(await api.listMedia(auth.workspace!));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Failed to load");
-      setAssets([]);
-    }
-  }
+  // URL imports run asynchronously in BullMQ. Refresh only while an asset is
+  // actively processing, so the library updates without requiring a reload.
+  useEffect(() => {
+    if (!assets?.some((a) => a.status === "PROCESSING" || a.status === "UPLOADING")) return;
+    const timer = window.setInterval(() => void load(true), 3000);
+    return () => window.clearInterval(timer);
+  }, [assets, load]);
 
   async function del(id: string) {
     if (!confirm("Remove this media from the library?")) return;
-    await api.deleteMedia(auth.workspace!, id);
-    load();
+    try {
+      await api.deleteMedia(auth.workspace!, id);
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not delete media");
+    }
   }
 
   const size = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : b > 0 ? Math.ceil(b / 1000) + " KB" : "—");
   const label: Record<string, string> = {
-    READY: "Ready", PROCESSING: "Processing…", PREVIEW_ONLY: "Preview only", UNSUPPORTED_SOURCE: "Unsupported source", FAILED: "Failed", UPLOADING: "Uploading…",
+    READY: "Ready", PROCESSING: "Importing…", PREVIEW_ONLY: "Preview only",
+    UNSUPPORTED_SOURCE: "Unsupported source", FAILED: "Failed", UPLOADING: "Uploading…",
   };
 
   return (
@@ -48,9 +66,14 @@ export default function MediaPage() {
           <span className="eyebrow">WORKSPACE</span>
           <h1>Media library</h1>
         </div>
-        <button onClick={() => router.push("/dashboard/create")}>Add media</button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="ghost" onClick={() => void load()} disabled={refreshing}>
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+          <button onClick={() => router.push("/dashboard/create")}>Add media</button>
+        </div>
       </div>
-      <p className="muted">Uploads and URL imports live here and can be reused in posts.</p>
+      <p className="muted">Uploads and URL imports live here and can be reused in posts. Processing imports refresh automatically.</p>
       {error && <p className="err">{error}</p>}
       {assets === null ? (
         <p className="muted">Loading…</p>
@@ -60,19 +83,23 @@ export default function MediaPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 14 }}>
           {assets.map((a) => (
             <article key={a.id} className="postrow" style={{ display: "grid", gap: 8 }}>
-              {a.thumbnail ? (
+              {a.status === "READY" && a.url && a.mimeType.startsWith("video/") ? (
+                <video src={a.url} controls preload="metadata" style={{ width: "100%", height: 150, objectFit: "contain", borderRadius: 8, background: "#0e1629" }} />
+              ) : a.status === "READY" && a.url && a.mimeType.startsWith("image/") ? (
+                <img src={a.url} alt={a.fileName} style={{ width: "100%", height: 150, objectFit: "contain", borderRadius: 8, background: "#0e1629" }} />
+              ) : a.thumbnail ? (
                 <img src={a.thumbnail} alt="" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }} />
               ) : (
                 <div style={{ height: 120, borderRadius: 8, background: "#0e1629", display: "grid", placeItems: "center", color: "#71809f" }}>
-                  {a.mimeType.startsWith("image") ? "🖼️" : "🎬"}
+                  {a.status === "PROCESSING" ? "Importing…" : a.mimeType.startsWith("image") ? "🖼️" : "🎬"}
                 </div>
               )}
               <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{a.fileName}</div>
               <div className="mini">
                 {label[a.status] ?? a.status} · {a.source.replace("URL_", "URL ").toLowerCase()} · {size(a.sizeBytes)}
               </div>
-              {a.error && <div className="mini" style={{ color: "#9cabc7" }}>{a.error}</div>}
-              <button className="ghost" style={{ justifySelf: "start" }} onClick={() => del(a.id)}>Delete</button>
+              {a.error && <div className="mini" style={{ color: "#e0a0a0", overflowWrap: "anywhere" }}>{a.error}</div>}
+              <button className="ghost" style={{ justifySelf: "start" }} onClick={() => void del(a.id)}>Delete</button>
             </article>
           ))}
         </div>
