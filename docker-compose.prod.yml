@@ -14,8 +14,8 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
     environment:
       # Site address Caddy serves. Defaults to the domain (automatic HTTPS);
       # CI sets http://<host> to serve plain HTTP without a certificate.

@@ -112,6 +112,7 @@ jobs:
             echo "S3_FORCE_PATH_STYLE=true"
             echo "MEDIA_PUBLIC_BASE_URL=http://$HOST/adstools-media"
             echo "ALLOW_INSECURE_MEDIA_URLS=1"
+            echo "HTTPS_PORT=8443"   # the runner already uses 443
           } >> .env
       - name: Build images
         run: $COMPOSE build api worker web
