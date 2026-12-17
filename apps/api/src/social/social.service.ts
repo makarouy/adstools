@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { facebook, youtube, tiktok, encryptSecret, randomToken } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
@@ -240,6 +240,51 @@ export class SocialService {
     }
 
     return { workspaceId: pending.workspaceId };
+  }
+
+  async handleMetaDeauthorization(signedRequest: string): Promise<{ success: true }> {
+    const [encodedSignature, encodedPayload] = (signedRequest ?? "").split(".");
+    if (!encodedSignature || !encodedPayload) {
+      throw new BadRequestException("Invalid Meta deauthorization signature");
+    }
+    const appSecret = await this.settings.get("META_APP_SECRET");
+    if (!appSecret) throw new BadRequestException("Meta integration is not configured");
+    const signature = Buffer.from(encodedSignature, "base64url");
+    const expected = createHmac("sha256", appSecret).update(encodedPayload).digest();
+    if (signature.length !== expected.length || !timingSafeEqual(signature, expected)) {
+      throw new BadRequestException("Invalid Meta deauthorization signature");
+    }
+    let payload: { algorithm?: string; user_id?: string };
+    try {
+      payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as typeof payload;
+    } catch {
+      throw new BadRequestException("Invalid Meta deauthorization payload");
+    }
+    if (payload.algorithm !== "HMAC-SHA256" || !payload.user_id) {
+      throw new BadRequestException("Unsupported Meta deauthorization payload");
+    }
+
+    const accounts = await this.prisma.socialAccount.findMany({
+      where: {
+        provider: { in: ["FACEBOOK", "INSTAGRAM"] },
+        providerUserId: payload.user_id,
+      },
+      select: { id: true },
+    });
+    if (accounts.length) {
+      const ids = accounts.map((account) => account.id);
+      await this.prisma.$transaction([
+        this.prisma.socialAccount.updateMany({
+          where: { id: { in: ids } },
+          data: { status: "REVOKED", tokenCiphertext: null, refreshCiphertext: null, tokenExpiresAt: null },
+        }),
+        this.prisma.socialProfile.updateMany({
+          where: { socialAccountId: { in: ids } },
+          data: { metadata: {} },
+        }),
+      ]);
+    }
+    return { success: true };
   }
 
   /* ------------------------ YouTube (Google OAuth) ------------------------ */
