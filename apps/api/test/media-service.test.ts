@@ -8,6 +8,8 @@ test("URL import queue failure marks the new asset FAILED and exposes the enqueu
     mediaAsset: {
       create: async () => ({ id: "asset-import-1" }),
       update: async ({ data }: any) => { updates.push(data); return { id: "asset-import-1", ...data }; },
+      findFirst: async () => null, // no earlier import of this link
+      count: async () => 0, // within quota
     },
   };
   const workspaces: any = { requireMember: async () => ({ role: "EDITOR" }) };

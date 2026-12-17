@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsString, Matches, Max, Min } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsString, Matches, Max, MaxLength, Min } from "class-validator";
 
 const ALLOWED = [
   "video/mp4",
@@ -26,6 +26,13 @@ export class FinalizeUploadDto {
 }
 
 export class ImportUrlDto {
-  @IsString()
+  @IsString() @MaxLength(2048)
   url!: string;
+}
+
+/** Several links in one request (preview or import). */
+export class ImportUrlsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20)
+  @IsString({ each: true }) @MaxLength(2048, { each: true })
+  urls!: string[];
 }

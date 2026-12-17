@@ -84,9 +84,10 @@ export class QueueService implements OnModuleDestroy {
     });
   }
 
-  async enqueueImport(data: ImportJobData): Promise<void> {
+  /** Queue an import. `jobId` differs per retry so a finished earlier job can't swallow it. */
+  async enqueueImport(data: ImportJobData, jobId = `import_${data.mediaAssetId}`): Promise<void> {
     await this.imports.add("import", data, {
-      jobId: `import_${data.mediaAssetId}`,
+      jobId,
       attempts: 3,
       backoff: { type: "exponential", delay: 15_000 },
       removeOnComplete: 500,

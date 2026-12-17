@@ -25,7 +25,11 @@ import {
  */
 
 export class UnsafeUrlError extends Error {}
-export class DownloadError extends Error {}
+export class DownloadError extends Error {
+  constructor(message: string, readonly httpStatus?: number, readonly contentType?: string) {
+    super(message);
+  }
+}
 
 const MAX_REDIRECTS = 5;
 
@@ -84,7 +88,7 @@ export interface FetchResult {
 export async function safeDownload(
   rawUrl: string,
   sink: Writable,
-  opts: { maxBytes?: number; allowedTypePrefixes?: string[] } = {},
+  opts: { maxBytes?: number; allowedTypePrefixes?: string[]; onProgress?: (bytes: number, total: number | null) => void } = {},
 ): Promise<FetchResult> {
   const maxBytes = opts.maxBytes ?? MAX_IMPORT_BYTES;
   const allow = opts.allowedTypePrefixes ?? ["video/", "application/octet-stream"];
@@ -122,13 +126,13 @@ export async function safeDownload(
     }
     if (status !== 200) {
       res.resume();
-      throw new DownloadError(`Remote returned HTTP ${status}`);
+      throw new DownloadError(`Remote returned HTTP ${status}`, status);
     }
 
     const contentType = (res.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
     if (contentType && !allow.some((p) => contentType.startsWith(p))) {
       res.resume();
-      throw new DownloadError(`Unsupported content type: ${contentType || "unknown"}`);
+      throw new DownloadError(`Unsupported content type: ${contentType || "unknown"}`, status, contentType);
     }
     const declared = res.headers["content-length"] ? Number(res.headers["content-length"]) : null;
     if (declared !== null && declared > maxBytes) {
@@ -141,6 +145,7 @@ export async function safeDownload(
     const meter = new Writable({
       write(chunk: Buffer, _enc, cb) {
         bytes += chunk.length;
+        opts.onProgress?.(bytes, declared);
         if (bytes > maxBytes) {
           cb(new DownloadError(`File exceeds ${maxBytes} bytes`));
           return;

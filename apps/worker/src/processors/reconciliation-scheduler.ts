@@ -135,3 +135,62 @@ export async function recoverStuckJobs(
   }
   return { checked: rows.length, parked, requeued, failed };
 }
+
+type ImportQueueLike = Pick<Queue<{ mediaAssetId: string }>, "add" | "getJob">;
+const MAX_IMPORT_RECOVERIES = 3;
+
+/**
+ * Re-queue link imports that a worker restart (or lost Redis data) left in
+ * PROCESSING with no queue entry. An import is idempotent until it succeeds
+ * (it writes a READY row only after the upload), so running it again is safe.
+ * After MAX_IMPORT_RECOVERIES attempts the import is marked FAILED with the
+ * reason instead of looping.
+ */
+export async function recoverStuckImports(
+  prisma: Pick<PrismaClient, "mediaAsset">,
+  queue: ImportQueueLike,
+  opts: { stuckMs: number; now?: Date; limit?: number },
+): Promise<{ checked: number; requeued: number; failed: number; errors: number }> {
+  const now = opts.now ?? new Date();
+  const rows = await prisma.mediaAsset.findMany({
+    where: { status: "PROCESSING", sourceUrl: { not: null }, updatedAt: { lt: new Date(now.getTime() - opts.stuckMs) } },
+    select: { id: true, metadata: true, updatedAt: true },
+    orderBy: { updatedAt: "asc" },
+    take: opts.limit ?? 100,
+  });
+  let requeued = 0;
+  let failed = 0;
+  let errors = 0;
+  for (const row of rows) {
+    try {
+      const meta = (row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {}) as Record<string, unknown>;
+      const ids = [typeof meta.jobId === "string" ? meta.jobId : null, `import_${row.id}`].filter((x): x is string => !!x);
+      const entries = await Promise.all(ids.map((id) => queue.getJob(id)));
+      const states = await Promise.all(entries.filter((e) => e).map((e) => e!.getState()));
+      if (states.some((st) => LIVE_STATES.has(st))) continue;
+
+      const recoveries = Number(meta.recoveries ?? 0);
+      if (recoveries >= MAX_IMPORT_RECOVERIES) {
+        const r = await prisma.mediaAsset.updateMany({
+          where: { id: row.id, status: "PROCESSING", updatedAt: row.updatedAt },
+          data: { status: "FAILED", importError: "The import stopped several times without finishing. Retry it, or upload the file." },
+        });
+        failed += r.count;
+        continue;
+      }
+      const jobId = `import_${row.id.slice(0, 8)}_${now.getTime().toString(36)}`;
+      const r = await prisma.mediaAsset.updateMany({
+        where: { id: row.id, status: "PROCESSING", updatedAt: row.updatedAt },
+        data: { metadata: { ...meta, jobId, recoveries: recoveries + 1, stage: "queued", progress: null } },
+      });
+      if (!r.count) continue;
+      await queue.add("import", { mediaAssetId: row.id }, {
+        jobId, attempts: 3, backoff: { type: "exponential", delay: 15_000 }, removeOnComplete: 500, removeOnFail: 2000,
+      });
+      requeued++;
+    } catch {
+      errors++;
+    }
+  }
+  return { checked: rows.length, requeued, failed, errors };
+}

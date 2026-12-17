@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { CurrentUser } from "../common/current-user.decorator";
 import type { AuthContext } from "../common/current-user";
 import { MediaService } from "./media.service";
-import { CreateUploadDto, FinalizeUploadDto, ImportUrlDto } from "./dto";
+import { CreateUploadDto, FinalizeUploadDto, ImportUrlDto, ImportUrlsDto } from "./dto";
 
 @Controller("workspaces/:workspaceId/media")
 @UseGuards(JwtAuthGuard)
@@ -28,7 +29,50 @@ export class MediaController {
     return this.media.finalize(workspaceId, user.userId, dto.mediaAssetId);
   }
 
+  /** Detect and preview links (platform, what can be fetched, public metadata). */
+  @Post("imports/preview")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  previewImports(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Body() dto: ImportUrlsDto,
+  ) {
+    return this.media.previewImports(workspaceId, user.userId, dto.urls);
+  }
+
+  /** Import several links; per-link result. */
+  @Post("imports/batch")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  createImports(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Body() dto: ImportUrlsDto,
+  ) {
+    return this.media.createImports(workspaceId, user.userId, dto.urls);
+  }
+
+  /** Status of several imports: ?ids=a,b,c (max 50). */
+  @Get("imports")
+  getImports(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Query("ids") ids?: string,
+  ) {
+    return this.media.getImports(workspaceId, user.userId, String(ids ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  }
+
+  @Post("imports/:mediaAssetId/retry")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  retryImport(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Param("mediaAssetId") mediaAssetId: string,
+  ) {
+    return this.media.retryImport(workspaceId, user.userId, mediaAssetId);
+  }
+
   @Post("imports")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   createImport(
     @CurrentUser() user: AuthContext,
     @Param("workspaceId") workspaceId: string,

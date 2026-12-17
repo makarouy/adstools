@@ -142,3 +142,69 @@ test("Facebook video carousel is reported as unsupported (no organic video carou
   assert.equal(v.ok, false);
   assert.match(v.errors.join(" "), /no organic video carousel/);
 });
+
+import { normalizeImportUrl, youtubeVideoId, tiktokVideoId, extractUrls, parseOembed, hostIs } from "../src/url-import";
+
+test("look-alike hosts are not platforms (endsWith bug)", () => {
+  assert.equal(detectPlatform("eviltiktok.com"), null);
+  assert.equal(detectPlatform("notfacebook.com"), null);
+  assert.equal(detectPlatform("m.facebook.com"), "facebook");
+  assert.equal(hostIs("a.b.dropbox.com", "dropbox.com"), true);
+  assert.equal(hostIs("xdropbox.com", "dropbox.com"), false);
+});
+
+test("YouTube ids from every link shape, normalized to one URL", () => {
+  for (const u of ["https://youtu.be/dQw4w9WgXcQ?si=abc", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=share",
+    "https://m.youtube.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/embed/dQw4w9WgXcQ"]) {
+    assert.equal(youtubeVideoId(u), "dQw4w9WgXcQ", u);
+    assert.equal(normalizeImportUrl(u), "https://www.youtube.com/watch?v=dQw4w9WgXcQ", u);
+  }
+  assert.equal(youtubeVideoId("https://www.youtube.com/@channel"), null);
+});
+
+test("social links lose tracking params; direct/cloud links keep their query (could be a signature)", () => {
+  assert.equal(normalizeImportUrl("https://m.facebook.com/page/videos/123456789/?mibextid=x&fbclid=y#c"), "https://www.facebook.com/page/videos/123456789");
+  assert.equal(normalizeImportUrl("https://instagram.com/reel/AbCdEf12345/?igsh=zz&utm_source=ig"), "https://www.instagram.com/reel/AbCdEf12345");
+  const signed = "https://bucket.s3.amazonaws.com/v.mp4?X-Amz-Signature=abc&utm_source=x";
+  assert.equal(normalizeImportUrl(signed + "#t=5"), signed);
+  assert.equal(normalizeImportUrl("ftp://x"), null);
+});
+
+test("TikTok video id", () => {
+  assert.equal(tiktokVideoId("https://www.tiktok.com/@scout2015/video/6718335390845095173?is_from_webapp=1"), "6718335390845095173");
+  assert.equal(tiktokVideoId("https://vm.tiktok.com/ZMabc/"), null);
+});
+
+test("classify: images, cloud labels, access model", () => {
+  assert.deepEqual([classifyUrl("https://x.com/a.JPG").kind, classifyUrl("https://x.com/a.JPG").mediaType], ["direct", "image"]);
+  assert.equal(classifyUrl("https://x.com/a.webm").mediaType, "video");
+  assert.equal(classifyUrl("https://x.com/a.mov").label, "Direct video file");
+  assert.equal(classifyUrl("https://www.dropbox.com/s/abc/v.mp4?dl=0").label, "Dropbox file");
+  assert.match(classifyUrl("https://drive.google.com/file/d/FILEID123/view").fetchUrl, /^https:\/\/drive\.usercontent\.google\.com\/download\?id=FILEID123&export=download&confirm=t$/);
+  assert.equal(classifyUrl("https://www.instagram.com/reel/AbCdEf12345/").access, "connected_account");
+  assert.equal(classifyUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ").access, "original_file");
+  assert.equal(classifyUrl("https://www.capcut.com/t/abc").access, "original_file");
+  assert.equal(classifyUrl("https://example.com/page").access, "download");
+  assert.equal(classifyUrl("nope").access, "none");
+});
+
+test("extractUrls: splits pasted text, dedupes by canonical form, reports non-links and the cap", () => {
+  const r = extractUrls("https://youtu.be/dQw4w9WgXcQ, https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhello https://x.com/a.mp4", 20);
+  assert.deepEqual(r.urls, ["https://youtu.be/dQw4w9WgXcQ", "https://x.com/a.mp4"]);
+  assert.deepEqual(r.rejected, ["hello"]);
+  const many = extractUrls(Array.from({ length: 25 }, (_, i) => `https://x.com/${i}.mp4`).join("\n"), 20);
+  assert.equal(many.urls.length, 20);
+  assert.equal(many.truncated, true);
+});
+
+test("parseOembed keeps only real https values", () => {
+  assert.deepEqual(parseOembed({ title: " T ", thumbnail_url: "http://insecure/x.jpg", author_name: "A" }), { title: "T", thumbnail: null, author: "A" });
+  assert.deepEqual(parseOembed(null), { title: null, thumbnail: null, author: null });
+});
+
+test("Meta oEmbed takes the app token when configured", () => {
+  assert.equal(oembedEndpoint("facebook", "https://www.facebook.com/x/videos/1")!.needsToken, true);
+  const withToken = oembedEndpoint("instagram", "https://www.instagram.com/p/AbCdEf12345", "1|s")!;
+  assert.equal(withToken.needsToken, false);
+  assert.match(withToken.endpoint, /access_token=1%7Cs/);
+});

@@ -157,6 +157,7 @@ test("Facebook link with no Page connected → UNSUPPORTED_SOURCE explaining how
   await processImportJob(f.prisma as any, "asset1", d.deps);
   assert.equal(f.asset.status, "UNSUPPORTED_SOURCE");
   assert.match(f.asset.importError, /Page connected to this workspace/);
+  assert.equal(f.asset.metadata.needs, "permission", "connecting the Page would fix it → Permission Required + Retry");
 });
 
 test("fb.watch short link → UNSUPPORTED_SOURCE asking for the full address", async () => {
@@ -260,4 +261,38 @@ test("re-running an import that already finished is a no-op", async () => {
   const d = makeDeps({ file: "sample.mp4" });
   assert.equal((await processImportJob(f.prisma as any, "asset1", d.deps)).status, "skipped");
   assert.equal(d.calls.downloads.length, 0);
+});
+
+test("progress and stages are recorded while importing; bookkeeping (jobId, retries) survives", async () => {
+  const f = makeFake("https://cdn.example.com/clip.mp4");
+  f.asset.metadata = { jobId: "import_x", retries: 1, inputUrl: "https://cdn.example.com/clip.mp4#t=1" };
+  const stages: string[] = [];
+  const update = f.prisma.mediaAsset.update;
+  f.prisma.mediaAsset.update = async (a: any) => { if (a.data.metadata?.stage) stages.push(a.data.metadata.stage); return update(a); };
+  const d = makeDeps({ file: "sample.mp4", contentType: "video/mp4" });
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.status, "READY");
+  assert.deepEqual(stages.filter((x, i) => stages.indexOf(x) === i), ["resolving", "downloading", "verifying", "uploading", "done"]);
+  assert.equal(f.asset.metadata.jobId, "import_x");
+  assert.equal(f.asset.metadata.retries, 1);
+  assert.match(f.asset.metadata.sha256, /^[0-9a-f]{64}$/);
+});
+
+test("a private Google Drive file fails at once with how to share it (no pointless retries)", async () => {
+  const { DownloadError } = await import("../src/net/safe-fetch");
+  const f = makeFake("https://drive.google.com/file/d/ABC123/view");
+  const deps: any = { ...makeDeps({}).deps, download: async () => { throw new DownloadError("Unsupported content type: text/html", 200, "text/html"); } };
+  const r = await processImportJob(f.prisma as any, "asset1", deps, { attemptsMade: 0, maxAttempts: 3 });
+  assert.equal(r.status, "failed");
+  assert.equal(f.asset.status, "FAILED");
+  assert.match(f.asset.importError, /Anyone with the link/);
+});
+
+test("a server error (5xx) is retried by BullMQ, not failed", async () => {
+  const { DownloadError } = await import("../src/net/safe-fetch");
+  const f = makeFake("https://cdn.example.com/clip.mp4");
+  const deps: any = { ...makeDeps({}).deps, download: async () => { throw new DownloadError("Remote returned HTTP 503", 503); } };
+  await assert.rejects(processImportJob(f.prisma as any, "asset1", deps, { attemptsMade: 0, maxAttempts: 3 }), /503/);
+  assert.equal(f.asset.status, "PROCESSING");
+  assert.equal(f.asset.metadata.stage, "waiting_retry");
 });

@@ -1,4 +1,5 @@
 import { createReadStream, createWriteStream } from "node:fs";
+import { createHash } from "node:crypto";
 import { open as openFile, stat, rm } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
@@ -19,7 +20,7 @@ import {
   SOCIAL_REASON,
   type Classification,
 } from "@socialflow/shared";
-import { safeDownload, safeFetchJson } from "../net/safe-fetch";
+import { DownloadError, UnsafeUrlError, safeDownload, safeFetchJson } from "../net/safe-fetch";
 import { mp4DurationSec } from "../media-probe";
 
 /**
@@ -52,17 +53,43 @@ const EXT_BY_MIME: Record<string, string> = {
 const ALLOWED_PREFIXES = ["video/", "audio/webm", "audio/mp4", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream", "binary/octet-stream"];
 const GRAPH = () => `https://graph.facebook.com/${process.env.FB_API_VERSION ?? "v26.0"}`;
 
-/** Thrown when the platform gives no authorized access; becomes UNSUPPORTED_SOURCE. */
+/**
+ * Thrown when the platform gives no authorized access; becomes UNSUPPORTED_SOURCE.
+ * meta.needs says what would fix it: "permission" (connect the owning Page or
+ * Instagram account, then retry) or "original_file" (upload the file itself).
+ */
 export class UnsupportedSourceError extends Error {
   constructor(message: string, readonly meta: Record<string, unknown> = {}) {
     super(message);
   }
 }
 
+/** A failure retrying won't fix (link not shared, not found, not media): FAILED at once. */
+export class PermanentImportError extends Error {}
+
+const CLOUD_NAME: Record<string, string> = { google_drive: "Google Drive", dropbox: "Dropbox", onedrive: "OneDrive", s3: "S3", cloudinary: "Cloudinary" };
+
+/** Turn a download failure into a clear, final message where the cause is certain. */
+export function explainDownloadError(err: unknown, c: Classification): Error {
+  if (err instanceof UnsafeUrlError) return new PermanentImportError("This link points to a private or local network address, which isn't allowed.");
+  if (!(err instanceof DownloadError)) return err instanceof Error ? err : new Error(String(err));
+  const where = c.cloud ? CLOUD_NAME[c.cloud] ?? "The site" : "The site";
+  if (err.contentType?.startsWith("text/html")) {
+    if (c.cloud === "google_drive") return new PermanentImportError("Google Drive returned a web page instead of the file. Share it as \"Anyone with the link\" (Viewer), or upload the file.");
+    if (c.cloud) return new PermanentImportError(`${where} returned a web page instead of the file. Make sure the share link is public, or upload the file.`);
+    return new PermanentImportError("This link opens a web page, not a media file. Use a direct link to the file, or upload it.");
+  }
+  if (err.httpStatus === 401 || err.httpStatus === 403) return new PermanentImportError(`${where} refused access (HTTP ${err.httpStatus}). The file may be private — share it publicly or upload it.`);
+  if (err.httpStatus === 404 || err.httpStatus === 410) return new PermanentImportError(`${where} says the file doesn't exist (HTTP ${err.httpStatus}).`);
+  if (/too large|exceeds/i.test(err.message)) return new PermanentImportError(`The file is larger than this server accepts (${Math.round(MAX_BYTES / 1e6)} MB).`);
+  return err; // 5xx, timeouts: worth retrying
+}
+const MAX_BYTES = Number(process.env.MAX_IMPORT_BYTES ?? 2_000_000_000);
+
 /** Side effects, injectable for tests. */
 export interface ImportDeps {
   /** Download `url` to `path`; returns the server's content type. */
-  download(url: string, path: string): Promise<{ contentType: string }>;
+  download(url: string, path: string, onProgress?: (bytes: number, total: number | null) => void): Promise<{ contentType: string }>;
   /** Upload the file at `path` to object storage under `objectKey`. */
   upload(objectKey: string, path: string, size: number, contentType: string): Promise<void>;
   /** GET a Graph API path with a token. */
@@ -72,8 +99,8 @@ export interface ImportDeps {
 }
 
 export const defaultImportDeps: ImportDeps = {
-  async download(url, path) {
-    const r = await safeDownload(url, createWriteStream(path), { allowedTypePrefixes: ALLOWED_PREFIXES });
+  async download(url, path, onProgress) {
+    const r = await safeDownload(url, createWriteStream(path), { allowedTypePrefixes: ALLOWED_PREFIXES, onProgress });
     return { contentType: r.contentType };
   },
   async upload(objectKey, path, size, contentType) {
@@ -110,10 +137,20 @@ export async function processImportJob(
   const c = classifyUrl(sourceUrl);
   console.log(`Import ${asset.id}: ${c.kind} ${c.platform ?? ""}`.trim());
 
+  // Bookkeeping that must survive every metadata rewrite below.
+  const prev = (asset.metadata && typeof asset.metadata === "object" && !Array.isArray(asset.metadata) ? asset.metadata : {}) as Record<string, unknown>;
+  const keep: Record<string, unknown> = {};
+  for (const k of ["jobId", "retries", "inputUrl", "recoveries"]) if (prev[k] !== undefined) keep[k] = prev[k];
+  let stageMeta: Record<string, unknown> = { ...keep };
+  const setStage = async (stage: string, extra: Record<string, unknown> = {}) => {
+    stageMeta = { ...stageMeta, ...extra, stage };
+    await prisma.mediaAsset.update({ where: { id: asset.id }, data: { status: "PROCESSING", metadata: stageMeta as Prisma.InputJsonValue } });
+  };
+
   let tmp: string | null = null;
   try {
-    await prisma.mediaAsset.update({ where: { id: asset.id }, data: { status: "PROCESSING" } });
-    if (c.kind === "invalid") throw new Error("The link is not a valid http(s) URL.");
+    await setStage("resolving");
+    if (c.kind === "invalid") throw new PermanentImportError("The link is not a valid http(s) URL.");
 
     // Where to fetch the bytes from, and what we learned about the source.
     let resolved: ResolvedSource;
@@ -122,29 +159,44 @@ export async function processImportJob(
     } else {
       resolved = { fetchUrl: c.fetchUrl, meta: { kind: c.kind, ...(c.cloud ? { cloud: c.cloud } : {}) } };
     }
+    // Show what we know (title/thumbnail) while the file downloads.
+    stageMeta = { ...stageMeta, ...pickDisplay(resolved.meta) };
 
-    // Download to a temp file, then verify what it really is.
+    // Download to a temp file (progress saved at most every 2 s), then verify what it really is.
     tmp = join(tmpdir(), `sfimport-${randomUUID()}`);
-    const dl = await deps.download(resolved.fetchUrl, tmp);
+    await setStage("downloading", { progress: { bytes: 0, total: null } });
+    let lastSaved = 0;
+    let pending: Promise<unknown> = Promise.resolve();
+    const dl = await deps.download(resolved.fetchUrl, tmp, (bytes, total) => {
+      const now = Date.now();
+      if (now - lastSaved < 2000) return;
+      lastSaved = now;
+      pending = pending.then(() => setStage("downloading", { progress: { bytes, total } })).catch(() => undefined);
+    }).catch((err) => { throw explainDownloadError(err, c); });
+    await pending;
     const size = (await stat(tmp)).size;
-    if (size === 0) throw new Error("The link returned an empty file.");
+    if (size === 0) throw new PermanentImportError("The link returned an empty file.");
+    await setStage("verifying", { progress: { bytes: size, total: size } });
     const head = await readHead(tmp, 64);
     const sniffed = sniffMediaType(head);
     if (!sniffed) {
-      throw new Error(`This isn't a video or image file (the server sent ${dl.contentType || "an unknown type"}).`);
+      throw new PermanentImportError(`This isn't a video or image file (the server sent ${dl.contentType || "an unknown type"}).`);
     }
     const claimed = dl.contentType.split(";")[0]!.trim().toLowerCase();
     if ((claimed.startsWith("video/") || claimed.startsWith("image/")) && claimed.split("/")[0] !== sniffed.split("/")[0]) {
-      throw new Error(`The file content (${sniffed}) doesn't match what the server claimed (${claimed}).`);
+      throw new PermanentImportError(`The file content (${sniffed}) doesn't match what the server claimed (${claimed}).`);
     }
     const durationSec =
       sniffed === "video/mp4" || sniffed === "video/quicktime"
         ? await mp4DurationSec(tmp).catch(() => null)
         : null;
+    const sha256 = await hashFile(tmp);
+    const duplicateOf = await findSameFile(prisma, asset.workspaceId, asset.id, sha256);
 
     const ext = EXT_BY_MIME[sniffed] ?? "bin";
     const objectKey = `workspaces/${asset.workspaceId}/imports/${asset.id}.${ext}`;
     console.log(`Import ${asset.id}: downloaded ${size} bytes (${sniffed}), uploading`);
+    await setStage("uploading");
     await deps.upload(objectKey, tmp, size, sniffed);
     console.log(`Import ${asset.id}: stored as ${objectKey}`);
 
@@ -159,22 +211,27 @@ export async function processImportJob(
         fileName: `${baseName}.${ext}`,
         importError: null,
         metadata: {
+          ...keep,
           ...resolved.meta,
           sourceUrl,
           format: ext,
+          sha256,
+          stage: "done",
+          ...(duplicateOf ? { duplicateOf } : {}),
           ...(durationSec ?? resolved.meta.durationSec ? { durationSec: durationSec ?? resolved.meta.durationSec } : {}),
         } as Prisma.InputJsonValue,
       },
     });
     return { status: "ready" };
   } catch (err) {
-    if (err instanceof UnsupportedSourceError) {      await prisma.mediaAsset.update({
+    if (err instanceof UnsupportedSourceError) {
+      await prisma.mediaAsset.update({
         where: { id: asset.id },
         data: {
           status: "UNSUPPORTED_SOURCE",
           mimeType: "video/unknown",
           importError: err.message,
-          metadata: { ...err.meta, platform: c.platform, kind: "social", sourceUrl } as Prisma.InputJsonValue,
+          metadata: { ...keep, needs: "original_file", ...err.meta, platform: c.platform, kind: "social", sourceUrl, stage: "done" } as Prisma.InputJsonValue,
         },
       });
       return { status: "unsupported_source" };
@@ -183,20 +240,48 @@ export async function processImportJob(
     // Keep the asset PROCESSING while BullMQ has retries remaining. Throwing
     // lets BullMQ apply its configured exponential backoff; returning here
     // would mark the job completed and silently disable those retries.
-    if (retry.attemptsMade + 1 < retry.maxAttempts) {
+    // A permanent failure (private link, not media, 404) isn't retried.
+    if (!(err instanceof PermanentImportError) && retry.attemptsMade + 1 < retry.maxAttempts) {
       await prisma.mediaAsset.update({
         where: { id: asset.id },
-        data: { status: "PROCESSING", importError: message },
+        data: { status: "PROCESSING", importError: message, metadata: { ...stageMeta, stage: "waiting_retry" } as Prisma.InputJsonValue },
       });
       throw err;
     }
     await prisma.mediaAsset.update({
       where: { id: asset.id },
-      data: { status: "FAILED", importError: message },
+      data: { status: "FAILED", importError: message, metadata: { ...stageMeta, stage: "done", progress: null } as Prisma.InputJsonValue },
     });
     return { status: "failed" };
   } finally {
     if (tmp) await rm(tmp, { force: true });
+  }
+}
+
+/** Title/thumbnail/author/platform, for showing a link while it downloads. */
+function pickDisplay(meta: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of ["title", "thumbnail", "author", "platform", "kind", "cloud", "authorizedVia"]) if (meta[k] != null) out[k] = meta[k];
+  return out;
+}
+
+async function hashFile(path: string): Promise<string> {
+  const h = createHash("sha256");
+  await pipeline(createReadStream(path), h);
+  return h.digest("hex");
+}
+
+/** An earlier, ready copy of the exact same bytes in this workspace (informational). */
+async function findSameFile(prisma: PrismaClient, workspaceId: string, selfId: string, sha256: string) {
+  try {
+    const hit = await prisma.mediaAsset.findFirst({
+      where: { workspaceId, status: "READY", id: { not: selfId }, metadata: { path: ["sha256"], equals: sha256 } },
+      select: { id: true, fileName: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return hit ? { id: hit.id, fileName: hit.fileName } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -260,8 +345,8 @@ async function resolveFacebook(prisma: PrismaClient, workspaceId: string, url: s
   throw new UnsupportedSourceError(
     pages.length
       ? "This video isn't on a Facebook Page connected to this workspace, so it can't be fetched. Upload the original file instead."
-      : SOCIAL_REASON.facebook,
-    { sourceVideoId: videoId },
+      : "Facebook videos can be imported only from a Page connected to this workspace. Connect the Page that owns this video (Accounts → Connect Facebook), then retry — or upload the original file.",
+    { sourceVideoId: videoId, needs: pages.length ? "original_file" : "permission" },
   );
 }
 
@@ -308,8 +393,8 @@ async function resolveInstagram(prisma: PrismaClient, workspaceId: string, url: 
   throw new UnsupportedSourceError(
     accounts.length
       ? "This post isn't from an Instagram account connected to this workspace (only its own recent media can be fetched). Upload the original file instead."
-      : SOCIAL_REASON.instagram,
-    { shortcode },
+      : "Instagram videos can be imported only from an Instagram account connected to this workspace. Connect the professional account that posted this (Accounts → Connect Facebook, with its linked Instagram account), then retry — or upload the original file.",
+    { shortcode, needs: accounts.length ? "original_file" : "permission" },
   );
 }
 

@@ -250,9 +250,13 @@ model MediaAsset {
   importError String? @db.Text @map("import_error")
   metadata    Json?
   createdAt   DateTime @default(now()) @map("created_at")
+  // Bumped on every write; an import stuck in PROCESSING stops changing.
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   postMedia   PostMedia[]
   @@index([workspaceId, createdAt])
+  @@index([workspaceId, sourceUrl])
+  @@index([status, updatedAt])
   @@map("media_assets")
 }
 

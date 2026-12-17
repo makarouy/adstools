@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enqueueReconciliationPass, recoverStuckJobs } from "../src/processors/reconciliation-scheduler";
+import { enqueueReconciliationPass, recoverStuckImports, recoverStuckJobs } from "../src/processors/reconciliation-scheduler";
 
 test("reconciliation scheduler queues ambiguous Facebook, Instagram, YouTube and TikTok jobs with stable deduplication ids", async () => {
   const calls: Array<{ name: string; data: { publishJobId: string }; options: { jobId: string } }> = [];
@@ -102,4 +102,49 @@ test("a failed/completed queue entry doesn't count as live", async () => {
   const f = stuckFixture([{ id: "j4", status: "PROCESSING", phase: null, idempotencyKey: "pt_4", scheduledAt: null, updatedAt: at }], { pt_4: "failed" });
   const r = await recoverStuckJobs(f.prisma as any, f.queue as any, { stuckMs: 1800_000, now: new Date("2026-12-17T11:00:00Z") });
   assert.equal(r.requeued, 1);
+});
+
+function importFixture(rows: any[], live: Record<string, string> = {}) {
+  const updates: any[] = [];
+  const added: any[] = [];
+  const prisma = {
+    mediaAsset: {
+      findMany: async (args: any) => {
+        assert.equal(args.where.status, "PROCESSING");
+        assert.deepEqual(args.where.sourceUrl, { not: null }, "only link imports, never browser uploads");
+        return rows;
+      },
+      updateMany: async (args: any) => { updates.push(args); return { count: 1 }; },
+    },
+  };
+  const queue = {
+    getJob: async (id: string) => (live[id] ? { getState: async () => live[id] } : undefined),
+    add: async (name: string, data: any, opts: any) => { added.push({ name, data, opts }); return {}; },
+  };
+  return { prisma, queue, updates, added };
+}
+
+test("stranded import (no live queue entry) is re-queued with a new job id; bookkeeping kept", async () => {
+  const f = importFixture([{ id: "a1", metadata: { jobId: "import_old", retries: 1 }, updatedAt: at }], { import_old: "failed" });
+  const r = await recoverStuckImports(f.prisma as any, f.queue as any, { stuckMs: 900_000, now: new Date("2026-12-17T11:00:00Z") });
+  assert.deepEqual(r, { checked: 1, requeued: 1, failed: 0, errors: 0 });
+  assert.equal(f.added[0].name, "import");
+  assert.notEqual(f.added[0].opts.jobId, "import_old");
+  assert.equal(f.updates[0].data.metadata.recoveries, 1);
+  assert.equal(f.updates[0].data.metadata.retries, 1);
+  assert.deepEqual(f.updates[0].where, { id: "a1", status: "PROCESSING", updatedAt: at });
+});
+
+test("import with a waiting/delayed/active job is left alone", async () => {
+  const f = importFixture([{ id: "a2", metadata: { jobId: "import_j" }, updatedAt: at }], { import_j: "delayed" });
+  const r = await recoverStuckImports(f.prisma as any, f.queue as any, { stuckMs: 900_000, now: new Date("2026-12-17T11:00:00Z") });
+  assert.equal(r.requeued + r.failed, 0);
+});
+
+test("an import that keeps getting stranded is failed with a reason instead of looping", async () => {
+  const f = importFixture([{ id: "a3", metadata: { jobId: "import_j", recoveries: 3 }, updatedAt: at }]);
+  const r = await recoverStuckImports(f.prisma as any, f.queue as any, { stuckMs: 900_000, now: new Date("2026-12-17T11:00:00Z") });
+  assert.equal(r.failed, 1);
+  assert.equal(f.updates[0].data.status, "FAILED");
+  assert.equal(f.added.length, 0);
 });

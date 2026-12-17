@@ -48,9 +48,20 @@ export interface Classification {
   label: string;
   /** Why a social link isn't directly downloadable (for the UI fallback). */
   reason?: string;
+  /** What the link points at, as far as the URL alone tells. */
+  mediaType: "video" | "image" | "unknown";
+  /**
+   * How the file can be obtained:
+   *  - download: fetched directly (direct file, public cloud share, unknown link);
+   *  - connected_account: only via the platform's API for content owned by a
+   *    connected account (Facebook Page / Instagram account);
+   *  - original_file: the platform provides no file API — upload the original.
+   */
+  access: "download" | "connected_account" | "original_file" | "none";
 }
 
 export const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|m3u8)(?:$|[?#])/i;
+export const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif)(?:$|[?#])/i;
 export const MAX_IMPORT_BYTES = Number(process.env.MAX_IMPORT_BYTES ?? 2_000_000_000);
 export const ALLOWED_VIDEO_MIME = [
   "video/mp4",
@@ -131,11 +142,11 @@ function normalizeCloud(u: URL): { provider: CloudProvider; fetchUrl: string } |
   const host = u.hostname.toLowerCase();
 
   // Dropbox share → force direct download.
-  if (host.endsWith("dropbox.com")) {
+  if (hostIs(host, "dropbox.com") && !hostIs(host, "dl.dropboxusercontent.com")) {
     u.searchParams.set("dl", "1");
     return { provider: "dropbox", fetchUrl: u.toString() };
   }
-  if (host.endsWith("dl.dropboxusercontent.com")) {
+  if (hostIs(host, "dropboxusercontent.com")) {
     return { provider: "dropbox", fetchUrl: u.toString() };
   }
 
@@ -146,23 +157,26 @@ function normalizeCloud(u: URL): { provider: CloudProvider; fetchUrl: string } |
     if (id) {
       return {
         provider: "google_drive",
-        fetchUrl: `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`,
+        // drive.usercontent.google.com is where Drive's own "Download" button goes;
+        // confirm=t is that button's "download anyway" for files too large to virus-scan.
+        // Only files shared as "Anyone with the link" are reachable this way.
+        fetchUrl: `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`,
       };
     }
     return { provider: "google_drive", fetchUrl: u.toString() };
   }
 
   // OneDrive share → append download=1.
-  if (host.endsWith("1drv.ms") || host.endsWith("onedrive.live.com") || host.endsWith("sharepoint.com")) {
+  if (hostIs(host, "1drv.ms") || hostIs(host, "onedrive.live.com") || hostIs(host, "sharepoint.com")) {
     u.searchParams.set("download", "1");
     return { provider: "onedrive", fetchUrl: u.toString() };
   }
 
   // S3 and Cloudinary are already direct object URLs.
-  if (host.endsWith("amazonaws.com") || /\.s3[.-]/.test(host)) {
+  if (hostIs(host, "amazonaws.com") || /\.s3[.-]/.test(host)) {
     return { provider: "s3", fetchUrl: u.toString() };
   }
-  if (host.endsWith("cloudinary.com")) {
+  if (hostIs(host, "cloudinary.com")) {
     return { provider: "cloudinary", fetchUrl: u.toString() };
   }
   return null;
@@ -170,14 +184,20 @@ function normalizeCloud(u: URL): { provider: CloudProvider; fetchUrl: string } |
 
 /* --------------------------- social platforms -------------------------- */
 
+/** True when `host` is `domain` itself or a subdomain of it (not merely ending in the same letters). */
+export function hostIs(host: string, domain: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return h === domain || h.endsWith(`.${domain}`);
+}
+
 export function detectPlatform(hostname: string): SocialPlatform | null {
-  const h = hostname.toLowerCase().replace(/^www\./, "");
-  if (h === "youtube.com" || h === "m.youtube.com" || h === "youtu.be") return "youtube";
-  if (h.endsWith("tiktok.com")) return "tiktok";
-  if (h.endsWith("instagram.com")) return "instagram";
-  if (h.endsWith("facebook.com") || h === "fb.watch" || h.endsWith("fb.com")) return "facebook";
-  if (h === "threads.net" || h.endsWith(".threads.net") || h === "threads.com" || h.endsWith(".threads.com")) return "threads";
-  if (h === "capcut.com" || h.endsWith(".capcut.com")) return "capcut";
+  const h = hostname.toLowerCase().replace(/\.$/, "");
+  if (hostIs(h, "youtube.com") || h === "youtu.be" || hostIs(h, "youtube-nocookie.com")) return "youtube";
+  if (hostIs(h, "tiktok.com")) return "tiktok";
+  if (hostIs(h, "instagram.com") || h === "instagr.am") return "instagram";
+  if (hostIs(h, "facebook.com") || h === "fb.watch" || hostIs(h, "fb.com")) return "facebook";
+  if (hostIs(h, "threads.net") || hostIs(h, "threads.com")) return "threads";
+  if (hostIs(h, "capcut.com")) return "capcut";
   return null;
 }
 
@@ -189,17 +209,21 @@ export function detectPlatform(hostname: string): SocialPlatform | null {
 export function oembedEndpoint(
   platform: SocialPlatform,
   url: string,
+  /** Meta app access token ("APP_ID|APP_SECRET"); Meta's oEmbed also needs the app's oEmbed Read feature. */
+  appToken?: string,
 ): { endpoint: string; needsToken: boolean } | null {
   const e = encodeURIComponent(url);
+  const token = appToken ? `&access_token=${encodeURIComponent(appToken)}` : "";
+  const graph = `https://graph.facebook.com/${(typeof process !== "undefined" && process.env?.FB_API_VERSION) || "v26.0"}`;
   switch (platform) {
     case "youtube":
       return { endpoint: `https://www.youtube.com/oembed?url=${e}&format=json`, needsToken: false };
     case "tiktok":
       return { endpoint: `https://www.tiktok.com/oembed?url=${e}`, needsToken: false };
     case "facebook":
-      return { endpoint: `https://graph.facebook.com/v26.0/oembed_video?url=${e}`, needsToken: true };
+      return { endpoint: `${graph}/oembed_video?url=${e}&omitscript=true${token}`, needsToken: !appToken };
     case "instagram":
-      return { endpoint: `https://graph.facebook.com/v26.0/instagram_oembed?url=${e}`, needsToken: true };
+      return { endpoint: `${graph}/instagram_oembed?url=${e}&omitscript=true${token}`, needsToken: !appToken };
     default:
       return null;
   }
@@ -279,7 +303,7 @@ export function sniffMediaType(head: Uint8Array): string | null {
 export function classifyUrl(raw: string): Classification {
   const u = parseHttpUrl(raw);
   if (!u) {
-    return { kind: "invalid", fetchUrl: raw, host: "", downloadable: false, label: "Invalid link" };
+    return { kind: "invalid", fetchUrl: raw, host: "", downloadable: false, label: "Invalid link", mediaType: "unknown", access: "none" };
   }
   const host = u.hostname.toLowerCase();
 
@@ -294,9 +318,12 @@ export function classifyUrl(raw: string): Classification {
       downloadable: false,
       label: PLATFORM_LABEL[platform],
       reason: SOCIAL_REASON[platform],
+      mediaType: "video",
+      access: AUTHORIZED_IMPORT_PLATFORMS.includes(platform) ? "connected_account" : "original_file",
     };
   }
 
+  const mediaType = VIDEO_EXT_RE.test(u.pathname) ? "video" : IMAGE_EXT_RE.test(u.pathname) ? "image" : "unknown";
   const cloud = normalizeCloud(u);
   if (cloud) {
     return {
@@ -305,15 +332,108 @@ export function classifyUrl(raw: string): Classification {
       host,
       cloud: cloud.provider,
       downloadable: true,
-      label: `${cloud.provider.replace("_", " ")} file`,
+      label: CLOUD_LABEL[cloud.provider],
+      mediaType,
+      access: "download",
     };
   }
 
-  if (VIDEO_EXT_RE.test(u.pathname)) {
-    return { kind: "direct", fetchUrl: u.toString(), host, downloadable: true, label: "Direct video file" };
+  if (mediaType !== "unknown") {
+    return { kind: "direct", fetchUrl: u.toString(), host, downloadable: true, label: mediaType === "image" ? "Direct image file" : "Direct video file", mediaType, access: "download" };
   }
 
-  // Unknown https host with no video extension: let the worker decide by the
-  // response Content-Type (it may still be a direct video served without an ext).
-  return { kind: "generic", fetchUrl: u.toString(), host, downloadable: true, label: "Video link" };
+  // Unknown https host with no media extension: let the worker decide by the
+  // response Content-Type and file signature (it may still be a media file).
+  return { kind: "generic", fetchUrl: u.toString(), host, downloadable: true, label: "Media link", mediaType, access: "download" };
+}
+
+const CLOUD_LABEL: Record<CloudProvider, string> = {
+  google_drive: "Google Drive file",
+  dropbox: "Dropbox file",
+  onedrive: "OneDrive file",
+  s3: "S3 file",
+  cloudinary: "Cloudinary file",
+};
+
+/* ----------------------------- normalization ---------------------------- */
+
+/** Query parameters that only track the click; safe to drop on social links. */
+const TRACKING_PARAMS = new Set([
+  "fbclid", "gclid", "igsh", "igshid", "mibextid", "si", "feature", "_r", "_t", "is_from_webapp",
+  "sender_device", "share_app_id", "share_link_id", "rdid", "sfnsn", "app", "ref", "refsrc", "__tn__", "__cft__[0]",
+]);
+
+/**
+ * Canonical form of a link, used to detect duplicates and as the stored source.
+ * Social links lose tracking parameters and short-link forms (youtu.be,
+ * /shorts/, m.facebook.com). Anything else keeps its query string intact —
+ * a direct or cloud URL's query can be a signature — and only loses the #fragment.
+ */
+export function normalizeImportUrl(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u) return null;
+  u.hash = "";
+  u.hostname = u.hostname.toLowerCase().replace(/\.$/, "");
+  const platform = detectPlatform(u.hostname);
+  if (!platform) return u.toString();
+
+  for (const k of [...u.searchParams.keys()]) {
+    if (k.startsWith("utm_") || TRACKING_PARAMS.has(k)) u.searchParams.delete(k);
+  }
+  if (platform === "youtube") {
+    const id = youtubeVideoId(u.toString());
+    if (id) return `https://www.youtube.com/watch?v=${id}`;
+  }
+  if (platform === "facebook" && (u.hostname === "m.facebook.com" || u.hostname === "web.facebook.com" || u.hostname === "facebook.com")) {
+    u.hostname = "www.facebook.com";
+  }
+  if (platform === "instagram" && u.hostname !== "www.instagram.com" && hostIs(u.hostname, "instagram.com")) u.hostname = "www.instagram.com";
+  if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, "");
+  return u.toString();
+}
+
+/** YouTube video id from watch, youtu.be, /shorts/, /embed/, /live/ and /v/ links. */
+export function youtubeVideoId(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u || detectPlatform(u.hostname) !== "youtube") return null;
+  const ok = (id: string | null | undefined) => (id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null);
+  if (u.hostname.toLowerCase() === "youtu.be") return ok(u.pathname.split("/")[1]);
+  const v = ok(u.searchParams.get("v"));
+  if (v) return v;
+  const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?#]+)/);
+  return ok(m?.[1]);
+}
+
+/** TikTok video id from /@user/video/<id> links (short vm./vt. links have none until resolved). */
+export function tiktokVideoId(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u || detectPlatform(u.hostname) !== "tiktok") return null;
+  return u.pathname.match(/\/video\/(\d{6,})/)?.[1] ?? null;
+}
+
+/**
+ * Links in pasted text: split on whitespace, commas and semicolons, keep
+ * http(s) URLs, drop duplicates by canonical form (first one wins). Returns the
+ * kept links and the pieces that weren't links.
+ */
+export function extractUrls(text: string, max = 20): { urls: string[]; rejected: string[]; truncated: boolean } {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  const rejected: string[] = [];
+  for (const piece of text.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)) {
+    const n = normalizeImportUrl(piece);
+    if (!n) { rejected.push(piece); continue; }
+    if (seen.has(n)) continue;
+    seen.add(n);
+    urls.push(piece);
+  }
+  return { urls: urls.slice(0, max), rejected, truncated: urls.length > max };
+}
+
+/** Title/thumbnail/author from an oEmbed response; anything missing is null, nothing is invented. */
+export function parseOembed(json: unknown): { title: string | null; thumbnail: string | null; author: string | null } {
+  const o = (json && typeof json === "object" ? json : {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : null);
+  const thumb = str(o.thumbnail_url);
+  return { title: str(o.title), thumbnail: thumb && /^https:\/\//i.test(thumb) ? thumb : null, author: str(o.author_name) };
 }

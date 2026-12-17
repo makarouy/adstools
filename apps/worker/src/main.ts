@@ -5,7 +5,7 @@ import { processPublishJob } from "./processors/publishing.processor";
 import { runAutoReplyPass } from "./processors/auto-reply.processor";
 import { processImportJob } from "./processors/import.processor";
 import { runAnalyticsRefreshPass } from "./processors/analytics-refresh";
-import { enqueueReconciliationPass, recoverStuckJobs } from "./processors/reconciliation-scheduler";
+import { enqueueReconciliationPass, recoverStuckImports, recoverStuckJobs } from "./processors/reconciliation-scheduler";
 import { collectAlertFindings, sendAlerts } from "./processors/alerts";
 import { setting } from "./settings";
 
@@ -23,6 +23,7 @@ const connection = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379"
 const prisma = new PrismaClient();
 
 export const publishingQueue = new Queue<PublishJobData>("publishing", { connection });
+const importQueue = new Queue<{ mediaAssetId: string }>("media-import", { connection });
 
 interface ImportJobData { mediaAssetId: string; }
 const importWorker = new Worker<ImportJobData>(
@@ -99,6 +100,9 @@ async function runStuckJobSweep(): Promise<void> {
   try {
     const r = await recoverStuckJobs(prisma, publishingQueue, { stuckMs: STUCK_JOB_MS });
     if (r.parked || r.requeued || r.failed) console.warn("Recovered stuck publish jobs", r);
+    // Imports: a download updates its row at least every few seconds, so 15 minutes unchanged means stranded.
+    const ri = await recoverStuckImports(prisma, importQueue, { stuckMs: Number(process.env.IMPORT_STUCK_MS ?? 15 * 60_000) });
+    if (ri.requeued || ri.failed || ri.errors) console.warn("Recovered stuck imports", ri);
     // Alerts ride on the same 5-minute pass.
     const webhook = await setting(prisma, "ALERT_WEBHOOK_URL");
     if (webhook) {
@@ -161,6 +165,7 @@ async function shutdown(): Promise<void> {
   await connection.del(HEARTBEAT_KEY).catch(() => undefined);
   await worker.close();
   await importWorker.close();
+  await importQueue.close();
   await prisma.$disconnect();
   await connection.quit();
   process.exit(0);
