@@ -57,12 +57,13 @@ function toError(body: GoogleErrBody | null, status: number): YouTubeError {
 
 /* ----------------------------- OAuth ----------------------------- */
 
-export function getLoginUrl(opts: { clientId: string; redirectUri: string; state: string }): string {
+export function getLoginUrl(opts: { clientId: string; redirectUri: string; state: string; scopes?: string[]; loginHint?: string }): string {
   const u = new URL(OAUTH_AUTH);
   u.searchParams.set("client_id", opts.clientId);
   u.searchParams.set("redirect_uri", opts.redirectUri);
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", YOUTUBE_SCOPES.join(" "));
+  u.searchParams.set("scope", (opts.scopes ?? YOUTUBE_SCOPES).join(" "));
+  if (opts.loginHint) u.searchParams.set("login_hint", opts.loginHint);
   u.searchParams.set("access_type", "offline"); // request a refresh token
   u.searchParams.set("prompt", "consent");
   u.searchParams.set("include_granted_scopes", "true");

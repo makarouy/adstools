@@ -94,6 +94,33 @@ No migration (JSON metadata).
 Tests: `apps/api/test/eligibility.test.ts` (13, mocked Graph); e2e step in
 `e2e/run.ts` (real API + DB, accounts without tokens).
 
+### Phase 2 — OAuth scope recovery (done)
+
+- `packages/shared/src/oauth-scopes.ts` is the single scope catalog per provider
+  (required + optional, with purpose). Login URLs, re-consent and diagnostics
+  all derive from it (the diagnostics' separate hard-coded list was removed).
+- Optional scopes are requested only when approved by the operator:
+  Admin → Integrations → OAuth scopes (`META_OPTIONAL_SCOPES`,
+  `TIKTOK_OPTIONAL_SCOPES`). Unknown names are ignored. Empty = previous
+  default (Meta: `pages_manage_engagement`, `business_management`), so
+  existing behaviour is unchanged. YouTube has no optional scopes.
+- `POST /v1/social/workspaces/:ws/accounts/:id/reconsent` starts a re-consent:
+  Meta with `auth_type=rerequest` (Meta documents that declined permissions
+  are otherwise not shown again), Google with `prompt=consent` +
+  `include_granted_scopes=true`, TikTok re-authorization.
+- `social_oauth_states` gains nullable `account_id` and `intent`
+  (migration `20261218090000_oauth_state_reconsent`, additive). Callbacks
+  require the same provider identity (Facebook user id / YouTube channel id /
+  TikTok open_id) and throw before any write otherwise; the account row,
+  profiles, posts and history are updated in place.
+- Callback redirect reports `reconsent=ok|partial&missing=…`.
+- Diagnostics add `declinedScopes` from `GET /me/permissions` (Meta).
+- Fixed: a Page that was new on reconnect was stored without its Page tasks;
+  reconnects now merge profile metadata instead of overwriting it.
+
+Tests: `packages/shared/test/oauth-scopes.test.ts` (7),
+`apps/api/test/social-reconsent.test.ts` (7, provider HTTP stubbed), e2e step.
+
 ## Verification status
 
 The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.

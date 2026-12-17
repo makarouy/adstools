@@ -154,11 +154,13 @@ export const api = {
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/tiktok/connect`, {
       method: "POST",
     }),
+  reconsentAccount: (ws: string, accountId: string) =>
+    request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/accounts/${accountId}/reconsent`, { method: "POST" }),
   accountDiagnostics: (ws: string, accountId: string) =>
     request<{
       accountId: string; provider: string; connectionStatus: string;
       tokenValidity: "valid" | "invalid" | "unknown";
-      grantedScopes: string[]; requiredScopes: string[]; missingScopes: string[];
+      grantedScopes: string[]; requiredScopes: string[]; missingScopes: string[]; declinedScopes: string[]; canReconsent: boolean;
       scopesCheckedAt: string | null; diagnosticError: string | null; note: string;
       granularScopes: { scope: string; targetIds: string[] | null }[];
       profiles: { id: string; name: string; type: string; pageTasks: string[] | null; canCreateContent: boolean | null; metaTargetedScopes: string[]; metaScopesApplyingToAllTargets: string[]; eligibility: Eligibility | null }[];
@@ -305,9 +307,9 @@ export const api = {
     request<{ jobId: string; reconciled: boolean; providerStatus: string; status: string; alreadyRecovered?: boolean }>(
       `/admin/reconciliation/${jobId}/recheck`, { method: "POST" }),
   adminSettings: () =>
-    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(`/admin/settings`),
+    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null; hint: string | null }[]>(`/admin/settings`),
   adminSettingsSave: (values: Record<string, string>) =>
-    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(
+    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null; hint: string | null }[]>(
       `/admin/settings`, { method: "PUT", body: JSON.stringify(values) }),
   adminTestEmail: (to: string) =>
     request<{ sent: boolean; error?: string }>(`/admin/settings/test-email`, { method: "POST", body: JSON.stringify({ to }) }),

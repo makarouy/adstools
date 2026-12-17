@@ -98,6 +98,11 @@ export function getLoginUrl(opts: {
   redirectUri: string;
   state: string;
   scopes?: string[];
+  /**
+   * Re-ask for permissions the person previously declined. Without
+   * auth_type=rerequest the login dialog silently skips declined permissions.
+   */
+  rerequest?: boolean;
   version?: string;
 }): string {
   const v = opts.version ?? DEFAULT_VERSION;
@@ -107,7 +112,18 @@ export function getLoginUrl(opts: {
   u.searchParams.set("state", opts.state);
   u.searchParams.set("response_type", "code");
   u.searchParams.set("scope", (opts.scopes ?? FACEBOOK_SCOPES).join(","));
+  if (opts.rerequest) u.searchParams.set("auth_type", "rerequest");
   return u.toString();
+}
+
+/** Each permission's status for this user token: "granted", "declined" or "expired". */
+export async function getUserPermissions(
+  userToken: string,
+  version?: string,
+): Promise<{ permission: string; status: string }[]> {
+  const v = version ?? DEFAULT_VERSION;
+  const r = await graph<{ data?: { permission: string; status: string }[] }>("GET", `${GRAPH(v)}/me/permissions`, {}, userToken);
+  return r.data ?? [];
 }
 
 export async function exchangeCodeForToken(opts: {

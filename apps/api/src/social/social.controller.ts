@@ -48,8 +48,8 @@ export class SocialController {
   ): Promise<void> {
     const web = loadConfig().appUrl;
     try {
-      const { workspaceId } = await this.social.handleFacebookCallback(code, state);
-      res.redirect(`${web}/dashboard/accounts?connected=1&workspace=${workspaceId}`);
+      const result = await this.social.handleFacebookCallback(code, state);
+      res.redirect(callbackRedirect(web, result));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Connection failed";
       res.redirect(`${web}/dashboard/accounts?error=${encodeURIComponent(message)}`);
@@ -75,8 +75,8 @@ export class SocialController {
   ): Promise<void> {
     const web = loadConfig().appUrl;
     try {
-      const { workspaceId } = await this.social.handleYouTubeCallback(code, state);
-      res.redirect(`${web}/dashboard/accounts?connected=1&workspace=${workspaceId}`);
+      const result = await this.social.handleYouTubeCallback(code, state);
+      res.redirect(callbackRedirect(web, result));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Connection failed";
       res.redirect(`${web}/dashboard/accounts?error=${encodeURIComponent(message)}`);
@@ -102,8 +102,8 @@ export class SocialController {
   ): Promise<void> {
     const web = loadConfig().appUrl;
     try {
-      const { workspaceId } = await this.social.handleTikTokCallback(code, state);
-      res.redirect(`${web}/dashboard/accounts?connected=1&workspace=${workspaceId}`);
+      const result = await this.social.handleTikTokCallback(code, state);
+      res.redirect(callbackRedirect(web, result));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Connection failed";
       res.redirect(`${web}/dashboard/accounts?error=${encodeURIComponent(message)}`);
@@ -131,6 +131,17 @@ export class SocialController {
     return this.social.getMetaDataDeletionStatus(code);
   }
 
+  /** Re-ask for missing/declined permissions on an existing account (same identity required). */
+  @Post("workspaces/:workspaceId/accounts/:accountId/reconsent")
+  @UseGuards(JwtAuthGuard)
+  async reconsent(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Param("accountId") accountId: string,
+  ) {
+    return { authorizeUrl: await this.social.startReconsent(workspaceId, user.userId, accountId) };
+  }
+
   @Get("workspaces/:workspaceId/accounts/:accountId/diagnostics")
   @UseGuards(JwtAuthGuard)
   diagnostics(
@@ -151,4 +162,16 @@ export class SocialController {
     await this.social.disconnect(workspaceId, user.userId, accountId);
     return { ok: true };
   }
+}
+
+/** Where the browser lands after an OAuth callback (connect or permission re-consent). */
+function callbackRedirect(web: string, r: { workspaceId: string; reconsent?: { missing: string[] } }): string {
+  const q = new URLSearchParams({ workspace: r.workspaceId });
+  if (r.reconsent) {
+    q.set("reconsent", r.reconsent.missing.length ? "partial" : "ok");
+    if (r.reconsent.missing.length) q.set("missing", r.reconsent.missing.join(","));
+  } else {
+    q.set("connected", "1");
+  }
+  return `${web}/dashboard/accounts?${q}`;
 }

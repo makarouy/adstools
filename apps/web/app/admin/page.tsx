@@ -140,6 +140,7 @@ export default function AdminPage() {
                 <span className="mini" title={`source: ${s.source}`} style={{ color: s.configured ? "#16a34a" : "#94a3b8" }}>
                   {s.configured ? `✓ ${s.source}` : "—"}
                 </span>
+                {s.hint && <span className="mini" style={{ gridColumn: "2 / 4", color: "#64748b" }}>{s.hint}</span>}
               </label>
             ))}
           </div>

@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { facebook, instagram, youtube, tiktok, encryptSecret, decryptSecret, randomToken } from "@socialflow/shared";
+import {
+  facebook, instagram, youtube, tiktok, encryptSecret, decryptSecret, randomToken,
+  OPTIONAL_SCOPES_SETTING, requestedScopes, scopeProviderFor, type ScopeProvider,
+} from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
@@ -18,7 +21,11 @@ import { facebookPageEligibility, instagramEligibility, type Eligibility, type M
  */
 @Injectable()
 export class SocialService {
-  private async createOAuthState(workspaceId: string, userId: string): Promise<string> {
+  private async createOAuthState(
+    workspaceId: string,
+    userId: string,
+    opts: { accountId?: string; intent?: "connect" | "reconsent" } = {},
+  ): Promise<string> {
     const state = randomToken(32);
     const tokenHash = createHash("sha256").update(state).digest("hex");
     const now = new Date();
@@ -29,12 +36,16 @@ export class SocialService {
         workspaceId,
         userId,
         expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+        accountId: opts.accountId ?? null,
+        intent: opts.intent ?? "connect",
       },
     });
     return state;
   }
 
-  private async consumeOAuthState(state: string): Promise<{ workspaceId: string; userId: string }> {
+  private async consumeOAuthState(
+    state: string,
+  ): Promise<{ workspaceId: string; userId: string; accountId: string | null; intent: string }> {
     if (!state) throw new BadRequestException("Expired or invalid OAuth state");
     const tokenHash = createHash("sha256").update(state).digest("hex");
     const pending = await this.prisma.socialOAuthState.findUnique({ where: { tokenHash } });
@@ -48,7 +59,12 @@ export class SocialService {
       data: { consumedAt: new Date() },
     });
     if (claimed.count !== 1) throw new BadRequestException("Expired or invalid OAuth state");
-    return { workspaceId: pending.workspaceId, userId: pending.userId };
+    return {
+      workspaceId: pending.workspaceId,
+      userId: pending.userId,
+      accountId: pending.accountId ?? null,
+      intent: pending.intent ?? "connect",
+    };
   }
 
   constructor(
@@ -75,6 +91,66 @@ export class SocialService {
     await this.entitlements.assertWithinCountLimit(workspaceId, "social_accounts", activeCount);
   }
 
+  /** Required + operator-approved optional scopes for a provider (see oauth-scopes.ts). */
+  private async scopesFor(provider: ScopeProvider): Promise<string[]> {
+    const key = OPTIONAL_SCOPES_SETTING[provider];
+    return requestedScopes(provider, key ? await this.settings.get(key) : "");
+  }
+
+  /** For a re-consent flow: the account being refreshed (must still be in the workspace). */
+  private async reconsentTarget(pending: { workspaceId: string; accountId: string | null; intent: string }) {
+    if (pending.intent !== "reconsent" || !pending.accountId) return null;
+    const account = await this.prisma.socialAccount.findFirst({
+      where: { id: pending.accountId, workspaceId: pending.workspaceId },
+      select: { id: true, provider: true, providerUserId: true, displayName: true },
+    });
+    if (!account) throw new BadRequestException("The account you were refreshing no longer exists in this workspace. Nothing was changed.");
+    return account;
+  }
+
+  /**
+   * Re-consent must come back as the same provider identity; otherwise a
+   * different account would silently replace or join this connection.
+   * Throws before anything is written.
+   */
+  private assertSameIdentity(
+    target: { providerUserId: string; displayName: string } | null,
+    returnedIds: string[],
+    providerName: string,
+  ): void {
+    if (!target || returnedIds.includes(target.providerUserId)) return;
+    throw new BadRequestException(
+      `You signed in to ${providerName} as a different account than "${target.displayName}". Nothing was changed. ` +
+      `Sign in as that account to refresh its permissions, or use Connect to add the other account.`,
+    );
+  }
+
+  /** Requested scopes the provider did NOT grant in this authorization. */
+  private static stillMissing(requested: string[], granted: string[] | null): string[] {
+    if (!granted) return [];
+    return requested.filter((s) => !granted.includes(s));
+  }
+
+  /**
+   * Start a permission re-consent for an existing account: re-asks for
+   * declined/missing scopes (Meta auth_type=rerequest; Google consent prompt
+   * with incremental scopes; TikTok re-authorization). The callback updates the
+   * same account and profiles in place — ids, posts and history are kept.
+   */
+  async startReconsent(workspaceId: string, userId: string, accountId: string): Promise<string> {
+    await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
+    const account = await this.prisma.socialAccount.findFirst({
+      where: { id: accountId, workspaceId },
+      select: { id: true, provider: true },
+    });
+    if (!account) throw new NotFoundException("Social account not found");
+    const opts = { accountId: account.id, intent: "reconsent" as const };
+    if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") return this.startFacebookConnect(workspaceId, userId, opts);
+    if (account.provider === "YOUTUBE") return this.startYouTubeConnect(workspaceId, userId, opts);
+    if (account.provider === "TIKTOK") return this.startTikTokConnect(workspaceId, userId, opts);
+    throw new BadRequestException("This provider doesn't support permission refresh.");
+  }
+
   private redirectUri(): string {
     return `${loadConfig().apiUrl}/v1/social/facebook/callback`;
   }
@@ -87,22 +163,30 @@ export class SocialService {
     return `${loadConfig().apiUrl}/v1/social/tiktok/callback`;
   }
 
-  async startFacebookConnect(workspaceId: string, userId: string): Promise<string> {
+  async startFacebookConnect(
+    workspaceId: string,
+    userId: string,
+    opts: { accountId?: string; intent?: "connect" | "reconsent" } = {},
+  ): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
     const [appId, appSecret] = await Promise.all([this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET")]);
     if (!appId || !appSecret) {
       throw new BadRequestException("Facebook integration is not configured");
     }
-    const state = await this.createOAuthState(workspaceId, userId);
+    const state = await this.createOAuthState(workspaceId, userId, opts);
     return facebook.getLoginUrl({
       appId,
       redirectUri: this.redirectUri(),
       state,
+      scopes: await this.scopesFor("META"),
+      // Without auth_type=rerequest Facebook won't show permissions the person declined before.
+      rerequest: opts.intent === "reconsent",
     });
   }
 
-  async handleFacebookCallback(code: string, state: string): Promise<{ workspaceId: string }> {
+  async handleFacebookCallback(code: string, state: string): Promise<{ workspaceId: string; reconsent?: { missing: string[] } }> {
     const pending = await this.consumeOAuthState(state);
+    const target = await this.reconsentTarget(pending);
     const [appId, appSecret] = await Promise.all([this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET")]);
     const short = await facebook.exchangeCodeForToken({
       appId,
@@ -116,6 +200,7 @@ export class SocialService {
       userToken: short.accessToken,
     });
     const me = await facebook.getMe(long.accessToken);
+    this.assertSameIdentity(target, [me.id], "Facebook");
     const pages = await facebook.getPages(long.accessToken);
     const scopeInspection = await facebook.debugAccessToken({
       appId, appSecret, inputToken: long.accessToken,
@@ -184,6 +269,7 @@ export class SocialService {
       },
     });
     if (account) {
+      const existingMeta = await this.profileMetadataByProviderId(account.id);
       for (const p of pages) {
         await this.prisma.socialProfile.upsert({
           where: {
@@ -197,11 +283,12 @@ export class SocialService {
             providerProfileId: p.id,
             name: p.name,
             profileType: "page",
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key) },
+            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageTasks: p.tasks },
           },
           update: {
             name: p.name,
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageTasks: p.tasks },
+            // Merge: keep other stored fields (e.g. eligibility snapshot); replace token + tasks.
+            metadata: { ...(existingMeta.get(p.id) ?? {}), tokenCiphertext: encryptSecret(p.accessToken, key), pageTasks: p.tasks } as never,
           },
         });
       }
@@ -238,6 +325,7 @@ export class SocialService {
           scopesCheckedAt,
         },
       });
+      const existingIgMeta = await this.profileMetadataByProviderId(igAccount.id);
       for (const p of igPages) {
         const ig = p.instagram!;
         await this.prisma.socialProfile.upsert({
@@ -257,13 +345,28 @@ export class SocialService {
           },
           update: {
             name: `@${ig.username}`,
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageId: p.id, pageTasks: p.tasks },
+            metadata: { ...(existingIgMeta.get(ig.id) ?? {}), tokenCiphertext: encryptSecret(p.accessToken, key), pageId: p.id, pageTasks: p.tasks } as never,
           },
         });
       }
     }
 
+    if (target) {
+      return { workspaceId: pending.workspaceId, reconsent: { missing: SocialService.stillMissing(await this.scopesFor("META"), scopeInspection ? grantedScopes : null) } };
+    }
     return { workspaceId: pending.workspaceId };
+  }
+
+  /** providerProfileId → current metadata, so reconnects can merge rather than overwrite. */
+  private async profileMetadataByProviderId(socialAccountId: string): Promise<Map<string, Record<string, unknown>>> {
+    const rows = await this.prisma.socialProfile.findMany({
+      where: { socialAccountId },
+      select: { providerProfileId: true, metadata: true },
+    });
+    return new Map(rows.map((r) => [
+      r.providerProfileId,
+      r.metadata && typeof r.metadata === "object" && !Array.isArray(r.metadata) ? (r.metadata as Record<string, unknown>) : {},
+    ]));
   }
 
   async handleMetaDeauthorization(signedRequest: string): Promise<{ success: true }> {
@@ -383,22 +486,30 @@ export class SocialService {
 
   /* ------------------------ YouTube (Google OAuth) ------------------------ */
 
-  async startYouTubeConnect(workspaceId: string, userId: string): Promise<string> {
+  async startYouTubeConnect(
+    workspaceId: string,
+    userId: string,
+    opts: { accountId?: string; intent?: "connect" | "reconsent" } = {},
+  ): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
     const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
     if (!clientId || !clientSecret) {
       throw new BadRequestException("YouTube integration is not configured");
     }
-    const state = await this.createOAuthState(workspaceId, userId);
+    const state = await this.createOAuthState(workspaceId, userId, opts);
+    // prompt=consent + include_granted_scopes (set by getLoginUrl) re-show the
+    // consent screen and keep previously granted scopes.
     return youtube.getLoginUrl({
       clientId,
       redirectUri: this.googleRedirectUri(),
       state,
+      scopes: await this.scopesFor("YOUTUBE"),
     });
   }
 
-  async handleYouTubeCallback(code: string, state: string): Promise<{ workspaceId: string }> {
+  async handleYouTubeCallback(code: string, state: string): Promise<{ workspaceId: string; reconsent?: { missing: string[] } }> {
     const pending = await this.consumeOAuthState(state);
+    const target = await this.reconsentTarget(pending);
     const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
     const tokens = await youtube.exchangeCodeForToken({
       clientId,
@@ -417,7 +528,9 @@ export class SocialService {
       throw new BadRequestException("No YouTube channel is available on this Google account.");
     }
 
-    const primary = channels[0]!;
+    this.assertSameIdentity(target, channels.map((c) => c.id), "Google / YouTube");
+    // On re-consent keep the same account record (its channel id), even if Google lists another channel first.
+    const primary = (target && channels.find((c) => c.id === target.providerUserId)) || channels[0]!;
     await this.assertNewSocialAccountWithinLimit(pending.workspaceId, "YOUTUBE", primary.id);
 
     const key = loadConfig().tokenEncryptionKey;
@@ -475,6 +588,7 @@ export class SocialService {
       },
     });
     if (account) {
+      const ytMeta = await this.profileMetadataByProviderId(account.id);
       for (const c of channels) {
         await this.prisma.socialProfile.upsert({
           where: {
@@ -487,28 +601,37 @@ export class SocialService {
             profileType: "channel",
             metadata: { channelId: c.id },
           },
-          update: { name: c.title, metadata: { channelId: c.id } },
+          update: { name: c.title, metadata: { ...(ytMeta.get(c.id) ?? {}), channelId: c.id } as never },
         });
       }
     }
 
+    if (target) {
+      const granted = tokens.scope ? tokens.scope.split(/\s+/).filter(Boolean) : null;
+      return { workspaceId: pending.workspaceId, reconsent: { missing: SocialService.stillMissing(await this.scopesFor("YOUTUBE"), granted) } };
+    }
     return { workspaceId: pending.workspaceId };
   }
 
   /* ------------------------ TikTok (OAuth v2) ------------------------ */
 
-  async startTikTokConnect(workspaceId: string, userId: string): Promise<string> {
+  async startTikTokConnect(
+    workspaceId: string,
+    userId: string,
+    opts: { accountId?: string; intent?: "connect" | "reconsent" } = {},
+  ): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
     const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
     if (!clientKey || !clientSecret) {
       throw new BadRequestException("TikTok integration is not configured");
     }
-    const state = await this.createOAuthState(workspaceId, userId);
-    return tiktok.getLoginUrl({ clientKey, redirectUri: this.tiktokRedirectUri(), state });
+    const state = await this.createOAuthState(workspaceId, userId, opts);
+    return tiktok.getLoginUrl({ clientKey, redirectUri: this.tiktokRedirectUri(), state, scopes: await this.scopesFor("TIKTOK") });
   }
 
-  async handleTikTokCallback(code: string, state: string): Promise<{ workspaceId: string }> {
+  async handleTikTokCallback(code: string, state: string): Promise<{ workspaceId: string; reconsent?: { missing: string[] } }> {
     const pending = await this.consumeOAuthState(state);
+    const target = await this.reconsentTarget(pending);
     const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
     const tokens = await tiktok.exchangeCodeForToken({
       clientKey,
@@ -522,6 +645,7 @@ export class SocialService {
     const creator = await tiktok.getCreatorInfo(tokens.accessToken);
     const openId = tokens.openId || creator.openId;
     if (!openId) throw new BadRequestException("TikTok did not return an account id.");
+    this.assertSameIdentity(target, [openId], "TikTok");
 
     await this.assertNewSocialAccountWithinLimit(pending.workspaceId, "TIKTOK", openId);
 
@@ -564,8 +688,12 @@ export class SocialService {
       await this.prisma.socialProfile.upsert({
         where: { socialAccountId_providerProfileId: { socialAccountId: account.id, providerProfileId: openId } },
         create: { socialAccountId: account.id, providerProfileId: openId, name: creator.displayName, profileType: "tiktok", metadata: { openId } },
-        update: { name: creator.displayName, metadata: { openId } },
+        update: { name: creator.displayName, metadata: { ...((await this.profileMetadataByProviderId(account.id)).get(openId) ?? {}), openId } as never },
       });
+    }
+    if (target) {
+      const granted = tokens.scope ? tokens.scope.split(/[\s,]+/).filter(Boolean) : null;
+      return { workspaceId: pending.workspaceId, reconsent: { missing: SocialService.stillMissing(await this.scopesFor("TIKTOK"), granted) } };
     }
     return { workspaceId: pending.workspaceId };
   }
@@ -582,12 +710,10 @@ export class SocialService {
     });
     if (!account) throw new NotFoundException("Social account not found");
 
-    const requiredByProvider: Record<string, string[]> = {
-      FACEBOOK: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_engagement", "business_management"],
-      INSTAGRAM: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"],
-      YOUTUBE: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
-      TIKTOK: ["user.info.basic", "video.publish"],
-    };
+    // Same scope list the login/re-consent flow requests (required + approved optional).
+    const scopeProvider = scopeProviderFor(account.provider);
+    const requested = scopeProvider ? await this.scopesFor(scopeProvider) : [];
+    let declined: string[] = [];
     let granted = account.providerScopes;
     let checkedAt = account.scopesCheckedAt;
     let validity: "valid" | "invalid" | "unknown" = "unknown";
@@ -604,6 +730,10 @@ export class SocialService {
           const debug = await facebook.debugAccessToken({ appId, appSecret, inputToken: token });
           granted = debug.scopes;
           granularScopes = debug.granularScopes;
+          // Permissions the person explicitly declined need auth_type=rerequest to be asked again.
+          declined = (await facebook.getUserPermissions(token).catch(() => []))
+            .filter((p) => p.status === "declined")
+            .map((p) => p.permission);
           checkedAt = new Date();
           validity = debug.isValid ? "valid" : "invalid";
           await this.prisma.socialAccount.update({
@@ -622,7 +752,7 @@ export class SocialService {
       if (!checkedAt) diagnosticError = "Provider did not return a granted-scope list during OAuth. Reconnect may be needed to refresh scope metadata.";
     }
 
-    const required = requiredByProvider[account.provider] ?? [];
+    const required = requested;
     const missing = required.filter((scope) => !granted.includes(scope));
     const scopeView: MetaScopeView = { granted, granular: granularScopes, live: validity !== "unknown" && !diagnosticError };
     const key = loadConfig().tokenEncryptionKey;
@@ -680,6 +810,8 @@ export class SocialService {
       grantedScopes: granted,
       requiredScopes: required,
       missingScopes: missing,
+      declinedScopes: declined.filter((scope) => required.includes(scope)),
+      canReconsent: account.status === "ACTIVE" || Boolean(account.tokenCiphertext),
       scopesCheckedAt: checkedAt?.toISOString() ?? null,
       profiles,
       granularScopes,

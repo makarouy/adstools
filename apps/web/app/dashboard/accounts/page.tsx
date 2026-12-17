@@ -23,6 +23,10 @@ export default function AccountsPage() {
     }
     const params = new URLSearchParams(window.location.search);
     if (params.get("connected")) setNotice("Account connected.");
+    if (params.get("reconsent") === "ok") setNotice("Permissions refreshed. All requested permissions are granted.");
+    if (params.get("reconsent") === "partial") {
+      setError(`Permissions refreshed, but these were not granted: ${params.get("missing")?.split(",").join(", ")}. Publishing features that need them won't work until you approve them.`);
+    }
     if (params.get("error")) setError(params.get("error"));
     api
       .listAccounts(auth.workspace)
@@ -86,10 +90,19 @@ export default function AccountsPage() {
     }
   }
 
-  function reconnect(provider: string) {
-    if (provider === "FACEBOOK" || provider === "INSTAGRAM") return connect();
-    if (provider === "YOUTUBE") return connectYouTube();
-    if (provider === "TIKTOK") return connectTikTok();
+  /**
+   * Refresh permissions / reconnect an existing account: the provider asks again
+   * for missing or declined permissions, and the same account record is updated
+   * (it must be the same provider identity; ids, posts and history are kept).
+   */
+  async function reconnect(accountId: string) {
+    setError(null);
+    try {
+      const { authorizeUrl } = await api.reconsentAccount(auth.workspace!, accountId);
+      window.location.href = authorizeUrl;
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Couldn't start the permission refresh");
+    }
   }
 
   return (
@@ -125,7 +138,7 @@ export default function AccountsPage() {
                   <span style={{ color: "#9cabc7" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button className="ghost" style={{ width: "auto" }} onClick={() => void reconnect(a.provider)}>
+                  <button className="ghost" style={{ width: "auto" }} onClick={() => void reconnect(a.id)}>
                     {a.status === "ACTIVE" ? "Refresh permissions" : "Reconnect"}
                   </button>
                   {a.status === "ACTIVE" && (
@@ -158,9 +171,13 @@ export default function AccountsPage() {
                       Token validity: {diagnostics[a.id]!.tokenValidity}. Checked: {diagnostics[a.id]!.scopesCheckedAt ? new Date(diagnostics[a.id]!.scopesCheckedAt!).toLocaleString() : "not available"}.
                     </p>
                     {diagnostics[a.id]!.missingScopes.length > 0 ? (
-                      <p className="mini" style={{ color: "#ffcf6b" }}>
-                        Missing or unconfirmed: {diagnostics[a.id]!.missingScopes.join(", ")}
-                      </p>
+                      <div className="mini" style={{ color: "#ffcf6b" }}>
+                        <p style={{ margin: "6px 0" }}>Missing or unconfirmed: {diagnostics[a.id]!.missingScopes.join(", ")}</p>
+                        {diagnostics[a.id]!.declinedScopes.length > 0 && (
+                          <p style={{ margin: "6px 0" }}>You declined: {diagnostics[a.id]!.declinedScopes.join(", ")}. Fix permissions asks for these again.</p>
+                        )}
+                        <button style={{ width: "auto" }} onClick={() => void reconnect(a.id)}>Fix permissions</button>
+                      </div>
                     ) : (
                       <p className="mini" style={{ color: "#7ee0a8" }}>All listed required scopes are present in the available scope record.</p>
                     )}

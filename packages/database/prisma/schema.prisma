@@ -190,6 +190,11 @@ model SocialOAuthState {
   expiresAt   DateTime @map("expires_at")
   consumedAt  DateTime? @map("consumed_at")
   createdAt   DateTime @default(now()) @map("created_at")
+  /// Set for permission re-consent: the existing account being refreshed.
+  /// The callback must return the same provider identity or nothing is changed.
+  accountId   String?  @db.Uuid @map("account_id")
+  /// "connect" (default) or "reconsent".
+  intent      String?
   @@index([expiresAt])
   @@index([workspaceId, userId])
   @@map("social_oauth_states")

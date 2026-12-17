@@ -51,11 +51,11 @@ function checkError<T>(body: TikTokEnvelope<T> | null, status: number): T {
 
 /* ----------------------------- OAuth ----------------------------- */
 
-export function getLoginUrl(opts: { clientKey: string; redirectUri: string; state: string }): string {
+export function getLoginUrl(opts: { clientKey: string; redirectUri: string; state: string; scopes?: string[] }): string {
   const u = new URL(AUTH);
   u.searchParams.set("client_key", opts.clientKey);
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", TIKTOK_SCOPES.join(","));
+  u.searchParams.set("scope", (opts.scopes ?? TIKTOK_SCOPES).join(","));
   u.searchParams.set("redirect_uri", opts.redirectUri);
   u.searchParams.set("state", opts.state);
   return u.toString();

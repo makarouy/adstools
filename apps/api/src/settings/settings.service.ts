@@ -1,4 +1,5 @@
 import { Global, Injectable, Module } from "@nestjs/common";
+import { DEFAULT_OPTIONAL_SCOPES, SCOPE_CATALOG, type ScopeProvider } from "@socialflow/shared";
 import { encryptSecret, decryptSecret } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -22,6 +23,8 @@ export const SETTING_KEYS = [
   { key: "SMTP_USER", group: "Email (SMTP)", secret: false },
   { key: "SMTP_PASS", group: "Email (SMTP)", secret: true },
   { key: "MAIL_FROM", group: "Email (SMTP)", secret: false },
+  { key: "META_OPTIONAL_SCOPES", group: "OAuth scopes", secret: false },
+  { key: "TIKTOK_OPTIONAL_SCOPES", group: "OAuth scopes", secret: false },
   { key: "ADMIN_EMAILS", group: "Access", secret: false },
 ] as const;
 
@@ -65,16 +68,30 @@ export class SettingsService {
 
   /** Masked status for the admin UI — configured flags + source, never secrets.
    * Non-secret values (ids, ADMIN_EMAILS) are returned to help the operator. */
+  /** Field help shown in Admin → Integrations (scope lists come from the shared catalog). */
+  private hint(key: string): string | null {
+    const scopeHint = (provider: ScopeProvider) => {
+      const optional = SCOPE_CATALOG[provider].filter((x) => !x.required);
+      return `Optional permissions your ${provider === "META" ? "Meta" : "TikTok"} app is approved for, comma-separated (or "none"). ` +
+        `Allowed: ${optional.map((x) => `${x.scope} (${x.purpose})`).join("; ")}. ` +
+        `Empty = default: ${DEFAULT_OPTIONAL_SCOPES[provider].join(", ") || "none"}. ` +
+        `Always requested: ${SCOPE_CATALOG[provider].filter((x) => x.required).map((x) => x.scope).join(", ")}.`;
+    };
+    if (key === "META_OPTIONAL_SCOPES") return scopeHint("META");
+    if (key === "TIKTOK_OPTIONAL_SCOPES") return scopeHint("TIKTOK");
+    return null;
+  }
+
   async status() {
     const rows = await this.prisma.platformSetting.findMany();
     const inDb = new Set(rows.map((r) => r.key));
-    const out: { key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[] = [];
+    const out: { key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null; hint: string | null }[] = [];
     for (const s of SETTING_KEYS) {
       const source: "db" | "env" | "unset" = inDb.has(s.key) ? "db" : process.env[s.key] ? "env" : "unset";
       const configured = source !== "unset";
       let value: string | null = null;
       if (!s.secret && configured) value = await this.get(s.key); // safe to reveal (ids / emails)
-      out.push({ key: s.key, group: s.group, secret: s.secret, configured, source, value });
+      out.push({ key: s.key, group: s.group, secret: s.secret, configured, source, value, hint: this.hint(s.key) });
     }
     return out;
   }

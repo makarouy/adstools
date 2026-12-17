@@ -455,6 +455,11 @@ async function main() {
     expect(yt.authorizeUrl.includes("g-client"), yt.authorizeUrl);
     const tt = await api.connectTikTok(ws);
     expect(tt.authorizeUrl.includes("tt-key"), tt.authorizeUrl);
+    // Permission re-consent on an existing account: Meta must re-ask declined permissions.
+    const fbAcct = (await api.listAccounts(ws)).find((a) => a.provider === "FACEBOOK")!;
+    const rc = new URL((await api.reconsentAccount(ws, fbAcct.id)).authorizeUrl);
+    expect(rc.searchParams.get("auth_type") === "rerequest", `reconsent URL: ${rc}`);
+    expect((rc.searchParams.get("scope") ?? "").includes("instagram_content_publish"), "required scope missing from reconsent");
     await api.adminSettingsSave({ META_APP_ID: "", META_APP_SECRET: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", TIKTOK_CLIENT_KEY: "", TIKTOK_CLIENT_SECRET: "" });
   });
 
