@@ -303,7 +303,8 @@ async function main() {
         await api.createPost(ws, { kind: "video", socialProfileIds: [fbProfile], caption: "x", mediaAssetIds: [mediaId] });
         throw new Error("accepted an image as a video");
       } catch (e) {
-        expect(/exactly one/i.test((e as Error).message), (e as Error).message);
+        // Rejected either by format preflight or by the one-video rule.
+        expect(/exactly one|does not accept image/i.test((e as Error).message), (e as Error).message);
       }
     });
     await step("video post: one imported video → scheduled native video post", async () => {
