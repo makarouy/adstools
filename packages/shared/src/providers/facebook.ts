@@ -155,6 +155,7 @@ export async function exchangeForLongLivedToken(opts: {
 export interface FacebookTokenDebug {
   isValid: boolean;
   scopes: string[];
+  granularScopes: { scope: string; targetIds: string[] | null }[];
   expiresAt: number | null;
   dataAccessExpiresAt: number | null;
 }
@@ -170,6 +171,7 @@ export async function debugAccessToken(opts: {
   const response = await graph<{ data: {
     is_valid?: boolean;
     scopes?: string[];
+    granular_scopes?: { scope: string; target_ids?: string[] | null }[];
     expires_at?: number;
     data_access_expires_at?: number;
   } }>(
@@ -180,6 +182,10 @@ export async function debugAccessToken(opts: {
   return {
     isValid: response.data.is_valid === true,
     scopes: response.data.scopes ?? [],
+    granularScopes: (response.data.granular_scopes ?? []).map((item) => ({
+      scope: item.scope,
+      targetIds: item.target_ids ?? null,
+    })),
     expiresAt: response.data.expires_at ?? null,
     dataAccessExpiresAt: response.data.data_access_expires_at ?? null,
   };
