@@ -70,7 +70,9 @@ export default function CreatePage() {
   const mediaCarousel = kind === "carousel" && carouselMode === "media";
   const activeKinds = selectedProfiles.map((p) => effectiveKind(p.id));
   const hasStoryTarget = activeKinds.includes("story");
+  const hasCaptionTarget = selectedProfiles.length ? activeKinds.some((targetKind) => targetKind !== "story") : kind !== "story";
   const hasPhotoTarget = activeKinds.includes("photos");
+  const needsTitle = (selectedProfiles.length ? activeKinds : [kind]).some((targetKind) => targetKind === "video" || targetKind === "reel");
   const needsMedia = (selectedProfiles.length ? activeKinds : [kind]).some((k) =>
     k === "photos" || k === "video" || k === "reel" || k === "story" || (k === "carousel" && carouselMode === "media"),
   );
@@ -93,6 +95,8 @@ export default function CreatePage() {
     }
     if (kind === "text" && !caption.trim() && !link.trim())
       return setError("Write a caption or add a link.");
+    if (selectedProfiles.some((profile) => profile.provider === "YOUTUBE") && activeKinds.some((targetKind) => targetKind === "video" || targetKind === "reel") && !title.trim())
+      return setError("YouTube videos require a title.");
     if (needsMedia && mediaBusy(media)) return setError("Wait for your files to finish uploading.");
     const mediaIds = readyIds(media);
     if (needsMedia && mediaIds.length === 0) return setError(mediaCarousel ? "Add at least 2 carousel media items first." : `Add ${kind === "photos" ? "photos" : kind === "story" ? "a photo or video" : "a video"} first.`);
@@ -227,16 +231,19 @@ export default function CreatePage() {
             </L>
           )}
 
-          {(kind === "video" || kind === "reel") && (
+          {needsTitle && (
             <L label="Title">
               <input value={title} onChange={(e) => setTitle(e.target.value)} style={inp} />
             </L>
           )}
 
-          {kind !== "story" && !hasStoryTarget && (
+          {hasCaptionTarget && (
             <L label="Caption">
               <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} style={inp} />
             </L>
+          )}
+          {hasCaptionTarget && hasStoryTarget && (
+            <p className="mini">Caption applies to non-Story targets only; Story targets publish without a caption.</p>
           )}
 
           {kind === "text" && (
