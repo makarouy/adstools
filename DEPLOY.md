@@ -218,6 +218,25 @@ Also set each provider's app domain / allowed origin to `tools.adsadviser.com`.
 
 ---
 
+## Email (password reset, invites, confirmations)
+
+adstools sends email over SMTP. The simplest source is your cPanel hosting:
+
+1. In cPanel → **Email Accounts**, create e.g. `no-reply@adsadviser.com`.
+2. Open **Connect Devices** for that account to see its SMTP server and port
+   (usually `mail.adsadviser.com`, port `465`).
+3. In adstools → **Admin → Integrations → Email (SMTP)** fill in
+   `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` (the full address), `SMTP_PASS`,
+   `MAIL_FROM` (e.g. `adstools <no-reply@adsadviser.com>`), click **Save
+   integrations**, then **Send test email**.
+
+Without SMTP, the app still works but those emails are only logged, not sent.
+
+## Plans for your own workspaces
+
+**Admin → Workspaces → Plan** sets any workspace to Free, Pro or Business
+without a payment (useful for your own workspace and for manual invoicing).
+
 ## Operations
 
 ```bash

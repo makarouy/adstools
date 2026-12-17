@@ -129,6 +129,9 @@ done
 log "Applying database migrations"
 sudo "${COMPOSE[@]}" exec -T api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
 
+# --- tidy: old image layers fill a small disk quickly -------------------------
+sudo docker image prune -f >/dev/null 2>&1 || true
+
 # --- done --------------------------------------------------------------------
 log "Deploy finished"
 cat <<EOF
