@@ -205,6 +205,12 @@ export interface FacebookPage {
   id: string;
   name: string;
   accessToken: string;
+  /**
+   * Page tasks the user holds (e.g. CREATE_CONTENT, MANAGE, MODERATE) as
+   * returned by /me/accounts. `null` = Graph returned no tasks field (unknown),
+   * which is different from an empty list (no tasks).
+   */
+  tasks: string[] | null;
   /** Linked Instagram professional account, if any (for IG publishing). */
   instagram?: { id: string; username: string };
 }
