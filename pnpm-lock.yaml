@@ -11,6 +11,9 @@ importers:
       prettier:
         specifier: ^3.5.3
         version: 3.10.3
+      tsx:
+        specifier: ^4.19.4
+        version: 4.23.16
       turbo:
         specifier: ^2.5.3
         version: 2.11.16
@@ -153,6 +156,9 @@ importers:
       '@types/node':
         specifier: ^22.15.18
         version: 22.20.8
+      tsx:
+        specifier: ^4.19.4
+        version: 4.23.16
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
