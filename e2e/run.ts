@@ -173,13 +173,20 @@ async function main() {
     const r = await fetch(bucketRoot);
     expect(r.status === 403, `expected 403, got ${r.status}`);
   });
-  await step("media: import from URL (worker → storage)", async () => {
-    const imp = await api.createImport(ws, "https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
+  await step("media: import from URL (worker → storage), stored intact", async () => {
+    const src = "https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png";
+    const original = Buffer.from(await (await fetch(src)).arrayBuffer());
+    const imp = await api.createImport(ws, src);
     let last = "";
     for (let i = 0; i < 45; i++) {
       const s = await api.getImport(ws, imp.mediaAssetId);
       last = s.status;
-      if (s.status === "READY") return `${s.sizeBytes} bytes`;
+      if (s.status === "READY") {
+        expect(Number(s.sizeBytes) === original.length, `recorded ${s.sizeBytes} bytes, original is ${original.length}`);
+        const stored = Buffer.from(await (await fetch(`${BASE}/adstools-media/workspaces/${ws}/imports/${imp.mediaAssetId}.png`)).arrayBuffer());
+        expect(stored.equals(original), `stored file differs (${stored.length} vs ${original.length} bytes)`);
+        return `${original.length} bytes, identical`;
+      }
       if (s.status === "FAILED") throw new Error(`import failed: ${s.error}`);
       await sleep(2000);
     }

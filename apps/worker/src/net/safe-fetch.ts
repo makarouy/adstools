@@ -149,7 +149,12 @@ export async function safeDownload(
       },
     });
     await pipeline(res, meter);
-    sink.end();
+    // Wait until the sink has flushed everything (for a file: written to disk)
+    // before the caller measures or re-reads it.
+    await new Promise<void>((resolve, reject) => {
+      sink.once("error", reject);
+      sink.end(() => resolve());
+    });
     return { contentType: contentType || "application/octet-stream", contentLength: declared, bytesWritten: bytes, finalUrl: current };
   }
   throw new DownloadError("Too many redirects");
