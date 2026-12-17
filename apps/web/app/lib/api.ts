@@ -31,11 +31,54 @@ export const auth = {
 
 export class ApiError extends Error {}
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Access tokens live 15 minutes. When one expires, trade the refresh token for
+// a new pair once (shared by all requests that failed at the same moment, since
+// the API rotates refresh tokens) and retry. If that fails, the session is over.
+let refreshing: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      const refreshToken = typeof window === "undefined" ? null : localStorage.getItem(REFRESH);
+      if (!refreshToken) return false;
+      try {
+        const res = await fetch(`${API_BASE}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!res.ok) return false;
+        auth.save(await res.json());
+        return true;
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+function endSession(): void {
+  const workspace = auth.workspace;
+  auth.clear();
+  auth.workspace = workspace; // keep the last workspace for the next sign-in
+  if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    window.location.href = "/login";
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   if (auth.access) headers.set("Authorization", `Bearer ${auth.access}`);
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 && auth.access && !path.startsWith("/auth/")) {
+    if (!retried && (await refreshSession())) return request<T>(path, init, true);
+    endSession();
+    throw new ApiError("Your session ended. Please sign in again.");
+  }
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
   if (!res.ok) {
