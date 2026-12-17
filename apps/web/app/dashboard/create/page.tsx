@@ -212,6 +212,10 @@ export default function CreatePage() {
             ))}
           </div>
 
+          {selectedProfiles.some((p) => p.provider === "TIKTOK") && (
+            <p className="mini">TikTok posts are currently set to SELF_ONLY by the adapter. Public visibility requires the app to receive the relevant TikTok approval; SocialFlow does not override that restriction.</p>
+          )}
+
           {selectedProfiles.some((p) => p.provider === "YOUTUBE") && (
             <L label="YouTube visibility">
               <select value={youtubePrivacy} onChange={(e) => setYoutubePrivacy(e.target.value as typeof youtubePrivacy)} style={inp}>
