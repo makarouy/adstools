@@ -205,6 +205,8 @@ model SocialAccount {
   tokenCiphertext String? @map("token_ciphertext")
   refreshCiphertext String? @map("refresh_ciphertext")
   tokenExpiresAt  DateTime? @map("token_expires_at")
+  providerScopes  String[] @default([]) @map("provider_scopes")
+  scopesCheckedAt DateTime? @map("scopes_checked_at")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
   workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
