@@ -57,6 +57,25 @@ export default function AccountsPage() {
     }
   }
 
+  async function disconnect(accountId: string, displayName: string) {
+    if (!confirm(`Disconnect ${displayName}? Existing posts and history will be kept, but publishing to this account will stop.`)) return;
+    setError(null);
+    try {
+      await api.disconnectAccount(auth.workspace!, accountId);
+      setAccounts((current) => current?.map((a) => a.id === accountId
+        ? { ...a, status: "REVOKED" }
+        : a) ?? null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not disconnect account");
+    }
+  }
+
+  function reconnect(provider: string) {
+    if (provider === "FACEBOOK" || provider === "INSTAGRAM") return connect();
+    if (provider === "YOUTUBE") return connectYouTube();
+    if (provider === "TIKTOK") return connectTikTok();
+  }
+
   return (
     <Shell active="accounts">
       <header>
@@ -84,13 +103,25 @@ export default function AccountsPage() {
         <div style={{ display: "grid", gap: 14 }}>
           {accounts.map((a) => (
             <article key={a.id} className="empty" style={{ marginTop: 0 }}>
-              <strong style={{ fontSize: 18 }}>{a.displayName}</strong>{" "}
-              <span style={{ color: "#9cabc7" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: 18 }}>{a.displayName}</strong>{" "}
+                  <span style={{ color: "#9cabc7" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {a.status === "ACTIVE" ? (
+                    <button className="ghost" style={{ width: "auto" }} onClick={() => void disconnect(a.id, a.displayName)}>Disconnect</button>
+                  ) : (
+                    <button style={{ width: "auto" }} onClick={() => void reconnect(a.provider)}>Reconnect</button>
+                  )}
+                </div>
+              </div>
               <ul style={{ color: "#aab7d2", marginTop: 10 }}>
                 {a.profiles.map((p) => (
                   <li key={p.id}>{p.name}</li>
                 ))}
               </ul>
+              {a.status !== "ACTIVE" && <p className="mini" style={{ color: "#ffcf6b" }}>This connection is inactive. Reconnect to restore publishing access. Existing post history is retained.</p>}
             </article>
           ))}
         </div>
