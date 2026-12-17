@@ -156,6 +156,8 @@ export const api = {
       tokenValidity: "valid" | "invalid" | "unknown";
       grantedScopes: string[]; requiredScopes: string[]; missingScopes: string[];
       scopesCheckedAt: string | null; diagnosticError: string | null; note: string;
+      granularScopes: { scope: string; targetIds: string[] | null }[];
+      profiles: { id: string; name: string; type: string; metaTargetedScopes: string[]; metaScopesApplyingToAllTargets: string[] }[];
     }>(`/social/workspaces/${ws}/accounts/${accountId}/diagnostics`),
   disconnectAccount: (ws: string, accountId: string) =>
     request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
