@@ -112,6 +112,11 @@ fi
 log "Building and starting the stack (first build on 2 GB RAM is slow)"
 sudo "${COMPOSE[@]}" up -d --build postgres redis storage storage-init api web worker caddy
 
+# --- 5b. wait for media storage to create its bucket ------------------------
+log "Waiting for media storage"
+sudo timeout 300 "${COMPOSE[@]}" wait storage-init >/dev/null 2>&1 \
+  || warn "Storage setup didn't finish — check: ${COMPOSE[*]} logs storage storage-init"
+
 # --- 6. wait for the API, then run migrations -------------------------------
 log "Waiting for the API to become healthy"
 for i in $(seq 1 60); do

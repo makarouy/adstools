@@ -28,6 +28,10 @@ const EXT_BY_MIME: Record<string, string> = {
   "video/webm": "webm",
   "video/x-m4v": "m4v",
   "video/x-matroska": "mkv",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
 };
 
 export async function processImportJob(
@@ -83,7 +87,9 @@ export async function processImportJob(
     const sink = createWriteStream(tmp);
     let result;
     try {
-      result = await safeDownload(c.fetchUrl, sink);
+      result = await safeDownload(c.fetchUrl, sink, {
+        allowedTypePrefixes: ["video/", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream"],
+      });
     } catch (err) {
       await rm(tmp, { force: true });
       throw err;
