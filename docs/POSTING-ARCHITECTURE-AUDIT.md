@@ -218,6 +218,63 @@ Tests (mocked providers, in-memory Prisma):
 
 Not verifiable from here, so it's on the operator: that the public media URL is reachable from the internet, not just from the server; that provider portals contain the URLs; that an uptime monitor watches `/v1/health/ready`; and that backups are copied off-host.
 
+### Phase 7 — Final QA
+
+**Migrations added on this branch** (relative to `main`), reviewed for destructive SQL. None has DROP, RENAME, a type change or a NOT NULL on an existing column without a default:
+
+| Migration | Change |
+| --- | --- |
+| `20261217120000_social_oauth_states` | new table |
+| `20261217130000_social_data_deletion_requests` | new table |
+| `20261217140000_provider_scope_diagnostics` | 2 columns; `provider_scopes` NOT NULL with default `{}` |
+| `20261218090000_oauth_state_reconsent` | 2 nullable columns |
+| `20261219090000_publish_job_recovery` | `phase_at` nullable; `updated_at` NOT NULL DEFAULT now() (backfills); 1 index |
+
+Executed against PostgreSQL 16:
+- All 13 migrations applied in order on an empty database.
+- The two new migrations re-apply cleanly.
+- A database seeded at the previous migration with a 30-day-old post, publishing result and parked job keeps every value after `20261219090000`, with `updated_at` backfilled.
+- CI's `migrations` job applied them with `prisma migrate deploy` (twice).
+
+Six older migrations are not re-runnable as raw SQL. That's harmless: Prisma never re-runs a recorded migration.
+
+**Backward compatibility**
+- API responses only gained fields (`eligibility`, `declinedScopes`, `canReconsent`, `hint`, `blocking`); the OAuth callback still redirects with `connected=1`, plus the new `reconsent=` variants.
+- New settings default to the old behaviour. With `META_OPTIONAL_SCOPES` empty, the previous optional Meta scopes are still requested; with `TIKTOK_APP_AUDITED` empty, TikTok is treated as unaudited (posting is unchanged, `SELF_ONLY`).
+- Existing job phases (`ambiguous`, `publish_started`, `container_ready`, `fb_upload_started`, `fb_processing`) keep their old handling. The new phases are only written by new code.
+- Behaviour changes, intentional:
+  - An unclear YouTube/TikTok upload is parked for a status check instead of becoming a dead FAILED.
+  - Jobs for EXPIRED/REVOKED accounts fail at once with "Reconnect". Every reconnect sets the account back to ACTIVE.
+  - TikTok error text now ends with TikTok's code.
+- **Rollback caveat:** code from before Phase 5 doesn't know `fb_post_started`, `yt_upload_started` or `tt_publish_started`, and could publish such a job again. Before rolling back past `95dd9d9`, resolve or cancel jobs in NEEDS_RECONCILIATION with those phases:
+  `SELECT id, phase FROM publish_jobs WHERE status='NEEDS_RECONCILIATION' AND phase IN ('fb_post_started','yt_upload_started','tt_publish_started');`
+  The new columns are ignored by old code.
+
+**Tests added**
+
+| Suite | Tests |
+| --- | --- |
+| shared | `oauth-scopes` (7), YouTube adapter (+3), TikTok adapter (+2) |
+| api | `eligibility` (13), `social-reconsent` (7), `youtube-eligibility` (9), `tiktok-eligibility` (7), `ops` (5), reconciliation recheck routing (+1) |
+| worker | `publishing-facebook-post` (7), YouTube (+6), TikTok (+6), `recoverStuckJobs` (+5), `alerts` (3) |
+| e2e (docker stack) | FB/IG eligibility; YouTube/TikTok eligibility; re-consent URL; readiness; admin deployment callbacks; storage check through Caddy and SeaweedFS; test-alert path; parked TikTok job through admin recheck, BullMQ and the worker without re-publishing; non-admin refused |
+| CI | new "Backup and restore drill" step (`verify-backup.sh` on the stack) |
+
 ## Verification status
 
-The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.
+What was actually executed on this branch, with results:
+- **Local:**
+  - `pnpm test:shared` 113/113.
+  - `pnpm test:api` 103/103.
+  - `pnpm test:worker` 80/80.
+  - Typecheck clean for API, worker and web, using a Prisma client generated locally with `--no-engine`.
+  - `pnpm build` succeeded.
+  - The backup scripts and migrations ran against a local PostgreSQL 16, as described above.
+- **CI (GitHub Actions):** each run is recorded in the final report of this work; see the PR's checks for the live state.
+- **Not verified, because it needs real provider apps or production infrastructure:**
+  - live Meta, Google and TikTok responses: all provider calls are mocked in tests, and diagnostics against real accounts need connected accounts;
+  - TikTok app-audit state;
+  - reachability of the production media URL from the public internet;
+  - provider-portal callback registration;
+  - off-host backup copies;
+  - alert delivery to a real webhook.

@@ -502,6 +502,30 @@ async function main() {
     expect(c.warnings.some((w) => /HTTPS/.test(w)), `warnings: ${c.warnings.join(" | ")}`);
     return `public URL ${c.publicUrl} → HTTP ${c.publicFetch.status}`;
   });
+  await step("parked TikTok publish: admin recheck → queue → worker status check; never re-published or failed", async () => {
+    // A TikTok publish whose result was unclear: TikTok gave publish_id PUBX, then we lost the answer.
+    const jobId = sql(`WITH p AS (INSERT INTO posts (id, workspace_id, created_by_id, caption, status, updated_at)
+        VALUES (gen_random_uuid(), '${ws}', (SELECT owner_id FROM workspaces WHERE id = '${ws}'), 'e2e parked', 'PROCESSING', now()) RETURNING id),
+      t AS (INSERT INTO post_targets (id, post_id, social_profile_id, provider_options, status)
+        SELECT gen_random_uuid(), p.id, sp.id, '{"kind":"video"}'::jsonb, 'PROCESSING' FROM p, social_profiles sp WHERE sp.provider_profile_id = 'e2e-tt' RETURNING id)
+      INSERT INTO publish_jobs (id, post_target_id, status, idempotency_key, phase, phase_at, provider_container_id, updated_at)
+        SELECT gen_random_uuid(), t.id, 'NEEDS_RECONCILIATION', 'pt_e2e_parked', 'tt_publish_started', now(), 'PUBX', now() FROM t RETURNING id`).split("\n")[0]!;
+    expect(/^[0-9a-f-]{36}$/.test(jobId), `seed: ${jobId}`);
+    const r = await api.adminReconciliationRecheck(jobId);
+    expect(r.providerStatus === "CHECK_QUEUED", JSON.stringify(r));
+    // The worker can't reach TikTok here (no token), so the check fails — and the job must stay parked.
+    for (let i = 0; i < 20; i++) {
+      const row = sql(`SELECT status || '|' || coalesce(phase,'') || '|' || coalesce(provider_container_id,'') || '|' || coalesce(last_error,'') FROM publish_jobs WHERE id = '${jobId}'`);
+      const [status, phase, container, lastError] = row.split("|");
+      if (lastError && /check again/.test(lastError)) {
+        expect(status === "NEEDS_RECONCILIATION" && phase === "tt_publish_started" && container === "PUBX", row);
+        expect(sql(`SELECT count(*) FROM publishing_results WHERE publish_job_id = '${jobId}'`) === "0", "a result was recorded");
+        return `worker ran the check and kept it parked: ${lastError.slice(0, 80)}`;
+      }
+      await sleep(1000);
+    }
+    throw new Error(`worker never processed the queued check: ${sql(`SELECT status || ' ' || coalesce(last_error,'') FROM publish_jobs WHERE id = '${jobId}'`)}`);
+  });
   await step("test alert without a webhook explains what's missing", async () => {
     const r = await api.adminTestAlert();
     expect(!r.sent && /ALERT_WEBHOOK_URL/.test(r.error ?? ""), JSON.stringify(r));
