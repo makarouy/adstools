@@ -244,7 +244,8 @@ export class MediaService {
 function publicMediaUrl(objectKey: string): string {
   const encoded = objectKey.split("/").map(encodeURIComponent).join("/");
   const base = process.env.MEDIA_PUBLIC_BASE_URL;
+  // A configured CDN is intentionally public. Otherwise the bucket stays
+  // private and the browser receives a scoped, short-lived signed GET URL.
   if (base) return `${base.replace(/\/$/, "")}/${encoded}`;
-  const endpoint = (process.env.S3_ENDPOINT ?? "http://localhost:9000").replace(/\/$/, "");
-  return `${endpoint}/${process.env.S3_BUCKET ?? "socialflow"}/${encoded}`;
+  return presign(s3ConfigFromEnv(), "GET", objectKey, 60 * 60);
 }
