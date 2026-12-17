@@ -158,7 +158,7 @@ export class SocialService {
             name: p.name,
             profileType: "page",
             // Page token encrypted individually; it is what the worker uses to publish.
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key) },
+            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageTasks: p.tasks },
           })),
         },
       },
@@ -252,7 +252,7 @@ export class SocialService {
             name: `@${ig.username}`,
             profileType: "instagram",
             // IG content publishing uses the linked Page's access token.
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageId: p.id },
+            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageId: p.id, pageTasks: p.tasks },
           },
           update: {
             name: `@${ig.username}`,
@@ -416,11 +416,11 @@ export class SocialService {
       throw new BadRequestException("No YouTube channel is available on this Google account.");
     }
 
+    const primary = channels[0]!;
     await this.assertNewSocialAccountWithinLimit(pending.workspaceId, "YOUTUBE", primary.id);
 
     const key = loadConfig().tokenEncryptionKey;
     const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
-    const primary = channels[0]!;
 
     await this.prisma.socialAccount.upsert({
       where: {
@@ -576,7 +576,7 @@ export class SocialService {
       select: {
         id: true, provider: true, status: true, providerUserId: true,
         tokenCiphertext: true, providerScopes: true, scopesCheckedAt: true,
-        profiles: { select: { id: true, name: true, providerProfileId: true, profileType: true } },
+        profiles: { select: { id: true, name: true, providerProfileId: true, profileType: true, metadata: true } },
       },
     });
     if (!account) throw new NotFoundException("Social account not found");
@@ -632,17 +632,27 @@ export class SocialService {
       requiredScopes: required,
       missingScopes: missing,
       scopesCheckedAt: checkedAt?.toISOString() ?? null,
-      profiles: account.profiles.map((profile) => ({
+      profiles: account.profiles.map((profile) => {
+        const metadata = profile.metadata && typeof profile.metadata === "object" && !Array.isArray(profile.metadata)
+          ? profile.metadata as Record<string, unknown>
+          : {};
+        const pageTasks = Array.isArray(metadata.pageTasks)
+          ? metadata.pageTasks.filter((task): task is string => typeof task === "string")
+          : null;
+        return {
         id: profile.id,
         name: profile.name,
         type: profile.profileType,
+        pageTasks,
+        canCreateContent: pageTasks ? pageTasks.includes("CREATE_CONTENT") : null,
         metaTargetedScopes: granularScopes
           .filter((item) => item.targetIds?.includes(profile.providerProfileId))
           .map((item) => item.scope),
         metaScopesApplyingToAllTargets: granularScopes
           .filter((item) => !item.targetIds?.length)
           .map((item) => item.scope),
-      })),
+        };
+      }),
       granularScopes,
       diagnosticError,
       note: account.provider === "FACEBOOK" || account.provider === "INSTAGRAM"
