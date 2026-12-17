@@ -179,7 +179,7 @@ export const api = {
   // billing
   plans: () => request<{ code: string; name: string; priceCents: number; interval: string; features: { key: string; limit: number | null }[] }[]>(`/billing/plans`),
   checkout: (ws: string, planCode: string) =>
-    request<{ url: string }>(`/workspaces/${ws}/billing/checkout`, { method: "POST", body: JSON.stringify({ planCode }) }).catch((e) => { throw e; }),
+    request<{ url: string }>(`/billing/workspaces/${ws}/checkout`, { method: "POST", body: JSON.stringify({ planCode }) }).catch((e) => { throw e; }),
   listPosts: (ws: string) =>
     request<{ id: string; status: string; caption: string | null; targetCount: number; createdAt: string }[]>(
       `/workspaces/${ws}/posts`,
@@ -265,5 +265,5 @@ export const api = {
   // billing gateway
   checkoutWith: (ws: string, planCode: string, gateway: string) =>
     request<{ url?: string; endpoint?: string; fields?: Record<string, string> }>(
-      `/workspaces/${ws}/billing/checkout?gateway=${gateway}`, { method: "POST", body: JSON.stringify({ planCode }) }),
+      `/billing/workspaces/${ws}/checkout?gateway=${gateway}`, { method: "POST", body: JSON.stringify({ planCode }) }),
 };

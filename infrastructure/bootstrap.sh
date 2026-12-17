@@ -91,11 +91,26 @@ if [ ! -f .env ]; then
   set_env TOKEN_ENCRYPTION_KEY "$(openssl rand -hex 32)"
   chmod 600 .env
 else
-  warn ".env already exists — leaving it untouched"; fi
+  warn ".env already exists — keeping your values"; fi
+
+# --- 4b. media storage (bundled MinIO behind Caddy) --------------------------
+# Upgrades an .env that still has the unused local-dev storage placeholders.
+env_get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
+DOMAIN="$(env_get DOMAIN)"; DOMAIN="${DOMAIN:-tools.adsadviser.com}"
+if [ "$(env_get S3_ENDPOINT)" = "http://localhost:9000" ] || [ -z "$(env_get S3_ENDPOINT)" ]; then
+  log "Configuring bundled media storage at https://${DOMAIN}/adstools-media"
+  set_env S3_ENDPOINT "https://${DOMAIN}"
+  set_env S3_BUCKET adstools-media
+  set_env S3_REGION us-east-1
+  set_env S3_ACCESS_KEY adstools
+  set_env S3_SECRET_KEY "$(openssl rand -hex 24)"
+  set_env S3_FORCE_PATH_STYLE true
+  set_env MEDIA_PUBLIC_BASE_URL "https://${DOMAIN}/adstools-media"
+fi
 
 # --- 5. build & start (explicit services: starts Caddy, not the dev nginx) ---
 log "Building and starting the stack (first build on 2 GB RAM is slow)"
-sudo "${COMPOSE[@]}" up -d --build postgres redis api web worker caddy
+sudo "${COMPOSE[@]}" up -d --build postgres redis minio minio-init api web worker caddy
 
 # --- 6. wait for the API, then run migrations -------------------------------
 log "Waiting for the API to become healthy"

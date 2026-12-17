@@ -69,45 +69,70 @@ jobs:
       - name: Re-apply migrations (idempotency check)
         run: pnpm db:deploy
 
-  # Builds the real production images and boots the stack exactly as the VPS
-  # bootstrap does (minus Caddy/HTTPS, which needs a public domain).
+  # Builds the real production images, boots the full stack the way the VPS
+  # bootstrap does (Caddy + MinIO + api + web + worker), then runs the
+  # end-to-end test through the web app's own API client. Caddy serves plain
+  # HTTP on a test hostname here, since there's no public domain for a cert.
   docker-stack:
     runs-on: ubuntu-latest
     env:
       COMPOSE: docker compose -f docker-compose.yml -f docker-compose.prod.yml
+      HOST: adstools.test
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.12.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve the test hostname to this runner
+        run: echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts
       - name: Write a production-like .env
         run: |
           cp .env.example .env
           {
             echo "NODE_ENV=production"
-            echo "APP_URL=http://localhost:3000"
-            echo "API_URL=http://localhost:4000"
+            echo "DOMAIN=$HOST"
+            echo "SITE_ADDRESS=http://$HOST"
+            echo "APP_URL=http://$HOST"
+            echo "API_URL=http://$HOST"
+            echo "NEXT_PUBLIC_API_URL=http://$HOST/v1"
+            echo "ADMIN_EMAILS=e2e-admin@example.com"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
             echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)"
             echo "TOKEN_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            echo "S3_ENDPOINT=http://$HOST"
+            echo "S3_BUCKET=adstools-media"
+            echo "S3_ACCESS_KEY=adstools"
+            echo "S3_SECRET_KEY=$(openssl rand -hex 24)"
+            echo "S3_FORCE_PATH_STYLE=true"
+            echo "MEDIA_PUBLIC_BASE_URL=http://$HOST/adstools-media"
+            echo "ALLOW_INSECURE_MEDIA_URLS=1"
           } >> .env
       - name: Build images
         run: $COMPOSE build api worker web
       - name: Start stack
-        run: $COMPOSE up -d postgres redis api worker web
+        run: $COMPOSE up -d postgres redis minio minio-init api worker web caddy
       - name: Apply migrations
         run: |
           for i in $(seq 1 30); do $COMPOSE exec -T api true && break; sleep 2; done
           $COMPOSE exec -T api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
-      - name: Health checks
+      - name: Wait for the site through Caddy
         run: |
-          ok=0
-          for i in $(seq 1 30); do
-            if $COMPOSE exec -T api wget -qO- http://127.0.0.1:4000/v1/health \
-               && $COMPOSE exec -T web wget -qO- http://127.0.0.1:3000 >/dev/null; then ok=1; break; fi
-            sleep 5
+          for i in $(seq 1 60); do
+            curl -fsS "http://$HOST/v1/health" && curl -fsS -o /dev/null "http://$HOST/login" && exit 0
+            sleep 3
           done
-          test "$ok" = 1
-          $COMPOSE ps
-          test -z "$($COMPOSE ps --status exited -q)"
+          exit 1
+      - name: End-to-end test
+        run: E2E_BASE=http://$HOST pnpm exec tsx e2e/run.ts
+      - name: Status
+        if: always()
+        run: $COMPOSE ps -a
       - name: Logs on failure
         if: failure()
-        run: $COMPOSE logs --no-color --tail=200
+        run: $COMPOSE logs --no-color --tail=150 api worker web caddy minio-init

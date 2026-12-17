@@ -170,7 +170,7 @@ start the dev-only nginx, so there is no fight for port 80):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  up -d --build postgres redis api web worker caddy
+  up -d --build postgres redis minio minio-init api web worker caddy
 ```
 
 Add `minio` to the list if you are using the bundled storage for testing.
@@ -228,7 +228,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api work
 # Update to the latest code
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  up -d --build postgres redis api web worker caddy
+  up -d --build postgres redis minio minio-init api web worker caddy
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   exec api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"   # if new migrations
 

@@ -5,13 +5,20 @@
 
 # Single public domain. Caddy obtains and renews HTTPS automatically once this
 # name's DNS A record points to this server. Set DOMAIN in .env.
-{$DOMAIN} {
+{$SITE_ADDRESS} {
 	encode zstd gzip
 
 	# The NestJS API is mounted under the global prefix /v1 (health at /v1/health,
 	# OAuth callbacks at /v1/social/*/callback). Route it to the api container.
 	handle /v1/* {
 		reverse_proxy api:4000
+	}
+
+	# Media storage (bundled MinIO). Presigned uploads and public media URLs use
+	# path-style addresses: https://<domain>/<bucket>/<key>. Caddy keeps the Host
+	# header, so upload signatures made for the public domain stay valid.
+	handle /{$S3_BUCKET:adstools-media}/* {
+		reverse_proxy minio:9000
 	}
 
 	# Everything else is the Next.js web app.

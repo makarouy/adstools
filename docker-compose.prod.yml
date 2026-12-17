@@ -4,7 +4,7 @@
 # ports 80/443 and proxies straight to web + api):
 #
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-#     up -d --build postgres redis api web worker caddy
+#     up -d --build postgres redis minio minio-init api web worker caddy
 #
 # Caddy terminates TLS and gets/renews Let's Encrypt certificates automatically
 # once the domain's DNS points to this server.
@@ -17,8 +17,11 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMAIN: ${DOMAIN:-tools.adsadviser.com}
+      # Site address Caddy serves. Defaults to the domain (automatic HTTPS);
+      # CI sets http://<host> to serve plain HTTP without a certificate.
+      SITE_ADDRESS: ${SITE_ADDRESS:-${DOMAIN:-tools.adsadviser.com}}
       ACME_EMAIL: ${ACME_EMAIL:-admin@adsadviser.com}
+      S3_BUCKET: ${S3_BUCKET:-adstools-media}
     volumes:
       - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -27,6 +30,14 @@ services:
     depends_on:
       web: { condition: service_healthy }
       api: { condition: service_healthy }
+
+  # The api and worker reach storage at the public URL (it is what presigned
+  # links are signed for). Resolve the domain to this host so those calls go
+  # straight to Caddy instead of out through the provider's NAT and back.
+  api:
+    extra_hosts: ["${DOMAIN:-tools.adsadviser.com}:host-gateway"]
+  worker:
+    extra_hosts: ["${DOMAIN:-tools.adsadviser.com}:host-gateway"]
 
   # NEXT_PUBLIC_* is inlined into the browser bundle at BUILD time, so the public
   # API URL must be passed as a build arg (not just a runtime env var).

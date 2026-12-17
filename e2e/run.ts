@@ -1,0 +1,352 @@
+/**
+ * End-to-end smoke test against a running stack (see the docker-stack CI job).
+ *
+ * It drives the web app's own API client (apps/web/app/lib/api.ts), so every
+ * request uses the exact path and body the UI buttons send. Each step is
+ * independent: a failure is recorded and the run continues, then the process
+ * exits non-zero if anything failed.
+ *
+ *   E2E_BASE=http://adstools.test COMPOSE="docker compose -f ... -f ..." tsx e2e/run.ts
+ */
+import { execSync } from "node:child_process";
+
+const BASE = (process.env.E2E_BASE ?? "http://adstools.test").replace(/\/$/, "");
+const COMPOSE = process.env.COMPOSE ?? "docker compose";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "e2e-admin@example.com";
+const PASSWORD = "E2e-password-123!";
+
+// --- browser globals the client expects -------------------------------------
+const store = new Map<string, string>();
+const g = globalThis as Record<string, unknown>;
+g.window = globalThis;
+g.localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, String(v)),
+  removeItem: (k: string) => void store.delete(k),
+  clear: () => store.clear(),
+};
+g.location = { pathname: "/dashboard", href: "/dashboard" };
+process.env.NEXT_PUBLIC_API_URL = `${BASE}/v1`;
+
+type Client = typeof import("../apps/web/app/lib/api");
+let c!: Client;
+
+// --- tiny runner -------------------------------------------------------------
+const results: { name: string; ok: boolean; detail: string }[] = [];
+async function step(name: string, fn: () => Promise<string | void>): Promise<void> {
+  try {
+    const detail = (await fn()) ?? "";
+    results.push({ name, ok: true, detail });
+    console.log(`  ok   ${name}${detail ? "  — " + detail : ""}`);
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    results.push({ name, ok: false, detail });
+    console.log(`  FAIL ${name}  — ${detail}`);
+  }
+}
+function expect(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg);
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function sql(q: string): string {
+  return execSync(`${COMPOSE} exec -T postgres psql -U "\${POSTGRES_USER:-socialflow}" -d "\${POSTGRES_DB:-socialflow}" -tAc ${JSON.stringify(q)}`, {
+    encoding: "utf8",
+    shell: "/bin/bash",
+  }).trim();
+}
+async function raw(path: string, init: RequestInit = {}, token?: string | null): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return fetch(`${BASE}/v1${path}`, { ...init, headers });
+}
+function notServerError(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  expect(!/internal server error|request failed \(5\d\d\)/i.test(m), `server error: ${m}`);
+  return m;
+}
+
+// 1x1 transparent PNG
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+async function main() {
+  c = await import("../apps/web/app/lib/api");
+  const { api, auth } = c;
+  let ws = "";
+  let fbProfile = "";
+  let igProfile = "";
+  let scheduledPostId = "";
+  let mediaId = "";
+
+  console.log(`E2E against ${BASE}\n`);
+
+  // --- reachability ----------------------------------------------------------
+  await step("API health", async () => {
+    const r = await raw("/health");
+    expect(r.ok, `status ${r.status}`);
+    return (await r.json()).status;
+  });
+  for (const page of ["/", "/login", "/dashboard", "/dashboard/accounts", "/dashboard/create", "/dashboard/calendar",
+    "/dashboard/media", "/dashboard/posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/members",
+    "/dashboard/billing", "/dashboard/carousel", "/admin", "/invite"]) {
+    await step(`web page ${page}`, async () => {
+      const r = await fetch(`${BASE}${page}`);
+      expect(r.status === 200, `status ${r.status}`);
+    });
+  }
+
+  // --- auth ------------------------------------------------------------------
+  await step("register admin user", async () => {
+    auth.save(await api.register({ name: "E2E Admin", email: ADMIN_EMAIL, password: PASSWORD }));
+    expect(auth.access, "no access token");
+  });
+  await step("login", async () => {
+    auth.save(await api.login({ email: ADMIN_EMAIL, password: PASSWORD }));
+  });
+  await step("workspace exists or is created", async () => {
+    let list = await api.listWorkspaces();
+    if (!list.length) {
+      await api.createWorkspace("E2E Workspace");
+      list = await api.listWorkspaces();
+    }
+    expect(list.length >= 1, "no workspace");
+    ws = list[0]!.id;
+    auth.workspace = ws;
+    return `${list.length} workspace(s)`;
+  });
+  await step("expired access token is renewed automatically", async () => {
+    localStorage.setItem("sf_access", "expired.token.value");
+    const list = await api.listWorkspaces();
+    expect(list.length >= 1, "no workspaces after refresh");
+    expect(auth.access !== "expired.token.value", "token was not replaced");
+  });
+  await step("forgot-password accepts a request", async () => {
+    const r = await raw("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: ADMIN_EMAIL }) });
+    expect(r.status < 300, `status ${r.status}: ${await r.text()}`);
+  });
+  await step("2FA setup returns a secret", async () => {
+    const r = await raw("/auth/2fa/setup", { method: "POST" }, auth.access);
+    expect(r.status < 300, `status ${r.status}: ${await r.text()}`);
+  });
+
+  // --- media storage -----------------------------------------------------------
+  let publicUrl = "";
+  await step("media: presigned upload to storage", async () => {
+    const up = await api.createUpload(ws, { fileName: "e2e.png", mimeType: "image/png", sizeBytes: PNG.length });
+    mediaId = up.mediaAssetId;
+    await c.uploadToStorage(up.uploadUrl, new File([PNG], "e2e.png", { type: "image/png" }));
+    const u = new URL(up.uploadUrl);
+    publicUrl = `${u.origin}${u.pathname}`;
+    return publicUrl;
+  });
+  await step("media: finalize marks READY", async () => {
+    expect(mediaId, "no media id");
+    const f = await api.finalizeUpload(ws, mediaId);
+    expect(f.status === "READY", `status ${f.status}`);
+  });
+  await step("media: listed in library", async () => {
+    const list = await api.listMedia(ws);
+    expect(list.some((m) => m.id === mediaId && m.status === "READY"), "uploaded file not listed as READY");
+  });
+  await step("media: public URL serves the file", async () => {
+    expect(publicUrl, "no url");
+    const r = await fetch(publicUrl);
+    expect(r.ok, `status ${r.status}`);
+    const body = Buffer.from(await r.arrayBuffer());
+    expect(body.equals(PNG), "downloaded bytes differ");
+  });
+  await step("media: bucket listing is not public", async () => {
+    const bucketRoot = publicUrl.split("/").slice(0, 4).join("/") + "/";
+    const r = await fetch(bucketRoot);
+    expect(r.status === 403, `expected 403, got ${r.status}`);
+  });
+  await step("media: import from URL (worker → storage)", async () => {
+    const imp = await api.createImport(ws, "https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
+    for (let i = 0; i < 30; i++) {
+      const s = await api.getImport(ws, imp.mediaAssetId);
+      if (s.status === "READY") return `${s.sizeBytes} bytes`;
+      if (s.status === "FAILED") throw new Error(`import failed: ${s.error}`);
+      await sleep(2000);
+    }
+    throw new Error("import did not finish in 60s");
+  });
+
+  // --- seed connected accounts (OAuth needs real provider apps) -------------------
+  await step("seed Facebook + Instagram test accounts", async () => {
+    for (const [prov, pid, name, type] of [["FACEBOOK", "e2e-page", "E2E Page", "page"], ["INSTAGRAM", "e2e-ig", "E2E Instagram", "instagram"]]) {
+      sql(`WITH a AS (INSERT INTO social_accounts (id, workspace_id, provider, provider_user_id, display_name, status, updated_at)
+           VALUES (gen_random_uuid(), '${ws}', '${prov}', 'e2e-user', 'E2E ${prov}', 'ACTIVE', now()) RETURNING id)
+           INSERT INTO social_profiles (id, social_account_id, provider_profile_id, name, profile_type)
+           SELECT gen_random_uuid(), a.id, '${pid}', '${name}', '${type}' FROM a`);
+    }
+    const accts = await api.listAccounts(ws);
+    fbProfile = accts.find((a) => a.provider === "FACEBOOK")?.profiles[0]?.id ?? "";
+    igProfile = accts.find((a) => a.provider === "INSTAGRAM")?.profiles[0]?.id ?? "";
+    expect(fbProfile && igProfile, `profiles missing: ${JSON.stringify(accts)}`);
+    return `${accts.length} accounts listed`;
+  });
+
+  // --- posts, scheduling, calendar -------------------------------------------------
+  await step("create draft post", async () => {
+    const p = await api.createPost(ws, { kind: "text", socialProfileIds: [fbProfile], caption: "e2e draft", draft: true });
+    expect(p.status === "DRAFT", `status ${p.status}`);
+  });
+  await step("create scheduled Instagram post with media", async () => {
+    const at = Math.floor(Date.now() / 1000) + 86400;
+    const p = await api.createPost(ws, { kind: "photos", socialProfileIds: [igProfile], caption: "e2e scheduled", mediaAssetIds: [mediaId], scheduledAt: at });
+    expect(p.status === "SCHEDULED", `status ${p.status}`);
+    scheduledPostId = p.id;
+  });
+  await step("calendar lists the scheduled post", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const cal = await api.calendar(ws, now, now + 7 * 86400);
+    expect(cal.items.some((i) => i.postId === scheduledPostId), "post not on calendar");
+  });
+  await step("calendar reschedule", async () => {
+    const at = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const r = await api.rescheduleCalendarPost(ws, scheduledPostId, at);
+    expect(r.scheduledAt === at, `scheduledAt ${r.scheduledAt}`);
+  });
+  await step("calendar cancel", async () => {
+    const r = await api.cancelCalendarPost(ws, scheduledPostId);
+    expect(r.status === "CANCELED", `status ${r.status}`);
+  });
+  let immediateId = "";
+  await step("publish-now post is processed by the worker", async () => {
+    const p = await api.createPost(ws, { kind: "text", socialProfileIds: [fbProfile], caption: "e2e publish now" });
+    immediateId = p.id;
+    // The seeded account has no provider token, so the worker must record a
+    // clean failure (not crash, not fake success).
+    for (let i = 0; i < 30; i++) {
+      const post = (await api.listPosts(ws)).find((x) => x.id === immediateId);
+      if (post && ["FAILED", "PUBLISHED", "PARTIALLY_PUBLISHED"].includes(post.status)) {
+        expect(post.status === "FAILED", `unexpected status ${post.status}`);
+        return "worker marked it FAILED (no provider token), as expected";
+      }
+      await sleep(2000);
+    }
+    throw new Error("worker did not process the job within 60s");
+  });
+  await step("worker is still running", async () => {
+    const out = execSync(`${COMPOSE} ps --status running --services`, { encoding: "utf8", shell: "/bin/bash" });
+    expect(out.split("\n").includes("worker"), `running services: ${out.trim()}`);
+  });
+  await step("posts list", async () => {
+    const list = await api.listPosts(ws);
+    expect(list.length >= 3, `only ${list.length} posts`);
+    return `${list.length} posts`;
+  });
+
+  // --- analytics -------------------------------------------------------------------
+  await step("analytics overview", async () => void (await api.analytics(ws)));
+  await step("analytics trends", async () => void (await api.analyticsTrends(ws)));
+  await step("analytics refresh", async () => {
+    try {
+      const r = await api.refreshAnalytics(ws);
+      return `refreshed ${r.refreshed}, failed ${r.failed}`;
+    } catch (e) {
+      return `refused cleanly: ${notServerError(e)}`;
+    }
+  });
+
+  // --- auto-reply rules --------------------------------------------------------------
+  await step("auto-reply rule create / toggle / delete", async () => {
+    await api.createRule(ws, { socialProfileId: fbProfile, replyText: "Thanks!", keywords: ["price"], delaySeconds: 0 });
+    const rules = await api.listRules(ws);
+    expect(rules.length === 1, `${rules.length} rules`);
+    await api.toggleRule(ws, rules[0]!.id);
+    const after = await api.listRules(ws);
+    expect(after[0]!.enabled !== rules[0]!.enabled, "toggle had no effect");
+    await api.deleteRule(ws, rules[0]!.id);
+    expect((await api.listRules(ws)).length === 0, "rule not deleted");
+  });
+
+  // --- members ------------------------------------------------------------------------
+  await step("members: list, invite, revoke", async () => {
+    const members = await api.listMembers(ws);
+    expect(members.some((m) => m.isOwner), "no owner listed");
+    const inv = await api.invite(ws, "e2e-member@example.com", "EDITOR");
+    expect((await api.listInvites(ws)).some((i) => i.id === inv.id), "invite not listed");
+    await api.revokeInvite(ws, inv.id);
+    expect(!(await api.listInvites(ws)).some((i) => i.id === inv.id), "invite not revoked");
+  });
+
+  // --- billing ------------------------------------------------------------------------
+  await step("billing: plans", async () => {
+    const plans = await api.plans();
+    expect(plans.length > 0, "no plans");
+    return plans.map((p) => p.code).join(", ");
+  });
+  for (const gw of ["stripe", "paypal", "payway"]) {
+    await step(`billing: ${gw} checkout without keys fails cleanly`, async () => {
+      const plans = await api.plans();
+      const paid = plans.find((p) => p.priceCents > 0) ?? plans[0]!;
+      try {
+        await api.checkoutWith(ws, paid.code, gw);
+        return "checkout created";
+      } catch (e) {
+        return notServerError(e);
+      }
+    });
+  }
+
+  // --- admin ----------------------------------------------------------------------------
+  await step("admin overview", async () => {
+    const o = await api.adminOverview();
+    return `${o.totals.users} users, ${o.totals.posts} posts`;
+  });
+  await step("admin users / workspaces / reconciliation", async () => {
+    await api.adminUsers();
+    await api.adminWorkspaces();
+    await api.adminReconciliation();
+  });
+  await step("admin settings save → OAuth connect uses them", async () => {
+    await api.adminSettingsSave({ META_APP_ID: "1234567890", META_APP_SECRET: "s", GOOGLE_CLIENT_ID: "g-client", GOOGLE_CLIENT_SECRET: "s", TIKTOK_CLIENT_KEY: "tt-key", TIKTOK_CLIENT_SECRET: "s" });
+    const st = await api.adminSettings();
+    expect(st.find((s) => s.key === "META_APP_ID")?.configured, "setting not saved");
+    expect(!st.some((s) => s.secret && s.value), "a secret value was returned to the browser");
+    const fb = await api.connectFacebook(ws);
+    expect(fb.authorizeUrl.includes("client_id=1234567890"), fb.authorizeUrl);
+    const yt = await api.connectYouTube(ws);
+    expect(yt.authorizeUrl.includes("g-client"), yt.authorizeUrl);
+    const tt = await api.connectTikTok(ws);
+    expect(tt.authorizeUrl.includes("tt-key"), tt.authorizeUrl);
+    await api.adminSettingsSave({ META_APP_ID: "", META_APP_SECRET: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", TIKTOK_CLIENT_KEY: "", TIKTOK_CLIENT_SECRET: "" });
+  });
+
+  // --- a second, non-admin user ------------------------------------------------------------
+  await step("non-admin user is refused admin access", async () => {
+    const t = await api.register({ name: "E2E User", email: "e2e-user2@example.com", password: PASSWORD });
+    const r = await raw("/admin/overview", {}, t.accessToken);
+    expect(r.status === 403, `expected 403, got ${r.status}`);
+  });
+
+  // --- cleanup ------------------------------------------------------------------------------
+  await step("media delete", async () => {
+    await api.deleteMedia(ws, mediaId);
+    expect(!(await api.listMedia(ws)).some((m) => m.id === mediaId && m.status !== "DELETED"), "still listed");
+  });
+  await step("logout revokes the refresh token", async () => {
+    const refreshToken = localStorage.getItem("sf_refresh");
+    const r = await raw("/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) }, auth.access);
+    expect(r.status < 300, `logout status ${r.status}`);
+    const again = await raw("/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken }) });
+    expect(again.status === 401, `refresh after logout: ${again.status}`);
+  });
+
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} passed`);
+  if (failed.length) {
+    console.log("\nFailures:");
+    for (const f of failed) console.log(`  - ${f.name}: ${f.detail}`);
+    process.exit(1);
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
