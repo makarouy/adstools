@@ -234,6 +234,7 @@ export const api = {
   acceptInvite: (token: string) =>
     request<{ workspaceId: string; role: string }>(`/invites/accept`, { method: "POST", body: JSON.stringify({ token }) }),
   // admin (platform operators)
+  isAdmin: () => request<{ admin: boolean }>(`/admin/access`).then((r) => !!r.admin).catch(() => false),
   adminOverview: () =>
     request<{
       totals: { users: number; workspaces: number; posts: number; payingCustomers: number; revenueCents: number };
@@ -244,7 +245,9 @@ export const api = {
   adminUsers: () =>
     request<{ id: string; name: string; email: string; status: string; isPlatformAdmin: boolean; emailVerified: boolean; twoFactor: boolean; workspaces: number; createdAt: string }[]>(`/admin/users`),
   adminWorkspaces: () =>
-    request<{ id: string; name: string; slug: string; members: number; posts: number; accounts: number; createdAt: string }[]>(`/admin/workspaces`),
+    request<{ id: string; name: string; slug: string; members: number; posts: number; accounts: number; createdAt: string; plan: string }[]>(`/admin/workspaces`),
+  adminSetWorkspacePlan: (workspaceId: string, planCode: string) =>
+    request<{ workspaceId: string; plan: string }>(`/admin/workspaces/${workspaceId}/plan`, { method: "PUT", body: JSON.stringify({ planCode }) }),
   adminReconciliation: () =>
     request<{
       jobId: string; status: string; phase: string | null; providerContainerId: string | null;

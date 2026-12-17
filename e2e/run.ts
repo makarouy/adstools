@@ -49,7 +49,8 @@ function expect(cond: unknown, msg: string): asserts cond {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function sql(q: string): string {
-  return execSync(`${COMPOSE} exec -T postgres psql -U "\${POSTGRES_USER:-socialflow}" -d "\${POSTGRES_DB:-socialflow}" -tAc ${JSON.stringify(q)}`, {
+  const oneLine = q.replace(/\s+/g, " ").trim();
+  return execSync(`${COMPOSE} exec -T postgres psql -U "\${POSTGRES_USER:-socialflow}" -d "\${POSTGRES_DB:-socialflow}" -tAc ${JSON.stringify(oneLine)}`, {
     encoding: "utf8",
     shell: "/bin/bash",
   }).trim();
@@ -116,6 +117,15 @@ async function main() {
     ws = list[0]!.id;
     auth.workspace = ws;
     return `${list.length} workspace(s)`;
+  });
+  await step("admin: put the workspace on the Business plan", async () => {
+    const r = await api.adminSetWorkspacePlan(ws, "business");
+    expect(r.plan === "business", JSON.stringify(r));
+    const listed = (await api.adminWorkspaces()).find((w) => w.id === ws);
+    expect(listed?.plan === "business", `admin list shows plan ${listed?.plan}`);
+  });
+  await step("admin link check: admin sees it", async () => {
+    expect(await api.isAdmin(), "isAdmin() returned false for the admin");
   });
   await step("expired access token is renewed automatically", async () => {
     localStorage.setItem("sf_access", "expired.token.value");
@@ -187,6 +197,18 @@ async function main() {
     igProfile = accts.find((a) => a.provider === "INSTAGRAM")?.profiles[0]?.id ?? "";
     expect(fbProfile && igProfile, `profiles missing: ${JSON.stringify(accts)}`);
     return `${accts.length} accounts listed`;
+  });
+
+  // --- bad input is a client error, never a 500 ---------------------------------------
+  await step("malformed ids are rejected with 400, not 500", async () => {
+    try {
+      await api.createPost(ws, { kind: "text", socialProfileIds: ["not-a-uuid"], caption: "x" });
+      throw new Error("accepted a malformed id");
+    } catch (e) {
+      notServerError(e);
+    }
+    const r = await raw(`/workspaces/${ws}/posts/not-a-uuid`, {}, auth.access);
+    expect(r.status === 400 || r.status === 404, `GET bad post id → ${r.status}`);
   });
 
   // --- posts, scheduling, calendar -------------------------------------------------
@@ -322,6 +344,8 @@ async function main() {
     const t = await api.register({ name: "E2E User", email: "e2e-user2@example.com", password: PASSWORD });
     const r = await raw("/admin/overview", {}, t.accessToken);
     expect(r.status === 403, `expected 403, got ${r.status}`);
+    const access = await raw("/admin/access", {}, t.accessToken);
+    expect(access.status === 403, `admin link check for non-admin → ${access.status}`);
   });
 
   // --- cleanup ------------------------------------------------------------------------------

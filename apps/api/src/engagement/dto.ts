@@ -5,13 +5,14 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
 } from "class-validator";
 
 export class CreateRuleDto {
-  @IsString()
+  @IsUUID("all")
   socialProfileId!: string;
 
   @IsString() @MaxLength(8000)
@@ -28,7 +29,7 @@ export class CreateRuleDto {
 }
 
 export class ReplyDto {
-  @IsString()
+  @IsUUID("all")
   socialProfileId!: string;
 
   @IsString()

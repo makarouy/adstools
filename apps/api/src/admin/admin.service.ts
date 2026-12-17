@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { PLAN_CATALOG } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
@@ -71,12 +72,45 @@ export class AdminService {
       take: Math.min(limit, 200),
       select: {
         id: true, name: true, slug: true, createdAt: true,
+        entitlements: { select: { featureKey: true, limitValue: true, enabled: true } },
         _count: { select: { members: true, posts: true, socialAccounts: true } },
       },
     });
     return ws.map((w) => ({
       id: w.id, name: w.name, slug: w.slug, createdAt: w.createdAt,
       members: w._count.members, posts: w._count.posts, accounts: w._count.socialAccounts,
+      plan: this.planOf(w.entitlements),
     }));
+  }
+
+  /** Which catalog plan a workspace's entitlements match, or "custom". */
+  private planOf(ents: { featureKey: string; limitValue: number | null; enabled: boolean }[]): string {
+    const have = new Map(ents.map((e) => [e.featureKey, e.enabled ? e.limitValue : 0]));
+    const match = PLAN_CATALOG.find((p) =>
+      p.features.every((f) => have.has(f.key) && have.get(f.key) === (f.limit === null || f.limit > 0 ? f.limit : 0)),
+    );
+    return match?.code ?? "custom";
+  }
+
+  /**
+   * Put a workspace on a catalog plan without a payment (comp / owner's own
+   * workspace / manual invoice). Applies the plan's entitlements exactly like a
+   * successful checkout does.
+   */
+  async setWorkspacePlan(workspaceId: string, planCode: string) {
+    const plan = PLAN_CATALOG.find((p) => p.code === planCode);
+    if (!plan) throw new BadRequestException(`Unknown plan: ${planCode}`);
+    const ws = await this.prisma.workspace.findUnique({ where: { id: workspaceId } });
+    if (!ws) throw new NotFoundException("Workspace not found");
+    await this.prisma.$transaction(
+      plan.features.map((f) =>
+        this.prisma.entitlement.upsert({
+          where: { workspaceId_featureKey: { workspaceId, featureKey: f.key } },
+          create: { workspaceId, featureKey: f.key, limitValue: f.limit, enabled: f.limit === null || f.limit > 0 },
+          update: { limitValue: f.limit, enabled: f.limit === null || f.limit > 0 },
+        }),
+      ),
+    );
+    return { workspaceId, plan: plan.code };
   }
 }

@@ -204,12 +204,32 @@ export default function AdminPage() {
       <h2 style={{ fontSize: 16 }}>Workspaces</h2>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead><tr>{["Name", "Slug", "Members", "Posts", "Accounts", "Created"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Name", "Slug", "Plan", "Members", "Posts", "Accounts", "Created"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
           <tbody>
             {workspaces.map((w) => (
               <tr key={w.id} style={{ borderTop: "1px solid #e2e8f0" }}>
                 <td style={{ padding: "6px 8px" }}>{w.name}</td>
                 <td style={{ padding: "6px 8px" }} className="mini">{w.slug}</td>
+                <td style={{ padding: "6px 8px" }}>
+                  <select
+                    aria-label={`Plan for ${w.name}`}
+                    value={w.plan}
+                    onChange={async (e) => {
+                      const planCode = e.target.value;
+                      try {
+                        await api.adminSetWorkspacePlan(w.id, planCode);
+                        setWorkspaces((list) => list.map((x) => (x.id === w.id ? { ...x, plan: planCode } : x)));
+                      } catch (err) {
+                        setError(err instanceof ApiError ? err.message : "Couldn't change the plan");
+                      }
+                    }}
+                  >
+                    {w.plan === "custom" && <option value="custom" disabled>Custom</option>}
+                    <option value="free">Free</option>
+                    <option value="pro">Pro</option>
+                    <option value="business">Business</option>
+                  </select>
+                </td>
                 <td style={{ padding: "6px 8px" }}>{w.members}</td>
                 <td style={{ padding: "6px 8px" }}>{w.posts}</td>
                 <td style={{ padding: "6px 8px" }}>{w.accounts}</td>

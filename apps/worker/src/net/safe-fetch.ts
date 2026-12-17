@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
@@ -27,6 +28,23 @@ export class UnsafeUrlError extends Error {}
 export class DownloadError extends Error {}
 
 const MAX_REDIRECTS = 5;
+
+/**
+ * A `lookup` for http(s).request that always answers with the pre-validated
+ * IP. Node >= 20 calls lookup with `{ all: true }` (happy-eyeballs) and then
+ * expects an array of addresses, so answer in whichever form was asked for.
+ */
+function pinnedLookup(ip: string) {
+  const family = isIP(ip) === 6 ? 6 : 4;
+  return (
+    _hostname: string,
+    options: { all?: boolean } | number | undefined,
+    cb: (err: NodeJS.ErrnoException | null, address: string | { address: string; family: number }[], family?: number) => void,
+  ) => {
+    if (typeof options === "object" && options?.all) cb(null, [{ address: ip, family }]);
+    else cb(null, ip, family);
+  };
+}
 
 async function resolveAndValidate(hostname: string): Promise<string> {
   if (isForbiddenHostname(hostname)) {
@@ -84,7 +102,7 @@ export async function safeDownload(
         {
           method: "GET",
           // Pin to the validated IP; keep SNI/Host as the hostname.
-          lookup: (_h, _o, cb) => cb(null, pinnedIp, u.hostname.includes(":") ? 6 : 4),
+          lookup: pinnedLookup(pinnedIp) as never,
           servername: u.protocol === "https:" ? u.hostname : undefined,
           headers: { "User-Agent": "adstools-Importer/1.0", Accept: "*/*" },
           signal: AbortSignal.timeout(120_000),
@@ -148,7 +166,7 @@ export async function safeFetchJson(rawUrl: string): Promise<unknown> {
       u,
       {
         method: "GET",
-        lookup: (_h, _o, cb) => cb(null, pinnedIp, u.hostname.includes(":") ? 6 : 4),
+        lookup: pinnedLookup(pinnedIp) as never,
         servername: u.protocol === "https:" ? u.hostname : undefined,
         headers: { "User-Agent": "adstools-Importer/1.0", Accept: "application/json" },
         signal: AbortSignal.timeout(20_000),

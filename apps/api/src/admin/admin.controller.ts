@@ -30,6 +30,12 @@ export class AdminController {
     return this.settings.status();
   }
 
+  /** 200 for platform admins, 403 otherwise (used to show the Admin link). */
+  @Get("access")
+  access() {
+    return { admin: true };
+  }
+
   @Get("overview")
   overview() {
     return this.admin.overview();
@@ -43,6 +49,11 @@ export class AdminController {
   @Get("workspaces")
   workspaces() {
     return this.admin.listWorkspaces();
+  }
+
+  @Put("workspaces/:workspaceId/plan")
+  setPlan(@Param("workspaceId") workspaceId: string, @Body() body: { planCode?: string }) {
+    return this.admin.setWorkspacePlan(workspaceId, String(body?.planCode ?? ""));
   }
 
   /* ----- fleet-wide reconciliation (platform admin) ----- */

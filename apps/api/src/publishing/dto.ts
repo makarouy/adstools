@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   MaxLength,
   Min,
   ValidateNested,
@@ -39,7 +40,7 @@ export class CreatePostDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(50)
-  @IsString({ each: true })
+  @IsUUID("all", { each: true })
   socialProfileIds!: string[];
 
   @IsOptional() @IsString() @MaxLength(60_000)
@@ -54,7 +55,7 @@ export class CreatePostDto {
   @IsOptional() @IsIn(CTA_TYPES)
   cta?: (typeof CTA_TYPES)[number];
 
-  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsUUID("all", { each: true })
   mediaAssetIds?: string[];
 
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(5)

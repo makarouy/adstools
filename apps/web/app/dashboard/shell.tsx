@@ -19,9 +19,11 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
   ];
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
   const [current, setCurrent] = useState<string>("");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     setCurrent(auth.workspace ?? "");
+    api.isAdmin().then(setIsAdmin);
     api.listWorkspaces().then((ws) => setWorkspaces(ws.map((w) => ({ id: w.id, name: w.name })))).catch(() => undefined);
   }, []);
 
@@ -48,7 +50,7 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
           </select>
         )}
         <nav>
-          {links.map(([label, href]) => (
+          {(isAdmin ? [...links, ["Admin", "/admin"] as [string, string]] : links).map(([label, href]) => (
             <a
               key={href}
               href={href}
