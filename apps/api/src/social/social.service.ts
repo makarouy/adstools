@@ -500,13 +500,24 @@ export class SocialService {
       where: { id: accountId, workspaceId },
     });
     if (!account) throw new NotFoundException("Account not found");
+    // Instagram profiles discovered through Facebook depend on the same
+    // Page authorization. Disconnecting that Facebook identity revokes both.
+    const related = await this.prisma.socialAccount.findMany({
+      where: {
+        workspaceId,
+        providerUserId: account.providerUserId,
+        provider: account.provider === "FACEBOOK" ? { in: ["FACEBOOK", "INSTAGRAM"] } : account.provider,
+      },
+      select: { id: true },
+    });
+    const ids = related.map((item) => item.id);
     await this.prisma.$transaction([
-      this.prisma.socialAccount.update({
-        where: { id: account.id },
+      this.prisma.socialAccount.updateMany({
+        where: { id: { in: ids } },
         data: { status: "REVOKED", tokenCiphertext: null, refreshCiphertext: null, tokenExpiresAt: null },
       }),
       this.prisma.socialProfile.updateMany({
-        where: { socialAccountId: account.id },
+        where: { socialAccountId: { in: ids } },
         data: { metadata: {} },
       }),
     ]);
