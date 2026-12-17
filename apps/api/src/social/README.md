@@ -8,10 +8,9 @@ OAuth connection flows are implemented for:
 
 Provider access tokens and refresh tokens are encrypted at rest. YouTube and TikTok access tokens are refreshed on demand by the publishing worker before publishing; a separate periodic refresh job is not required for the current publish path.
 
-OAuth state is currently held in an in-process, 10-minute cache. Run a single API instance until state storage is moved to a shared durable store; otherwise a callback routed to a different API replica will be rejected.
+OAuth state is stored as a SHA-256 hash in PostgreSQL with a 10-minute expiry. Callback consumption uses an atomic update so a state can be used only once across API replicas. Expired rows are cleaned when new OAuth states are created.
 
 Remaining integration work:
-- Add durable shared OAuth state storage and one-time state consumption.
 - Add Meta deauthorization / data deletion webhook handling.
 - Add account-level permission and capability diagnostics, including clear reconnect guidance for revoked or expired grants.
 - Complete provider app-review, redirect URI, permission, and production credential configuration.
