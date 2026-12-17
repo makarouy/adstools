@@ -143,6 +143,9 @@ export class PublishingService {
       cardCount: dto.cards?.length ?? 0,
     });
     for (const profile of profiles) {
+      if (!PUBLISHABLE.has(profile.socialAccount.provider)) {
+        throw new BadRequestException(`Publishing to ${profile.socialAccount.provider} is not implemented yet.`);
+      }
       const provider = profile.socialAccount.provider as PublishingPlatform;
       const validation = validateFormatCapability(provider, publishingFormat, mediaTypes);
       if (!validation.ok) {
