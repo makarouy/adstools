@@ -13,7 +13,7 @@ import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
 import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
-import { facebookPageEligibility, instagramEligibility, youtubeEligibility, type Eligibility, type MetaScopeView } from "./eligibility";
+import { facebookPageEligibility, instagramEligibility, tiktokEligibility, youtubeEligibility, type Eligibility, type MetaScopeView } from "./eligibility";
 
 /**
  * OAuth state is a random browser-visible token. Only its SHA-256 hash is
@@ -720,6 +720,7 @@ export class SocialService {
     let granularScopes: { scope: string; targetIds: string[] | null }[] = [];
     let diagnosticError: string | null = null;
     let youtubeRefresh: Promise<{ accessToken: string; scope?: string }> | null = null;
+    let tiktokRefresh: Promise<{ accessToken: string; scope?: string }> | null = null;
 
     if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") {
       const [appId, appSecret] = await Promise.all([
@@ -766,9 +767,18 @@ export class SocialService {
         diagnosticError = "Google token refresh failed; see the channel checks below.";
       }
     } else if (account.provider === "TIKTOK") {
-      granted = account.providerScopes;
-      validity = account.status === "ACTIVE" && account.tokenCiphertext ? "unknown" : "invalid";
-      if (!checkedAt) diagnosticError = "Provider did not return a granted-scope list during OAuth. Reconnect may be needed to refresh scope metadata.";
+      tiktokRefresh = this.refreshTikTokForDiagnostics(account);
+      const r = await tiktokRefresh.catch(() => null);
+      if (r?.scope) {
+        granted = r.scope.split(/[,\s]+/).filter(Boolean);
+        checkedAt = new Date();
+        validity = "valid";
+        await this.prisma.socialAccount.update({ where: { id: account.id }, data: { providerScopes: granted, scopesCheckedAt: checkedAt } });
+      } else {
+        granted = account.providerScopes;
+        validity = r ? "valid" : account.refreshCiphertext ? "unknown" : "invalid";
+        if (!r) diagnosticError = "TikTok token refresh failed; see the account checks below.";
+      }
     }
 
     const required = requested;
@@ -826,6 +836,31 @@ export class SocialService {
             getVideoStatuses: youtube.getVideoStatuses,
           },
         );
+      } else if (account.provider === "TIKTOK") {
+        const rejected = await this.prisma.publishJob.findFirst({
+          where: { postTarget: { socialProfileId: profile.id }, lastError: { contains: "unaudited_client" } },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, createdAt: true },
+        });
+        const published = rejected
+          ? await this.prisma.publishingResult.findFirst({
+            where: { providerPostId: { not: null }, publishedAt: { gt: rejected.createdAt }, publishJob: { postTarget: { socialProfileId: profile.id } } },
+            select: { id: true },
+          })
+          : null;
+        const refresh = tiktokRefresh;
+        eligibility = await tiktokEligibility(
+          {
+            accountActive,
+            hasRefreshToken: Boolean(account.refreshCiphertext),
+            appAudited: /^(yes|true|1)$/i.test((await this.settings.get("TIKTOK_APP_AUDITED")) ?? ""),
+            lastUnauditedRejection: Boolean(rejected && !published),
+          },
+          {
+            refresh: () => refresh ?? Promise.reject(new Error("TikTok is not configured")),
+            queryCreatorPostingInfo: tiktok.queryCreatorPostingInfo,
+          },
+        );
       }
       if (eligibility) await this.storeEligibilitySnapshot(profile.id, eligibility);
       return {
@@ -862,7 +897,7 @@ export class SocialService {
         ? "Meta scopes are inspected live through debug_token. Each profile's eligibility is checked live: Page token, linked Instagram professional account, per-account permission targets, and Instagram's content_publishing_limit endpoint. Page tasks come from the last connection's /me/accounts snapshot."
         : account.provider === "YOUTUBE"
           ? "YouTube scopes come live from Google's token refresh. Channel status (channels.list part=status) and the visibility of the last adstools upload (videos.list part=status) are checked live."
-          : "Scopes are the list returned by the OAuth token exchange and are not a live provider-side revalidation.",
+          : "TikTok scopes come live from the token refresh. Posting restrictions, privacy options and maximum duration come live from creator_info. Whether the app passed TikTok's audit can't be read from TikTok's API; it comes from the TIKTOK_APP_AUDITED setting and the last TikTok rejection.",
     };
   }
 
@@ -877,6 +912,24 @@ export class SocialService {
       where: { id: account.id },
       data: {
         tokenCiphertext: encryptSecret(tokens.accessToken, key),
+        tokenExpiresAt: tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null,
+      },
+    });
+    return { accessToken: tokens.accessToken, scope: tokens.scope };
+  }
+
+  /** Same token handling as analytics (TikTok rotates refresh tokens, so store both). */
+  private async refreshTikTokForDiagnostics(account: { id: string; refreshCiphertext: string | null }): Promise<{ accessToken: string; scope?: string }> {
+    if (!account.refreshCiphertext) throw new Error("No refresh token stored");
+    const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
+    if (!clientKey || !clientSecret) throw new Error("TikTok is not configured");
+    const key = loadConfig().tokenEncryptionKey;
+    const tokens = await tiktok.refreshAccessToken({ clientKey, clientSecret, refreshToken: decryptSecret(account.refreshCiphertext, key) });
+    await this.prisma.socialAccount.update({
+      where: { id: account.id },
+      data: {
+        tokenCiphertext: encryptSecret(tokens.accessToken, key),
+        refreshCiphertext: tokens.refreshToken ? encryptSecret(tokens.refreshToken, key) : undefined,
         tokenExpiresAt: tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null,
       },
     });

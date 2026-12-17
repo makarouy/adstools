@@ -12,6 +12,7 @@ export const SETTING_KEYS = [
   { key: "GOOGLE_CLIENT_SECRET", group: "YouTube", secret: true },
   { key: "TIKTOK_CLIENT_KEY", group: "TikTok", secret: false },
   { key: "TIKTOK_CLIENT_SECRET", group: "TikTok", secret: true },
+  { key: "TIKTOK_APP_AUDITED", group: "TikTok", secret: false },
   { key: "STRIPE_SECRET_KEY", group: "Billing — Stripe", secret: true },
   { key: "STRIPE_WEBHOOK_SECRET", group: "Billing — Stripe", secret: true },
   { key: "PAYPAL_CLIENT_ID", group: "Billing — PayPal", secret: false },
@@ -79,6 +80,10 @@ export class SettingsService {
     };
     if (key === "META_OPTIONAL_SCOPES") return scopeHint("META");
     if (key === "TIKTOK_OPTIONAL_SCOPES") return scopeHint("TIKTOK");
+    if (key === "TIKTOK_APP_AUDITED") {
+      return 'Set to "yes" only after TikTok approves your app in the Content Posting API audit. TikTok\'s API has no way to read this, so diagnostics rely on it. ' +
+        "Until then TikTok limits the app to private (SELF_ONLY) posts, to private accounts, and to 5 posting users per 24 hours.";
+    }
     return null;
   }
 

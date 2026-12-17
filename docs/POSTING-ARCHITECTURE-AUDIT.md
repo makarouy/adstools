@@ -143,6 +143,31 @@ Checks now carry `blocking?: boolean`. Informational checks are shown but never 
 
 Tests: `apps/api/test/youtube-eligibility.test.ts` (9, mocked deps); `packages/shared/test/youtube.test.ts` +3 (channel status, video statuses, invalid_grant); e2e step "YouTube channel without a refresh token can't publish and says to reconnect".
 
+### Phase 4 — TikTok account diagnostics (done)
+
+`tiktokEligibility` runs from the same diagnostics button for TikTok accounts:
+
+| Check | Source | Effect |
+| --- | --- | --- |
+| TikTok access | refresh-token grant; `invalid_grant` → fail + reconnect; other errors → unknown. TikTok rotates refresh tokens, so the new one is stored (same as analytics) | blocking |
+| Permissions | the `scope` TikTok returns with the refresh; `user.info.basic` and `video.publish` must be present; also stored as `providerScopes` | blocking |
+| Posting status | `POST /v2/post/publish/creator_info/query/`. `spam_risk_user_banned_from_posting` / `scope_not_authorized` / `access_token_invalid` fail; `spam_risk_too_many_posts` / `reached_active_user_cap` warn; anything else → unknown | blocking |
+| Privacy options | `privacy_level_options` (`FOLLOWER_OF_CREATOR` ⇒ private account, `PUBLIC_TO_EVERYONE` ⇒ public) | informational |
+| App review | see below | blocking only when TikTok would block |
+| Longest video | `max_video_post_duration_sec` | informational |
+| Interactions | `comment_disabled` / `duet_disabled` / `stitch_disabled` | informational |
+
+**App audit.** TikTok's API cannot report whether a client passed the Content Posting API audit. adstools therefore does not guess. The operator declares it with the new `TIKTOK_APP_AUDITED` setting (Admin → Integrations, default not audited), and diagnostics combine it with live evidence:
+- not audited + public account → **fail**. TikTok blocks this at init with `unaudited_client_can_only_post_to_private_accounts`; fix: make the account private, or complete the audit;
+- not audited + private account → informational warning: posts stay `SELF_ONLY`, at most 5 posting users per 24 hours;
+- marked audited, but the last TikTok job for this profile failed with the unaudited code and nothing has published since → warning that the setting looks wrong.
+
+Publishing is unchanged and still always `SELF_ONLY`; no restriction is bypassed. Offering public TikTok privacy needs both the audit and TikTok's required posting UX, which is out of scope.
+
+**Error text.** TikTok errors now end with TikTok's code, e.g. `… (unaudited_client_can_only_post_to_private_accounts)`, and the documented restriction codes get plain-language text. Before, only TikTok's generic message ("Please review our integration guidelines…") was stored in `lastError`, so a job's failure reason could not be identified.
+
+Tests: `apps/api/test/tiktok-eligibility.test.ts` (7), `packages/shared/test/tiktok.test.ts` +2 (creator_info mapping, code-bearing errors), and the e2e step now covers TikTok too.
+
 ## Verification status
 
 The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.

@@ -352,3 +352,121 @@ export async function youtubeEligibility(
   }
   return summarize(checks);
 }
+
+/* --------------------------------- TikTok --------------------------------- */
+
+export interface TikTokEligibilityDeps {
+  /** Mint an access token from the stored refresh token; `scope` = TikTok's granted scopes (comma-separated). */
+  refresh(): Promise<{ accessToken: string; scope?: string }>;
+  queryCreatorPostingInfo(accessToken: string): Promise<{
+    username: string | null; nickname: string | null; privacyLevelOptions: string[];
+    commentDisabled: boolean | null; duetDisabled: boolean | null; stitchDisabled: boolean | null; maxVideoPostDurationSec: number | null;
+  }>;
+}
+
+const TIKTOK_REQUIRED = ["user.info.basic", "video.publish"];
+const AUDIT_FIX = "The app owner completes TikTok's Content Posting API audit, then sets TIKTOK_APP_AUDITED=yes in Admin → Integrations.";
+
+/**
+ * Can this TikTok account receive posts from adstools? Live checks: token
+ * refresh + granted scopes, and creator_info (posting restrictions, privacy
+ * options, max duration). Whether the app passed TikTok's audit can't be read
+ * from any API, so it comes from the operator setting `appAudited`, combined
+ * with the account's live privacy and the last recorded TikTok rejection.
+ * adstools never works around the unaudited-app restrictions.
+ */
+export async function tiktokEligibility(
+  input: { accountActive: boolean; hasRefreshToken: boolean; appAudited: boolean; lastUnauditedRejection: boolean },
+  deps: TikTokEligibilityDeps,
+): Promise<Eligibility> {
+  const checks: EligibilityCheck[] = [];
+  if (!input.accountActive || !input.hasRefreshToken) {
+    checks.push({ id: "connection", label: "Connection", status: "fail", detail: input.accountActive ? "No refresh token is stored, so adstools can't get access later." : "This account is disconnected.", fix: RECONNECT });
+    return summarize(checks);
+  }
+
+  let token: { accessToken: string; scope?: string };
+  try {
+    token = await deps.refresh();
+    checks.push({ id: "connection", label: "TikTok access", status: "pass", detail: "TikTok issued a fresh access token." });
+  } catch (e) {
+    const code = (e as { code?: string })?.code;
+    const revoked = code === "invalid_grant" || /invalid_grant|refresh_token/i.test(errMsg(e));
+    checks.push({
+      id: "connection", label: "TikTok access", status: revoked ? "fail" : "unknown",
+      detail: revoked ? "TikTok says the refresh token is expired or revoked." : `Couldn't refresh access: ${errMsg(e)}`,
+      fix: revoked ? RECONNECT : "Try again later.",
+    });
+    return summarize(checks);
+  }
+
+  const granted = token.scope ? token.scope.split(/[,\s]+/).filter(Boolean) : null;
+  if (granted === null) {
+    checks.push({ id: "permissions", label: "Permissions", status: "unknown", detail: "TikTok didn't return the granted scopes." });
+  } else {
+    const missing = TIKTOK_REQUIRED.filter((s) => !granted.includes(s));
+    checks.push(missing.length
+      ? { id: "permissions", label: "Permissions", status: "fail", detail: `Not granted: ${missing.join(", ")}.`, fix: REFRESH }
+      : { id: "permissions", label: "Permissions", status: "pass", detail: `Granted: ${granted.join(", ")}.` });
+  }
+
+  let info: Awaited<ReturnType<TikTokEligibilityDeps["queryCreatorPostingInfo"]>> | null = null;
+  try {
+    info = await deps.queryCreatorPostingInfo(token.accessToken);
+    checks.push({ id: "creator", label: "Posting status", status: "pass", detail: `TikTok allows ${info.nickname ?? info.username ?? "this creator"} to post right now.` });
+  } catch (e) {
+    const code = (e as { code?: string })?.code ?? "";
+    const known: Record<string, EligibilityCheck> = {
+      spam_risk_user_banned_from_posting: { id: "creator", label: "Posting status", status: "fail", detail: "TikTok has banned this account from making new posts.", fix: "Resolve it with TikTok in the TikTok app; adstools can't change this." },
+      spam_risk_too_many_posts: { id: "creator", label: "Posting status", status: "warn", detail: "This account reached TikTok's daily posting limit for API posts.", fix: "Wait until tomorrow; scheduled posts will be retried." },
+      reached_active_user_cap: { id: "creator", label: "Posting status", status: "warn", detail: "The app reached TikTok's daily limit of active posting users.", fix: input.appAudited ? "Try again tomorrow." : `Try again tomorrow. Unaudited apps are limited to 5 posting users per 24 hours. ${AUDIT_FIX}` },
+      scope_not_authorized: { id: "creator", label: "Posting status", status: "fail", detail: "The token doesn't include video.publish.", fix: REFRESH },
+      access_token_invalid: { id: "creator", label: "Posting status", status: "fail", detail: "TikTok rejected the access token.", fix: RECONNECT },
+    };
+    checks.push(known[code] ?? { id: "creator", label: "Posting status", status: "unknown", detail: `Couldn't read posting status: ${errMsg(e)}`, fix: "Try again later." });
+  }
+
+  if (info) {
+    const opts = info.privacyLevelOptions;
+    const isPrivate = opts.includes("FOLLOWER_OF_CREATOR") ? true : opts.includes("PUBLIC_TO_EVERYONE") ? false : null;
+    checks.push({
+      id: "privacy_options", label: "Privacy options", status: "pass", blocking: false,
+      detail: `${isPrivate === true ? "Private account" : isPrivate === false ? "Public account" : "Account"}; TikTok offers: ${opts.join(", ") || "none"}. adstools posts as Only me (SELF_ONLY).`,
+    });
+    if (input.appAudited) {
+      checks.push({
+        id: "app_audit", label: "App review", status: input.lastUnauditedRejection ? "warn" : "pass",
+        detail: input.lastUnauditedRejection
+          ? "Marked as audited, but TikTok's last response for this account said the app is unaudited."
+          : "The operator marked this app as approved in TikTok's audit.",
+        fix: input.lastUnauditedRejection ? "Confirm the audit status in the TikTok developer portal and correct TIKTOK_APP_AUDITED." : undefined,
+      });
+    } else if (isPrivate === false) {
+      checks.push({
+        id: "app_audit", label: "App review", status: "fail",
+        detail: "This app hasn't passed TikTok's audit, and TikTok blocks unaudited apps from posting to public accounts (unaudited_client_can_only_post_to_private_accounts).",
+        fix: `Set the TikTok account to private, or: ${AUDIT_FIX}`,
+      });
+    } else if (isPrivate === null && input.lastUnauditedRejection) {
+      checks.push({
+        id: "app_audit", label: "App review", status: "fail",
+        detail: "TikTok rejected the last post because this app is unaudited and the account wasn't private.",
+        fix: `Set the TikTok account to private, or: ${AUDIT_FIX}`,
+      });
+    } else {
+      checks.push({
+        id: "app_audit", label: "App review", status: "warn", blocking: false,
+        detail: "Unaudited app: posts stay private (SELF_ONLY), the account must stay private, and at most 5 users can post per 24 hours.",
+        fix: AUDIT_FIX,
+      });
+    }
+    if (info.maxVideoPostDurationSec != null) {
+      checks.push({ id: "max_duration", label: "Longest video", status: "pass", blocking: false, detail: `TikTok accepts videos up to ${info.maxVideoPostDurationSec} seconds from this account.` });
+    }
+    const off = [info.commentDisabled && "comments", info.duetDisabled && "Duet", info.stitchDisabled && "Stitch"].filter(Boolean);
+    if (off.length) {
+      checks.push({ id: "interactions", label: "Interactions", status: "warn", blocking: false, detail: `Turned off in this account's settings: ${off.join(", ")}.` });
+    }
+  }
+  return summarize(checks);
+}

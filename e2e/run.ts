@@ -292,18 +292,20 @@ async function main() {
     return "both report can't publish, with reasons and fixes; snapshot stored";
   });
 
-  await step("diagnostics: YouTube channel without a refresh token can't publish and says to reconnect", async () => {
-    sql(`WITH a AS (INSERT INTO social_accounts (id, workspace_id, provider, provider_user_id, display_name, status, updated_at)
-         VALUES (gen_random_uuid(), '${ws}', 'YOUTUBE', 'e2e-google', 'E2E YouTube', 'ACTIVE', now()) RETURNING id)
-         INSERT INTO social_profiles (id, social_account_id, provider_profile_id, name, profile_type)
-         SELECT gen_random_uuid(), a.id, 'UCe2e', 'E2E Channel', 'channel' FROM a`);
-    const a = (await api.listAccounts(ws)).find((x) => x.provider === "YOUTUBE")!;
-    const d = await api.accountDiagnostics(ws, a.id);
-    const e = d.profiles[0]?.eligibility;
-    expect(e?.canPublish === false, `canPublish ${e?.canPublish}`);
-    const c = e!.checks.find((x) => x.id === "connection");
-    expect(c?.status === "fail" && /reconnect/i.test(c.fix ?? ""), JSON.stringify(c));
-    return "connection check fails with a reconnect fix";
+  await step("diagnostics: YouTube/TikTok without a refresh token can't publish and say to reconnect", async () => {
+    for (const [prov, pid, name, type] of [["YOUTUBE", "UCe2e", "E2E Channel", "channel"], ["TIKTOK", "e2e-tt", "E2E TikTok", "tiktok"]]) {
+      sql(`WITH a AS (INSERT INTO social_accounts (id, workspace_id, provider, provider_user_id, display_name, status, updated_at)
+           VALUES (gen_random_uuid(), '${ws}', '${prov}', 'e2e-${prov.toLowerCase()}', 'E2E ${prov}', 'ACTIVE', now()) RETURNING id)
+           INSERT INTO social_profiles (id, social_account_id, provider_profile_id, name, profile_type)
+           SELECT gen_random_uuid(), a.id, '${pid}', '${name}', '${type}' FROM a`);
+      const a = (await api.listAccounts(ws)).find((x) => x.provider === prov)!;
+      const d = await api.accountDiagnostics(ws, a.id);
+      const e = d.profiles[0]?.eligibility;
+      expect(e?.canPublish === false, `${prov}: canPublish ${e?.canPublish}`);
+      const c = e!.checks.find((x) => x.id === "connection");
+      expect(c?.status === "fail" && /reconnect/i.test(c.fix ?? ""), `${prov}: ${JSON.stringify(c)}`);
+    }
+    return "connection check fails with a reconnect fix for both";
   });
 
   // --- bad input is a client error, never a 500 ---------------------------------------
