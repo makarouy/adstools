@@ -10,3 +10,4 @@ coverage
 *.log
 apps/api/prisma/*.db
 .turbo
+*.tsbuildinfo
