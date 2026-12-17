@@ -97,6 +97,13 @@ test("media finalize rejects content whose signature does not match the declared
   const workspaces: any = { requireMember: async () => ({ role: "EDITOR" }) };
   const service = new MediaService(prisma, workspaces, {} as any);
   const originalFetch = globalThis.fetch;
+  const previousS3Env = {
+    S3_ENDPOINT: process.env.S3_ENDPOINT,
+    S3_BUCKET: process.env.S3_BUCKET,
+    S3_ACCESS_KEY: process.env.S3_ACCESS_KEY,
+    S3_SECRET_KEY: process.env.S3_SECRET_KEY,
+    S3_FORCE_PATH_STYLE: process.env.S3_FORCE_PATH_STYLE,
+  };
   process.env.S3_ENDPOINT = "https://storage.example.test";
   process.env.S3_BUCKET = "private-media";
   process.env.S3_ACCESS_KEY = "test-access";
@@ -118,5 +125,9 @@ test("media finalize rejects content whose signature does not match the declared
     assert.equal(asset.status, "UPLOADING");
   } finally {
     globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(previousS3Env)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
