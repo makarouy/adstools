@@ -222,6 +222,38 @@ for (const [name, url, expect] of [
   });
 }
 
+test("transient direct-download failure stays PROCESSING and succeeds on a later BullMQ retry", async () => {
+  const f = makeFake("https://cdn.example.com/clip.mp4");
+  const d = makeDeps({ file: "sample.mp4" });
+  const download = d.deps.download;
+  d.deps.download = async () => { throw new Error("temporary CDN timeout"); };
+
+  await assert.rejects(
+    processImportJob(f.prisma as any, "asset1", d.deps, { attemptsMade: 0, maxAttempts: 3 }),
+    /temporary CDN timeout/,
+  );
+  assert.equal(f.asset.status, "PROCESSING");
+  assert.match(f.asset.importError, /temporary CDN timeout/);
+  assert.equal(d.calls.uploads.length, 0);
+
+  d.deps.download = download;
+  const retried = await processImportJob(f.prisma as any, "asset1", d.deps, { attemptsMade: 1, maxAttempts: 3 });
+  assert.equal(retried.status, "ready");
+  assert.equal(f.asset.status, "READY");
+  assert.equal(d.calls.uploads.length, 1);
+});
+
+test("final direct-download failure marks the import FAILED instead of retrying forever", async () => {
+  const f = makeFake("https://cdn.example.com/clip.mp4");
+  const d = makeDeps({});
+  d.deps.download = async () => { throw new Error("permanent CDN failure"); };
+
+  const result = await processImportJob(f.prisma as any, "asset1", d.deps, { attemptsMade: 2, maxAttempts: 3 });
+  assert.equal(result.status, "failed");
+  assert.equal(f.asset.status, "FAILED");
+  assert.match(f.asset.importError, /permanent CDN failure/);
+});
+
 test("re-running an import that already finished is a no-op", async () => {
   const f = makeFake("https://cdn.example.com/clip.mp4");
   f.asset.status = "UNSUPPORTED_SOURCE";
