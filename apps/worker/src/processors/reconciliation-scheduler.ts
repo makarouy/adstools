@@ -12,8 +12,6 @@ type PublishJobData = { publishJobId: string };
 export async function enqueueReconciliationPass(
   prisma: Pick<PrismaClient, "publishJob">,
   queue: Queue<PublishJobData>,
-  now = Date.now(),
-  intervalMs = 60_000,
 ): Promise<{ found: number; enqueued: number; failed: number }> {
   const jobs = await prisma.publishJob.findMany({
     where: {
@@ -29,8 +27,6 @@ export async function enqueueReconciliationPass(
 
   // Keep one stable queue id per publish job. BullMQ deduplicates while queued
   // or active; auto-removal allows the next polling pass to recheck unresolved jobs.
-  void now;
-  void intervalMs;
   let enqueued = 0;
   let failed = 0;
   for (const job of jobs) {
