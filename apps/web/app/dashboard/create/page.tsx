@@ -89,7 +89,7 @@ export default function CreatePage() {
       return setError("Write a caption or add a link.");
     if (needsMedia && mediaBusy(media)) return setError("Wait for your files to finish uploading.");
     const mediaIds = readyIds(media);
-    if (needsMedia && mediaIds.length === 0) return setError(`Add ${kind === "photos" ? "photos" : kind === "story" ? "a photo or video" : "a video"} first.`);
+    if (needsMedia && mediaIds.length === 0) return setError(mediaCarousel ? "Add at least 2 carousel media items first." : `Add ${kind === "photos" ? "photos" : kind === "story" ? "a photo or video" : "a video"} first.`);
     if (kind === "carousel" && carouselMode === "link" && cards.some((c) => !c.link || !c.picture))
       return setError("Each carousel card needs a link and an image link.");
     if (mediaCarousel && media.filter((m) => m.status === "ready").length < 2)
