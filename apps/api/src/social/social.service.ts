@@ -99,10 +99,11 @@ export class SocialService {
     });
     const me = await facebook.getMe(long.accessToken);
     const pages = await facebook.getPages(long.accessToken);
-    const grantedScopes = await facebook.debugAccessToken({
+    const scopeInspection = await facebook.debugAccessToken({
       appId, appSecret, inputToken: long.accessToken,
-    }).then((debug) => debug.scopes).catch(() => [] as string[]);
-    const scopesCheckedAt = grantedScopes.length ? new Date() : null;
+    }).catch(() => null);
+    const grantedScopes = scopeInspection?.scopes ?? [];
+    const scopesCheckedAt = scopeInspection ? new Date() : null;
     if (!pages.length) {
       throw new BadRequestException(
         "No Facebook Pages were granted. Re-authorize and select at least one Page.",
