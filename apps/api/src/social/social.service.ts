@@ -200,7 +200,7 @@ export class SocialService {
           },
           update: {
             name: p.name,
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key) },
+            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageTasks: p.tasks },
           },
         });
       }
@@ -256,7 +256,7 @@ export class SocialService {
           },
           update: {
             name: `@${ig.username}`,
-            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageId: p.id },
+            metadata: { tokenCiphertext: encryptSecret(p.accessToken, key), pageId: p.id, pageTasks: p.tasks },
           },
         });
       }
