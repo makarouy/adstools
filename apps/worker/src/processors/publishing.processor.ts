@@ -80,6 +80,7 @@ export async function processPublishJob(
     kind?: facebook.PublishKind;
     carouselMode?: "media" | "link" | null;
     title?: string | null;
+    youtubePrivacy?: "public" | "unlisted" | "private" | null;
     link?: string | null;
     cta?: facebook.CtaType | null;
     cards?: facebook.CarouselCard[] | null;
@@ -254,7 +255,7 @@ export async function processPublishJob(
         accessToken: tokens.accessToken,
         title: title.slice(0, 100), // YouTube title limit
         description: caption || undefined,
-        privacy: "public",
+        privacy: options.youtubePrivacy ?? "public",
         publishAt,
         media: {
           body: mediaRes.body as unknown as BodyInit,
