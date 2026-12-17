@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, auth, uploadToStorage, ApiError } from "../../lib/api";
+import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { AddMedia, MediaRow, mediaBusy, readyIds, type MediaItem } from "../add-media";
 
 /**
  * Carousel Editor. Slides are ordered MediaAssets (images/videos) stored via
@@ -32,32 +33,15 @@ function validate(platform: string, types: string[]): string[] {
   return errs;
 }
 
-type Slide = {
-  key: string;
-  type: "image" | "video";
-  assetId?: string; // set once uploaded/imported
-  file?: File;
-  previewUrl?: string;
-  label: string;
-  status: "pending" | "ready" | "error";
-  error?: string;
-};
-
-let counter = 0;
-const uid = () => `s${Date.now()}_${counter++}`;
-
 export default function CarouselPage() {
   const router = useRouter();
   const [profiles, setProfiles] = useState<{ id: string; name: string; platform: string }[]>([]);
   const [targets, setTargets] = useState<Set<string>>(new Set());
-  const [slides, setSlides] = useState<Slide[]>([]);
+  const [slides, setSlides] = useState<MediaItem[]>([]);
   const [caption, setCaption] = useState("");
   const [hashtag, setHashtag] = useState("");
   const [schedule, setSchedule] = useState(false);
   const [when, setWhen] = useState("");
-  const [importUrl, setImportUrl] = useState("");
-  const [library, setLibrary] = useState<Awaited<ReturnType<typeof api.listMedia>>>([]);
-  const [showLib, setShowLib] = useState(false);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<{ t: "err" | "ok"; m: string } | null>(null);
   const dragFrom = useRef<number | null>(null);
@@ -78,78 +62,21 @@ export default function CarouselPage() {
   const types = slides.map((s) => s.type);
   const perPlatform = selectedPlatforms.map((pl) => ({ pl, errors: validate(pl, types), publishable: PUBLISHABLE.has(pl) }));
 
-  /* ---- slide building ---- */
-  function addFiles(files: File[]) {
-    setSlides((xs) => [
-      ...xs,
-      ...files.slice(0, 35).map((f) => ({
-        key: uid(),
-        type: (f.type.startsWith("image") ? "image" : "video") as "image" | "video",
-        file: f,
-        previewUrl: URL.createObjectURL(f),
-        label: f.name,
-        status: "pending" as const,
-      })),
-    ]);
-  }
-  async function addImport() {
-    const url = importUrl.trim(); if (!url) return;
-    setBusy("import"); setMsg(null);
-    try {
-      const r = await api.createImport(auth.workspace!, url);
-      const key = uid();
-      setSlides((xs) => [...xs, { key, type: "video", assetId: r.mediaAssetId, label: r.label, status: "pending", error: r.reason ?? undefined }]);
-      setImportUrl("");
-      for (let i = 0; i < 60; i++) {
-        await new Promise((res) => setTimeout(res, 2000));
-        const st = await api.getImport(auth.workspace!, r.mediaAssetId);
-        if (["READY", "PREVIEW_ONLY", "FAILED"].includes(st.status)) {
-          setSlides((xs) => xs.map((s) => s.key === key ? {
-            ...s, previewUrl: st.thumbnail ?? s.previewUrl, label: st.title ?? s.label,
-            status: st.status === "READY" ? "ready" : "error",
-            error: st.status === "READY" ? undefined : (st.error ?? "Can't import this link — upload the original file."),
-          } : s));
-          break;
-        }
-      }
-    } catch (e) { setMsg({ t: "err", m: e instanceof ApiError ? e.message : "Import failed" }); }
-    finally { setBusy(""); }
-  }
-  async function openLibrary() {
-    setLibrary((await api.listMedia(auth.workspace!)).filter((a) => a.status === "READY"));
-    setShowLib(true);
-  }
-  function addFromLibrary(a: { id: string; fileName: string; mimeType: string; thumbnail: string | null }) {
-    setSlides((xs) => [...xs, { key: uid(), type: a.mimeType.startsWith("image") ? "image" : "video", assetId: a.id, label: a.fileName, previewUrl: a.thumbnail ?? undefined, status: "ready" }]);
-    setShowLib(false);
-  }
   const move = (from: number, to: number) => setSlides((xs) => { if (to < 0 || to >= xs.length) return xs; const c = [...xs]; const [s] = c.splice(from, 1); c.splice(to, 0, s!); return c; });
   const remove = (i: number) => setSlides((xs) => xs.filter((_, j) => j !== i));
-  const duplicate = (i: number) => setSlides((xs) => { const c = [...xs]; c.splice(i + 1, 0, { ...xs[i]!, key: uid() }); return c; });
-  function replace(i: number, f: File) {
-    setSlides((xs) => xs.map((s, j) => j === i ? { key: s.key, type: f.type.startsWith("image") ? "image" : "video", file: f, previewUrl: URL.createObjectURL(f), label: f.name, status: "pending" } : s));
-  }
-
   /* ---- submit ---- */
   async function go(draft: boolean) {
     setMsg(null);
     if (targets.size === 0) return setMsg({ t: "err", m: "Choose at least one account." });
     if (slides.length < 2) return setMsg({ t: "err", m: "A carousel needs at least 2 slides." });
+    if (mediaBusy(slides)) return setMsg({ t: "err", m: "Wait for your files to finish uploading." });
+    if (slides.some((x) => x.status !== "ready")) return setMsg({ t: "err", m: "Remove the slides that couldn't be added (marked in red or yellow)." });
     const blocking = perPlatform.filter((p) => !p.publishable || p.errors.length);
     if (!draft && blocking.length) return setMsg({ t: "err", m: `Fix: ${blocking.map((b) => `${b.pl} (${b.publishable ? b.errors.join(", ") : "not connected"})`).join("; ")}` });
     if (schedule && (!when || new Date(when).getTime() < Date.now() + 10 * 60000)) return setMsg({ t: "err", m: "Pick a time at least 10 minutes ahead." });
     setBusy(draft ? "draft" : "publish");
     try {
-      // Upload any pending file slides, keep order.
-      const ids: string[] = [];
-      for (const s of slides) {
-        if (s.assetId) { ids.push(s.assetId); continue; }
-        if (!s.file) throw new Error("A slide is missing its media.");
-        const up = await api.createUpload(auth.workspace!, { fileName: s.file.name, mimeType: s.file.type || "application/octet-stream", sizeBytes: s.file.size });
-        await uploadToStorage(up.uploadUrl, s.file);
-        await api.finalizeUpload(auth.workspace!, up.mediaAssetId);
-        ids.push(up.mediaAssetId);
-      }
+      const ids = readyIds(slides); // already uploaded, in slide order
       const body: Record<string, unknown> = {
         kind: "carousel", socialProfileIds: [...targets], caption: caption || undefined, mediaAssetIds: ids, draft,
       };
@@ -175,43 +102,24 @@ export default function CarouselPage() {
 
       <div className="two">
         <div>
-          {/* add media */}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            <label className="btnlike" title="Choose photos and videos from this device (you can pick several)">Upload photos or videos<input type="file" multiple accept="image/*,video/*" hidden onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.currentTarget.value = ""; }} /></label>
-            <button type="button" onClick={openLibrary} style={{ background: "#1a2540" }}>From library</button>
-          </div>
-          <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-            <input value={importUrl} onChange={(e) => setImportUrl(e.target.value)} placeholder="Import a video by URL (Drive, Dropbox, .mp4, YouTube…)" style={inp} />
-            <button type="button" onClick={addImport} disabled={busy === "import"} style={{ background: "#1a2540", whiteSpace: "nowrap" }}>{busy === "import" ? "…" : "Import"}</button>
-          </div>
+          <AddMedia items={slides} setItems={setSlides} accept="both" max={35} showList={false} />
 
           {/* slides (drag to reorder) */}
           {slides.length === 0 ? (
-            <article className="empty"><h2>No slides yet</h2><p className="muted">Use “Upload photos or videos” to pick files from this device (several at once), add from your library, or import a link. Drag slides to reorder.</p></article>
+            <p className="muted" style={{ marginTop: 14 }}>No slides yet. Add at least 2 photos or videos above.</p>
           ) : (
-            <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
+              <div className="mini">{slides.length} slide{slides.length === 1 ? "" : "s"} · drag or use ↑ ↓ to reorder</div>
               {slides.map((s, i) => (
-                <div key={s.key} draggable
-                  onDragStart={() => (dragFrom.current = i)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => { if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; }}
-                  className="postrow" style={{ display: "flex", gap: 12, alignItems: "center", cursor: "grab" }}>
-                  <span style={{ color: "#71809f" }}>⣿</span>
-                  <div style={{ width: 70, height: 70, borderRadius: 8, overflow: "hidden", background: "#0e1629", flex: "none", display: "grid", placeItems: "center" }}>
-                    {s.previewUrl ? (s.type === "video" && s.file ? <video src={s.previewUrl} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <img src={s.previewUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />) : <span>{s.type === "video" ? "🎬" : "🖼️"}</span>}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{i + 1}. {s.label}</div>
-                    <div className="mini">{s.type}{s.status === "pending" && !s.assetId ? " · will upload" : s.status === "error" ? " · " : ""}{s.status === "error" && <span style={{ color: "#ffcf6b" }}>{s.error}</span>}</div>
-                  </div>
-                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                    <button className="mini-btn" onClick={() => move(i, i - 1)} disabled={i === 0}>↑</button>
-                    <button className="mini-btn" onClick={() => move(i, i + 1)} disabled={i === slides.length - 1}>↓</button>
-                    <label className="mini-btn">⇄<input type="file" accept="image/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) replace(i, f); }} /></label>
-                    <button className="mini-btn" onClick={() => duplicate(i)} title="Duplicate">⧉</button>
-                    <button className="mini-btn" onClick={() => remove(i)}>✕</button>
-                  </div>
-                </div>
+                <MediaRow key={s.key} item={s} index={i} count={slides.length}
+                  onUp={() => move(i, i - 1)} onDown={() => move(i, i + 1)} onRemove={() => remove(i)}
+                  dragProps={{
+                    draggable: true,
+                    onDragStart: () => { dragFrom.current = i; },
+                    onDragOver: (e) => e.preventDefault(),
+                    onDrop: () => { if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; },
+                    style: { cursor: "grab" },
+                  }} />
               ))}
             </div>
           )}
@@ -256,7 +164,7 @@ export default function CarouselPage() {
               {slides.length === 0 ? <span className="mini">Slides appear here.</span> : slides.map((s) => (
                 <div key={s.key} style={{ flex: "0 0 96px" }}>
                   <div style={{ width: 96, height: 96, borderRadius: 8, overflow: "hidden", background: "#0e1629", display: "grid", placeItems: "center" }}>
-                    {s.previewUrl ? <img src={s.previewUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span>{s.type === "video" ? "🎬" : "🖼️"}</span>}
+                    {s.previewUrl ? (s.type === "video" && s.previewUrl.startsWith("blob:") ? <video src={s.previewUrl} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <img src={s.previewUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />) : <span>{s.type === "video" ? "🎬" : "🖼️"}</span>}
                   </div>
                 </div>
               ))}
@@ -272,23 +180,6 @@ export default function CarouselPage() {
         </div>
       </div>
 
-      {showLib && (
-        <div onClick={() => setShowLib(false)} style={{ position: "fixed", inset: 0, background: "#0b1020cc", display: "grid", placeItems: "center", zIndex: 10 }}>
-          <div onClick={(e) => e.stopPropagation()} className="card" style={{ background: "#111c32", padding: 20, maxWidth: 640, maxHeight: "80vh", overflow: "auto", borderRadius: 14 }}>
-            <h3 style={{ marginBottom: 10 }}>Add from library</h3>
-            {library.length === 0 ? <p className="muted">No ready media. Upload or import first.</p> : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(130px,1fr))", gap: 10 }}>
-                {library.map((a) => (
-                  <button key={a.id} onClick={() => addFromLibrary(a)} style={{ background: "#0e1629", border: "1px solid #26334e", borderRadius: 10, padding: 8, display: "grid", gap: 6, color: "#eef2ff" }}>
-                    <div style={{ height: 80, borderRadius: 6, background: "#0b1020", display: "grid", placeItems: "center" }}>{a.thumbnail ? <img src={a.thumbnail} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 6 }} /> : (a.mimeType.startsWith("image") ? "🖼️" : "🎬")}</div>
-                    <span className="mini" style={{ overflowWrap: "anywhere" }}>{a.fileName}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </Shell>
   );
 }

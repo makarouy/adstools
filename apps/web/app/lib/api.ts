@@ -167,7 +167,7 @@ export const api = {
       body: JSON.stringify({ mediaAssetId }),
     }),
   listMedia: (ws: string) =>
-    request<{ id: string; fileName: string; mimeType: string; sizeBytes: number; status: string; source: string; thumbnail: string | null; error: string | null; createdAt: string }[]>(
+    request<{ id: string; fileName: string; mimeType: string; sizeBytes: number; status: string; source: string; thumbnail: string | null; url: string | null; error: string | null; createdAt: string }[]>(
       `/workspaces/${ws}/media`),
   deleteMedia: (ws: string, id: string) =>
     request(`/workspaces/${ws}/media/${id}`, { method: "DELETE" }),

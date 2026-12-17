@@ -85,6 +85,7 @@ export class MediaService {
         status: a.status,
         source: a.source,
         thumbnail: meta.thumbnail ?? null,
+        url: a.status === "READY" && a.objectKey ? publicMediaUrl(a.objectKey) : null,
         error: a.importError,
         createdAt: a.createdAt,
       };
@@ -142,4 +143,13 @@ export class MediaService {
     });
     return { id: updated.id, status: updated.status };
   }
+}
+
+/** Public URL of a stored object (same rule the worker uses for providers). */
+function publicMediaUrl(objectKey: string): string {
+  const encoded = objectKey.split("/").map(encodeURIComponent).join("/");
+  const base = process.env.MEDIA_PUBLIC_BASE_URL;
+  if (base) return `${base.replace(/\/$/, "")}/${encoded}`;
+  const endpoint = (process.env.S3_ENDPOINT ?? "http://localhost:9000").replace(/\/$/, "");
+  return `${endpoint}/${process.env.S3_BUCKET ?? "socialflow"}/${encoded}`;
 }

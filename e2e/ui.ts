@@ -103,6 +103,35 @@ async function main() {
     console.log("  ok   Admin link shown in the sidebar");
   }
 
+  // Add media panel (Carousel): upload from device, import by link, recent files.
+  current = "/dashboard/carousel";
+  await page.goto(`${BASE}/dashboard/carousel`);
+  await page.waitForLoadState("networkidle");
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const ready = page.getByText("Ready", { exact: true });
+  const waitReady = async (n: number, what: string) => {
+    for (let i = 0; i < 60; i++) { if ((await ready.count()) >= n) return true; await page.waitForTimeout(1000); }
+    problems.push({ page: current, what: `${what}: only ${await ready.count()} of ${n} items became Ready` });
+    return false;
+  };
+  try {
+    await page.getByRole("tab", { name: /Upload/ }).click();
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: "slide-a.png", mimeType: "image/png", buffer: PNG },
+      { name: "slide-b.png", mimeType: "image/png", buffer: PNG },
+    ]);
+    if (await waitReady(2, "upload from device")) console.log("  ok   Add media: 2 files uploaded from the device");
+    await page.getByRole("tab", { name: /URLs/ }).click();
+    await page.getByLabel(/Paste links/).fill("https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
+    await page.getByRole("button", { name: /Import links/ }).click();
+    if (await waitReady(3, "import by link")) console.log("  ok   Add media: link imported");
+    await page.getByRole("tab", { name: /Recent/ }).click();
+    await page.getByRole("button", { pressed: true }).first().waitFor({ timeout: 10_000 });
+    console.log("  ok   Add media: Recent shows the added files");
+  } catch (e) {
+    problems.push({ page: current, what: `Add media panel: ${(e as Error).message.split("\n")[0]}` });
+  }
+
   // Forgot-password page sends a request.
   current = "/reset-password";
   await page.goto(`${BASE}/reset-password`);
