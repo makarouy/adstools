@@ -2,7 +2,7 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundExc
 import type { MediaAsset, Prisma } from "@socialflow/database";
 import {
   randomToken, classifyUrl, parseHttpUrl, isForbiddenHostname, mediaPublicUrl,
-  normalizeImportUrl, oembedEndpoint, parseOembed, type SocialPlatform,
+  normalizeImportUrl, inspectSource, SourceHttpError, type SourceContext,
 } from "@socialflow/shared";
 import { SettingsService } from "../settings/settings.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -30,16 +30,21 @@ export class MediaService {
   async previewImports(workspaceId: string, userId: string, rawUrls: string[]) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const urls = this.limitBatch(rawUrls);
-    const appToken = await this.metaAppToken();
+    const ctx = await this.sourceContext();
     return {
       items: await Promise.all(urls.map(async (input) => {
         const normalizedUrl = normalizeImportUrl(input);
         const u = normalizedUrl ? parseHttpUrl(normalizedUrl) : null;
         if (!normalizedUrl || !u) return { input, valid: false, error: "Not a valid http(s) link." };
         if (isForbiddenHostname(u.hostname)) return { input, valid: false, error: "That host is not allowed." };
-        const c = classifyUrl(normalizedUrl);
+        let r;
+        try {
+          r = await inspectSource(normalizedUrl, ctx);
+        } catch {
+          return { input, valid: false, error: "Not a valid http(s) link." };
+        }
+        const c = r.classification;
         const existing = await this.findExisting(workspaceId, normalizedUrl, input);
-        const meta = c.platform ? await this.oembed(c.platform, normalizedUrl, appToken) : null;
         return {
           input,
           valid: true,
@@ -47,13 +52,20 @@ export class MediaService {
           kind: c.kind,
           platform: c.platform ?? null,
           cloud: c.cloud ?? null,
+          source: r.source,
+          sourceLabel: r.sourceLabel,
           mediaType: c.mediaType,
-          access: c.access,
+          access: r.access.access,
           label: c.label,
-          reason: c.reason ?? null,
-          title: meta?.title ?? (c.kind === "direct" || c.kind === "cloud" ? fileNameFromUrl(u) : null),
-          thumbnail: meta?.thumbnail ?? null,
-          author: meta?.author ?? null,
+          reason: r.access.reason,
+          title: r.metadata.title,
+          thumbnail: r.metadata.thumbnail,
+          author: r.metadata.author,
+          durationSec: r.metadata.durationSec,
+          definition: r.metadata.definition,
+          metadataVia: r.metadata.via,
+          available: r.metadata.available,
+          capabilities: r.capabilities,
           existing: existing ? { mediaAssetId: existing.id, status: existing.status } : null,
         };
       })),
@@ -214,26 +226,28 @@ export class MediaService {
     }
   }
 
-  private async metaAppToken(): Promise<string | undefined> {
-    if (!this.settings) return undefined;
-    const [id, secret] = await Promise.all([this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET")]);
-    return id && secret ? `${id}|${secret}` : undefined;
+  /**
+   * Settings and a plain fetch for the source adapters. Adapters only call the
+   * providers' fixed endpoints (oEmbed, YouTube Data API) with the user's URL as
+   * a parameter, so no user-supplied host is contacted from the API.
+   */
+  private async sourceContext(): Promise<SourceContext> {
+    const get = async (k: string) => (this.settings ? (await this.settings.get(k)) ?? "" : "");
+    const [id, secret, ytKey, ppca] = await Promise.all([get("META_APP_ID"), get("META_APP_SECRET"), get("YOUTUBE_API_KEY"), get("META_PAGE_PUBLIC_CONTENT_ACCESS")]);
+    return {
+      metaAppToken: id && secret ? `${id}|${secret}` : undefined,
+      youtubeApiKey: ytKey || undefined,
+      metaPageContentAccess: /^(yes|true|1)$/i.test(ppca),
+      fetchJson: async (url: string) => {
+        const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { Accept: "application/json" }, redirect: "error" });
+        if (!res.ok) throw new SourceHttpError(`HTTP ${res.status}`, res.status);
+        const text = await res.text();
+        if (text.length > 500_000) throw new Error("response too large");
+        return JSON.parse(text);
+      },
+    };
   }
 
-  /** Public oEmbed metadata from the platform's fixed endpoint; null when unavailable. */
-  private async oembed(platform: SocialPlatform, url: string, appToken?: string) {
-    const oe = oembedEndpoint(platform, url, appToken);
-    if (!oe || oe.needsToken) return null;
-    try {
-      const res = await fetch(oe.endpoint, { signal: AbortSignal.timeout(6000), headers: { Accept: "application/json" } });
-      if (!res.ok) return null;
-      const text = await res.text();
-      if (text.length > 200_000) return null;
-      return parseOembed(JSON.parse(text));
-    } catch {
-      return null;
-    }
-  }
 
   /** The media library: everything in the workspace, newest first. */
   async list(workspaceId: string, userId: string) {
@@ -244,7 +258,7 @@ export class MediaService {
       take: 200,
     });
     return assets.map((a) => {
-      const meta = (a.metadata ?? {}) as { thumbnail?: string; durationSec?: number };
+      const meta = (a.metadata ?? {}) as { thumbnail?: string; thumbnailKey?: string; durationSec?: number; width?: number; height?: number };
       return {
         id: a.id,
         fileName: a.fileName,
@@ -252,9 +266,11 @@ export class MediaService {
         sizeBytes: Number(a.sizeBytes),
         status: a.status,
         source: a.source,
-        thumbnail: meta.thumbnail ?? null,
+        thumbnail: meta.thumbnail ?? (meta.thumbnailKey ? publicMediaUrl(meta.thumbnailKey) : null),
         url: a.status === "READY" && a.objectKey ? publicMediaUrl(a.objectKey) : null,
         durationSec: meta.durationSec ?? null,
+        width: meta.width ?? null,
+        height: meta.height ?? null,
         error: a.importError,
         createdAt: a.createdAt,
       };
@@ -402,20 +418,26 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 type ImportMeta = {
   title?: string; thumbnail?: string; author?: string; platform?: string; kind?: string; durationSec?: number;
   format?: string; authorizedVia?: string; stage?: string; progress?: { bytes: number; total: number | null } | null;
-  needs?: "permission" | "original_file" | null; retries?: number; jobId?: string; duplicateOf?: { id: string; fileName: string } | null;
-  width?: number; height?: number;
+  needs?: "permission" | "original_file" | "unavailable" | null; retries?: number; jobId?: string; duplicateOf?: { id: string; fileName: string } | null;
+  width?: number; height?: number; definition?: string; thumbnailKey?: string; publicPageId?: string;
 };
 const asMeta = (m: unknown): ImportMeta & Record<string, unknown> => (m && typeof m === "object" && !Array.isArray(m) ? m as ImportMeta & Record<string, unknown> : {});
 
 /**
  * The UI's per-link state:
- * importing (fetching bytes) → processing (verifying, storing) → completed;
- * or original_required / permission_required / failed.
+ * checking_access (resolving the source) → importing (fetching bytes) →
+ * processing (verifying, probing, storing) → completed; or original_required /
+ * permission_required / unavailable / failed.
  */
-export function importStatus(status: string, meta: ImportMeta): "importing" | "processing" | "completed" | "original_required" | "permission_required" | "failed" {
+export function importStatus(status: string, meta: ImportMeta): "checking_access" | "importing" | "processing" | "completed" | "original_required" | "permission_required" | "unavailable" | "failed" {
   if (status === "READY") return "completed";
-  if (status === "UNSUPPORTED_SOURCE" || status === "PREVIEW_ONLY") return meta.needs === "permission" ? "permission_required" : "original_required";
-  if (status === "PROCESSING" || status === "UPLOADING") return meta.stage === "verifying" || meta.stage === "uploading" ? "processing" : "importing";
+  if (status === "UNSUPPORTED_SOURCE" || status === "PREVIEW_ONLY") {
+    return meta.needs === "permission" ? "permission_required" : meta.needs === "unavailable" ? "unavailable" : "original_required";
+  }
+  if (status === "PROCESSING" || status === "UPLOADING") {
+    if (meta.stage === "resolving" || meta.stage === "queued") return "checking_access";
+    return meta.stage === "verifying" || meta.stage === "uploading" || meta.stage === "thumbnail" ? "processing" : "importing";
+  }
   return "failed";
 }
 
@@ -433,10 +455,13 @@ function importView(a: MediaAsset) {
     sizeBytes: Number(a.sizeBytes),
     error: a.importError,
     title: meta.title ?? null,
-    thumbnail: meta.thumbnail ?? null,
+    thumbnail: meta.thumbnail ?? (meta.thumbnailKey ? publicMediaUrl(meta.thumbnailKey) : null),
     author: meta.author ?? null,
     platform: meta.platform ?? null,
     sourceKind: meta.kind ?? null,
+    width: typeof meta.width === "number" ? meta.width : null,
+    height: typeof meta.height === "number" ? meta.height : null,
+    definition: meta.definition ?? null,
     sourceUrl: a.sourceUrl,
     durationSec: meta.durationSec ?? null,
     format: meta.format ?? null,

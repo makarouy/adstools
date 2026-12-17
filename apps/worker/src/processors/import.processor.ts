@@ -13,13 +13,15 @@ import {
   decryptSecret,
   facebookVideoId,
   instagramShortcode,
-  oembedEndpoint,
   presign,
   s3ConfigFromEnv,
   sniffMediaType,
   SOCIAL_REASON,
+  inspectSource,
   type Classification,
+  type SourceContext,
 } from "@socialflow/shared";
+import { setting } from "../settings";
 import { DownloadError, UnsafeUrlError, safeDownload, safeFetchJson } from "../net/safe-fetch";
 import { mp4DurationSec } from "../media-probe";
 
@@ -110,8 +112,10 @@ export const defaultImportDeps: ImportDeps = {
     const u = new URL(`${GRAPH()}/${path.replace(/^\//, "")}`);
     for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
     const res = await fetch(u, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-    if (!res.ok || !body || body.error) throw new Error(body?.error?.message ?? `Graph API HTTP ${res.status}`);
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string; code?: number; error_subcode?: number } } | null;
+    if (!res.ok || !body || body.error) {
+      throw Object.assign(new Error(body?.error?.message ?? `Graph API HTTP ${res.status}`), { code: body?.error?.code, subcode: body?.error?.error_subcode, httpStatus: res.status });
+    }
     return body;
   },
   fetchJson: (url) => safeFetchJson(url),
@@ -287,17 +291,43 @@ async function findSameFile(prisma: PrismaClient, workspaceId: string, selfId: s
 
 /* ------------------------------------------------------------------------ */
 
+/**
+ * Social links go through their source adapter (packages/shared/src/media-sources.ts):
+ * extractMetadata → checkAccess. Only Facebook and Instagram can yield a file,
+ * through the Graph API, and only where Meta authorizes it.
+ */
 async function resolveSocial(
   prisma: PrismaClient,
   workspaceId: string,
-  c: Classification,
+  _c: Classification,
   url: string,
   deps: ImportDeps,
 ): Promise<ResolvedSource> {
-  const platform = c.platform!;
-  if (platform === "facebook") return resolveFacebook(prisma, workspaceId, url, deps);
-  if (platform === "instagram") return resolveInstagram(prisma, workspaceId, url, deps);
-  throw new UnsupportedSourceError(SOCIAL_REASON[platform], await publicMeta(c, url, deps));
+  const ctx = await workerSourceContext(prisma, deps);
+  const report = await inspectSource(url, ctx);
+  const m = report.metadata;
+  const display: Record<string, unknown> = {
+    title: m.title, thumbnail: m.thumbnail, author: m.author, sourceMediaId: m.sourceMediaId,
+    ...(m.durationSec != null ? { durationSec: m.durationSec } : {}), ...(m.definition ? { definition: m.definition } : {}),
+    metadataVia: m.via,
+  };
+  const a = report.access;
+  if (a.access === "unavailable") throw new UnsupportedSourceError(a.reason, { ...display, needs: "unavailable" });
+  if (a.access === "original_file" || a.access === "none") throw new UnsupportedSourceError(a.reason ?? SOCIAL_REASON.youtube, { ...display, needs: "original_file" });
+  if (report.source === "facebook") return resolveFacebook(prisma, workspaceId, url, deps, a.access === "page_public_content_access", display);
+  if (report.source === "instagram") return resolveInstagram(prisma, workspaceId, url, deps);
+  throw new UnsupportedSourceError("This source doesn't provide the file. Upload the original file instead.", { ...display, needs: "original_file" });
+}
+
+/** Adapter context in the worker: settings from Admin → Integrations, SSRF-safe JSON fetch. */
+async function workerSourceContext(prisma: PrismaClient, deps: ImportDeps): Promise<SourceContext> {
+  const [id, secret, ytKey, ppca] = await Promise.all(["META_APP_ID", "META_APP_SECRET", "YOUTUBE_API_KEY", "META_PAGE_PUBLIC_CONTENT_ACCESS"].map((k) => setting(prisma, k)));
+  return {
+    fetchJson: deps.fetchJson,
+    metaAppToken: id && secret ? `${id}|${secret}` : undefined,
+    youtubeApiKey: ytKey || undefined,
+    metaPageContentAccess: /^(yes|true|1)$/i.test(ppca ?? ""),
+  };
 }
 
 /** Page tokens of this workspace's connected profiles for one provider. */
@@ -316,7 +346,10 @@ async function connectedProfiles(prisma: PrismaClient, workspaceId: string, prov
   });
 }
 
-async function resolveFacebook(prisma: PrismaClient, workspaceId: string, url: string, deps: ImportDeps): Promise<ResolvedSource> {
+async function resolveFacebook(
+  prisma: PrismaClient, workspaceId: string, url: string, deps: ImportDeps,
+  publicPageAccess = false, display: Record<string, unknown> = {},
+): Promise<ResolvedSource> {
   const videoId = facebookVideoId(url);
   if (!videoId) {
     throw new UnsupportedSourceError(
@@ -342,12 +375,83 @@ async function resolveFacebook(prisma: PrismaClient, workspaceId: string, url: s
       /* not this page's video, or no permission — try the next page */
     }
   }
+  // Public Page videos: only with Meta's Page Public Content Access approved for the
+  // app (operator-declared), using a connected Facebook user's token. Public
+  // visibility alone grants nothing; Meta decides per video whether `source` is returned.
+  if (publicPageAccess) {
+    const ppca = await resolveFacebookPublicPage(prisma, workspaceId, videoId, deps, display);
+    if (ppca) return ppca;
+  }
   throw new UnsupportedSourceError(
     pages.length
       ? "This video isn't on a Facebook Page connected to this workspace, so it can't be fetched. Upload the original file instead."
       : "Facebook videos can be imported only from a Page connected to this workspace. Connect the Page that owns this video (Accounts → Connect Facebook), then retry — or upload the original file.",
-    { sourceVideoId: videoId, needs: pages.length ? "original_file" : "permission" },
+    { ...display, sourceVideoId: videoId, needs: pages.length ? "original_file" : "permission" },
   );
+}
+
+/**
+ * Graph API read of a public Page video with Page Public Content Access. Returns
+ * the file source when Meta provides it; throws a precise UnsupportedSourceError
+ * when Meta refuses (permission), says the video is gone, or returns no file.
+ * Returns null when no connected Facebook user token exists to make the call.
+ */
+async function resolveFacebookPublicPage(
+  prisma: PrismaClient, workspaceId: string, videoId: string, deps: ImportDeps, display: Record<string, unknown>,
+): Promise<ResolvedSource | null> {
+  let tokens: string[] = [];
+  try {
+    const accounts = await prisma.socialAccount.findMany({
+      where: { workspaceId, provider: "FACEBOOK", status: "ACTIVE", tokenCiphertext: { not: null } },
+      select: { tokenCiphertext: true },
+    });
+    tokens = accounts.flatMap((a) => { try { return a.tokenCiphertext ? [decryptSecret(a.tokenCiphertext)] : []; } catch { return []; } });
+  } catch {
+    tokens = [];
+  }
+  if (!tokens.length) {
+    throw new UnsupportedSourceError(
+      "Public Page videos are read with a connected Facebook account's permission. Connect Facebook in Accounts, then retry — or upload the original file.",
+      { ...display, sourceVideoId: videoId, needs: "permission" },
+    );
+  }
+  const errors: { code?: number; subcode?: number; message?: string }[] = [];
+  for (const token of tokens) {
+    try {
+      const v = (await deps.graph(videoId, { fields: "source,title,description,length,picture,permalink_url,from{id,name}" }, token)) as {
+        source?: string; title?: string; description?: string; length?: number; picture?: string; permalink_url?: string; from?: { id: string; name: string };
+      };
+      if (!v.source) {
+        throw new UnsupportedSourceError(
+          "Meta returned this video's details but not its file, so it can't be imported. Upload the original file instead.",
+          { ...display, sourceVideoId: videoId, author: v.from?.name ?? display.author ?? null, needs: "original_file" },
+        );
+      }
+      return {
+        fetchUrl: v.source,
+        meta: {
+          kind: "social", platform: "facebook", authorizedVia: "page_public_content_access", sourceVideoId: videoId,
+          title: v.title || v.description?.slice(0, 120) || (display.title as string | null) || null, thumbnail: v.picture ?? display.thumbnail ?? null,
+          author: v.from?.name ?? display.author ?? null, publicPageId: v.from?.id ?? null,
+          durationSec: typeof v.length === "number" ? Math.round(v.length * 10) / 10 : undefined,
+        },
+      };
+    } catch (err) {
+      if (err instanceof UnsupportedSourceError) throw err;
+      errors.push(err as { code?: number; subcode?: number; message?: string });
+    }
+  }
+  const lastErr = errors.at(-1) ?? null;
+  if (lastErr?.code === 100 && (lastErr.subcode === 33 || /does not exist/i.test(lastErr.message ?? ""))) {
+    throw new UnsupportedSourceError("Facebook says this video doesn't exist, isn't public, or can't be read by this app.", { ...display, sourceVideoId: videoId, needs: "unavailable" });
+  }
+  if (lastErr?.code === 10 || lastErr?.code === 200 || lastErr?.code === 190 || lastErr?.code === 4) {
+    throw new UnsupportedSourceError(
+      `Meta refused access to this public video (${lastErr.message ?? `code ${lastErr.code}`}). Check that Page Public Content Access is approved for the app and the Facebook connection is current, or upload the original file.`,
+      { ...display, sourceVideoId: videoId, needs: "permission" },
+    );
+  }
+  return null; // unknown/transient: fall through to the standard message
 }
 
 async function resolveInstagram(prisma: PrismaClient, workspaceId: string, url: string, deps: ImportDeps): Promise<ResolvedSource> {
@@ -396,18 +500,6 @@ async function resolveInstagram(prisma: PrismaClient, workspaceId: string, url: 
       : "Instagram videos can be imported only from an Instagram account connected to this workspace. Connect the professional account that posted this (Accounts → Connect Facebook, with its linked Instagram account), then retry — or upload the original file.",
     { shortcode, needs: accounts.length ? "original_file" : "permission" },
   );
-}
-
-/** Title/thumbnail from public oEmbed, where the platform offers it token-free. */
-async function publicMeta(c: Classification, url: string, deps: ImportDeps): Promise<Record<string, unknown>> {
-  const oe = c.platform ? oembedEndpoint(c.platform, url) : null;
-  if (!oe || oe.needsToken) return {};
-  try {
-    const json = (await deps.fetchJson(oe.endpoint)) as Record<string, unknown>;
-    return { title: json.title ?? null, thumbnail: json.thumbnail_url ?? null, author: json.author_name ?? null };
-  } catch {
-    return {};
-  }
 }
 
 async function readHead(path: string, n: number): Promise<Buffer> {

@@ -62,6 +62,7 @@ export * from "./crypto";
 export * from "./totp";
 export * from "./payway";
 export * from "./url-import";
+export * from "./media-sources";
 export * from "./oauth-scopes";
 export * from "./carousel";
 export * from "./publishing-capabilities";

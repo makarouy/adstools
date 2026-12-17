@@ -8,8 +8,10 @@ import { PrismaService } from "../prisma/prisma.service";
 export const SETTING_KEYS = [
   { key: "META_APP_ID", group: "Facebook / Instagram", secret: false },
   { key: "META_APP_SECRET", group: "Facebook / Instagram", secret: true },
+  { key: "META_PAGE_PUBLIC_CONTENT_ACCESS", group: "Facebook / Instagram", secret: false },
   { key: "GOOGLE_CLIENT_ID", group: "YouTube", secret: false },
   { key: "GOOGLE_CLIENT_SECRET", group: "YouTube", secret: true },
+  { key: "YOUTUBE_API_KEY", group: "YouTube", secret: true },
   { key: "TIKTOK_CLIENT_KEY", group: "TikTok", secret: false },
   { key: "TIKTOK_CLIENT_SECRET", group: "TikTok", secret: true },
   { key: "TIKTOK_APP_AUDITED", group: "TikTok", secret: false },
@@ -81,6 +83,12 @@ export class SettingsService {
     };
     if (key === "META_OPTIONAL_SCOPES") return scopeHint("META");
     if (key === "TIKTOK_OPTIONAL_SCOPES") return scopeHint("TIKTOK");
+    if (key === "YOUTUBE_API_KEY") {
+      return "Optional. A YouTube Data API v3 key (Google Cloud → APIs & Services → Credentials) adds duration, channel and HD/SD to link previews and detects removed or private videos. The API provides metadata only — never the video file.";
+    }
+    if (key === "META_PAGE_PUBLIC_CONTENT_ACCESS") {
+      return 'Set to "yes" only after Meta approves your app for the Page Public Content Access feature. Then a public Facebook Page video link is requested through the Graph API with the connected user\'s token, and imported when Meta returns its file (source). Without it, only videos on Pages connected to this workspace can be imported.';
+    }
     if (key === "ALERT_WEBHOOK_URL") {
       return "Incoming-webhook URL (Slack, Discord, Mattermost, Google Chat). The worker posts here when publishing needs attention: jobs parked for a status check over an hour, stuck jobs recovered, failures in the last hour.";
     }

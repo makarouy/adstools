@@ -296,3 +296,73 @@ test("a server error (5xx) is retried by BullMQ, not failed", async () => {
   assert.equal(f.asset.status, "PROCESSING");
   assert.equal(f.asset.metadata.stage, "waiting_retry");
 });
+
+/* ---- Facebook public Page videos (Page Public Content Access) ---- */
+function withPpca<T>(fn: () => Promise<T>): Promise<T> {
+  process.env.META_PAGE_PUBLIC_CONTENT_ACCESS = "yes";
+  return fn().finally(() => { delete process.env.META_PAGE_PUBLIC_CONTENT_ACCESS; });
+}
+function withUserToken(f: ReturnType<typeof makeFake>, token = "USER_TOKEN") {
+  (f.prisma as any).socialAccount = { findMany: async () => [{ tokenCiphertext: encryptSecret(token) }] };
+}
+
+test("PPCA: public Page video imported when Meta returns its file; marked as authorized via PPCA", () => withPpca(async () => {
+  const f = makeFake("https://www.facebook.com/somebrand/videos/1234567890123/");
+  withUserToken(f);
+  const d = makeDeps({ file: "sample.mp4", graph: (path, params, token) => {
+    assert.equal(path, "1234567890123");
+    assert.equal(token, "USER_TOKEN");
+    assert.match(params.fields!, /^source,/);
+    return { source: "https://video.xx.fbcdn.net/v/clip.mp4", title: "Public clip", from: { id: "99", name: "Some Brand" }, length: 3.05 };
+  } });
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.status, "READY");
+  assert.equal(f.asset.metadata.authorizedVia, "page_public_content_access");
+  assert.equal(f.asset.metadata.author, "Some Brand");
+  assert.deepEqual(d.calls.downloads, ["https://video.xx.fbcdn.net/v/clip.mp4"]);
+}));
+
+test("PPCA: Meta returns details but no file → Requires original file; nothing downloaded", () => withPpca(async () => {
+  const f = makeFake("https://www.facebook.com/somebrand/videos/1234567890123/");
+  withUserToken(f);
+  const d = makeDeps({ graph: () => ({ title: "x", from: { id: "1", name: "B" } }) });
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.status, "UNSUPPORTED_SOURCE");
+  assert.equal(f.asset.metadata.needs, "original_file");
+  assert.equal(d.calls.downloads.length, 0);
+}));
+
+test("PPCA: Meta permission error → Permission required with the reason", () => withPpca(async () => {
+  const f = makeFake("https://www.facebook.com/somebrand/videos/1234567890123/");
+  withUserToken(f);
+  const d = makeDeps({ graph: () => { throw Object.assign(new Error("(#10) Requires Page Public Content Access"), { code: 10 }); } });
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.metadata.needs, "permission");
+  assert.match(f.asset.importError, /Page Public Content Access/);
+}));
+
+test("PPCA: video doesn't exist → Unavailable", () => withPpca(async () => {
+  const f = makeFake("https://www.facebook.com/somebrand/videos/1234567890123/");
+  withUserToken(f);
+  const d = makeDeps({ graph: () => { throw Object.assign(new Error("Object with ID does not exist"), { code: 100, subcode: 33 }); } });
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.metadata.needs, "unavailable");
+}));
+
+test("without the PPCA setting, a non-connected Page video is never requested with a user token", async () => {
+  const f = makeFake("https://www.facebook.com/somebrand/videos/1234567890123/");
+  withUserToken(f);
+  const d = makeDeps({ graph: () => { throw new Error("must not be called"); } });
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.status, "UNSUPPORTED_SOURCE");
+  assert.equal(d.calls.graph.length, 0);
+});
+
+test("YouTube oEmbed 404 → Unavailable (deleted/private), metadata only", async () => {
+  const { DownloadError } = await import("../src/net/safe-fetch");
+  const f = makeFake("https://youtu.be/dQw4w9WgXcQ");
+  const d: any = { ...makeDeps({}).deps, fetchJson: async () => { throw new DownloadError("oEmbed returned HTTP 404", 404); } };
+  await processImportJob(f.prisma as any, "asset1", d);
+  assert.equal(f.asset.status, "UNSUPPORTED_SOURCE");
+  assert.equal(f.asset.metadata.needs, "unavailable");
+});

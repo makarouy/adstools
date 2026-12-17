@@ -87,18 +87,21 @@ test("retry: failed imports get a fresh job id, up to 5 times; unsupported platf
   const rows: Row[] = [{ id, workspaceId: "ws", status: "FAILED", sourceUrl: "https://x.com/a.mp4", metadata: { retries: 0, jobId: "import_old" }, sizeBytes: 0n, objectKey: null }];
   const { svc, queued } = setup(rows);
   const v = await svc.retryImport("ws", "u", id);
-  assert.equal(v.importStatus, "importing");
+  assert.equal(v.importStatus, "checking_access");
   assert.notEqual(queued[0]!.jobId, "import_old");
   rows[0].status = "FAILED"; rows[0].metadata.retries = 5;
   await assert.rejects(svc.retryImport("ws", "u", id), /Already retried 5 times/);
   rows[0].status = "UNSUPPORTED_SOURCE"; rows[0].metadata = { needs: "original_file" };
   await assert.rejects(svc.retryImport("ws", "u", id), /Upload the original file/);
   rows[0].metadata = { needs: "permission", retries: 0 };
-  assert.equal((await svc.retryImport("ws", "u", id)).importStatus, "importing", "permission case retries after connecting the account");
+  assert.equal((await svc.retryImport("ws", "u", id)).importStatus, "checking_access", "permission case retries after connecting the account");
 });
 
 test("per-link status mapping", () => {
   assert.equal(importStatus("PROCESSING", { stage: "downloading" }), "importing");
+  assert.equal(importStatus("PROCESSING", { stage: "resolving" }), "checking_access");
+  assert.equal(importStatus("PROCESSING", { stage: "thumbnail" }), "processing");
+  assert.equal(importStatus("UNSUPPORTED_SOURCE", { needs: "unavailable" }), "unavailable");
   assert.equal(importStatus("PROCESSING", { stage: "uploading" }), "processing");
   assert.equal(importStatus("READY", {}), "completed");
   assert.equal(importStatus("UNSUPPORTED_SOURCE", { needs: "permission" }), "permission_required");

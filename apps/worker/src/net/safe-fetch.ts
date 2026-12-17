@@ -184,7 +184,7 @@ export async function safeFetchJson(rawUrl: string): Promise<unknown> {
       (res) => {
         if ((res.statusCode ?? 0) !== 200) {
           res.resume();
-          reject(new DownloadError(`oEmbed returned HTTP ${res.statusCode}`));
+          reject(new DownloadError(`oEmbed returned HTTP ${res.statusCode}`, res.statusCode));
           return;
         }
         let data = "";
