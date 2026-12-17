@@ -111,10 +111,11 @@ async function main() {
   await page.goto(`${BASE}/dashboard/carousel`);
   await page.waitForLoadState("networkidle");
   const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
-  const ready = page.getByText("Ready", { exact: true });
+  // A finished item's status reads "Completed" (Smart URL import status names).
+  const ready = page.getByText("Completed", { exact: true });
   const waitReady = async (n: number, what: string) => {
     for (let i = 0; i < 60; i++) { if ((await ready.count()) >= n) return true; await page.waitForTimeout(1000); }
-    problems.push({ page: current, what: `${what}: only ${await ready.count()} of ${n} items became Ready` });
+    problems.push({ page: current, what: `${what}: only ${await ready.count()} of ${n} items completed` });
     return false;
   };
   try {
@@ -126,12 +127,13 @@ async function main() {
     if (await waitReady(2, "upload from device")) console.log("  ok   Add media: 2 files uploaded from the device");
     await page.getByRole("tab", { name: /URLs/ }).click();
     await page.getByLabel(/Paste links/).fill("https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
-    await page.getByRole("button", { name: /Import links/ }).click();
-    if (await waitReady(3, "import by link")) console.log("  ok   Add media: link imported");
+    await page.getByRole("button", { name: /Check and import links/ }).click();
+    if (await waitReady(3, "import by link")) console.log("  ok   Add media: link detected, previewed and imported");
     // An unsupported source offers the original-file fallback, which replaces it in place.
     await page.getByLabel(/Paste links/).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
-    await page.getByRole("button", { name: /Import links/ }).click();
-    await page.getByText(/Can't import from YouTube/).waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: /Check and import links/ }).click();
+    // YouTube is previewed but never downloaded: the row asks for the original file.
+    await page.getByText("Requires original file", { exact: true }).waitFor({ timeout: 30_000 });
     await page.locator("label", { hasText: "Upload original file" }).locator('input[type="file"]').setInputFiles({ name: "original.png", mimeType: "image/png", buffer: PNG });
     if (await waitReady(4, "upload original for an unsupported link")) console.log("  ok   Add media: unsupported link → upload original file works");
     await page.getByRole("tab", { name: /Recent/ }).click();
