@@ -82,3 +82,17 @@ export class CreatePostDto {
   @IsOptional() @IsBoolean()
   draft?: boolean;
 }
+
+/** Fields that can change on a draft or a not-yet-sent scheduled post. */
+export class UpdatePostDto {
+  @IsOptional() @IsString() @MaxLength(63206) caption?: string;
+  /** null clears it. */
+  @IsOptional() @IsUrl() @MaxLength(2000) link?: string | null;
+  @IsOptional() @IsString() @MaxLength(255) title?: string | null;
+  @IsOptional() @IsString() @MaxLength(8000) firstComment?: string | null;
+}
+
+export class PublishDraftDto {
+  /** Unix seconds; omit to publish now. */
+  @IsOptional() @IsInt() scheduledAt?: number;
+}

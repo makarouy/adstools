@@ -117,7 +117,20 @@ export const PUBLISHING_CAPABILITIES: Readonly<
 export interface CapabilityValidation {
   ok: boolean;
   errors: string[];
+  /** Machine-readable reason when a format is known to be unavailable from the provider. */
+  code?: string;
 }
+
+/**
+ * One organic Facebook post that swipes between a video card and an image card.
+ * Meta documents video carousel cards only for ad creatives (Marketing API); the
+ * organic `/{page}/feed` `child_attachments` cards are link cards with images.
+ * Not verified against the live API, so it stays unsupported; an ad creative is
+ * never substituted for an organic post.
+ */
+export const FACEBOOK_ORGANIC_MIXED_MEDIA_CAROUSEL_UNSUPPORTED = "FACEBOOK_ORGANIC_MIXED_MEDIA_CAROUSEL_UNSUPPORTED" as const;
+export const FACEBOOK_MIXED_MEDIA_MESSAGE =
+  "Facebook doesn't offer an organic Page post that swipes between a video and a photo. Post them as a video post and a photo post, or use a link carousel.";
 
 /** Resolve legacy carousel payloads without changing their persisted shape. */
 export function resolvePublishingFormat(input: {
@@ -134,6 +147,9 @@ export function validateFormatCapability(
   format: PublishingFormat,
   mediaTypes: readonly ("image" | "video")[],
 ): CapabilityValidation {
+  if (platform === "FACEBOOK" && format === "media_carousel" && mediaTypes.includes("video")) {
+    return { ok: false, errors: [FACEBOOK_MIXED_MEDIA_MESSAGE], code: FACEBOOK_ORGANIC_MIXED_MEDIA_CAROUSEL_UNSUPPORTED };
+  }
   const capability = PUBLISHING_CAPABILITIES[platform].formats[format];
   if (!capability || capability.status === "NOT_IMPLEMENTED") {
     return { ok: false, errors: [`${platform} does not have a ${format} publishing adapter implemented.`] };

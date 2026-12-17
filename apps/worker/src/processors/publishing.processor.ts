@@ -43,11 +43,9 @@ function graceMs(envName: string, fallbackMs: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallbackMs;
 }
 
-/** Phases meaning a publish request may already have reached the provider. */
-export const PUBLISH_STARTED_PHASES = new Set([
-  "publish_started", "ambiguous", "fb_upload_started", "fb_processing",
-  "fb_post_started", "yt_upload_started", "tt_publish_started",
-]);
+/** Phases meaning a publish request may already have reached the provider (shared with the API's Retry). */
+import { PUBLISH_STARTED_PHASES } from "@socialflow/shared";
+export { PUBLISH_STARTED_PHASES };
 
 /** Park a job for manual reconciliation without re-publishing. */
 async function markNeedsReconciliation(
@@ -468,6 +466,9 @@ export async function processPublishJob(
     const metadata: Record<string, unknown> = {};
     if (out.permalink) metadata.permalink = out.permalink;
     if (out.videoId) metadata.facebookVideoId = out.videoId;
+    // Which API call made it, for support and reconciliation.
+    metadata.method = options.carouselMode ? `${options.kind}:${options.carouselMode}` : options.kind ?? null;
+    if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") metadata.apiVersion = process.env.FB_API_VERSION ?? "v26.0";
     if (out.postId) metadata.tiktokPostId = out.postId; // public video id for analytics
     if (out.recovered) {
       metadata.recovered = true;
