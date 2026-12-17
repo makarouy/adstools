@@ -7,6 +7,7 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
   const links: [string, string][] = [
     ["Overview", "/dashboard"],
     ["Create post", "/dashboard/create"],
+    ["Import from links", "/dashboard/import"],
     ["Calendar", "/dashboard/calendar"],
     ["Carousel", "/dashboard/carousel"],
     ["Media library", "/dashboard/media"],

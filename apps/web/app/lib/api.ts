@@ -31,6 +31,24 @@ export const auth = {
 
 /** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
 export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string; blocking?: boolean };
+export type ImportStatus = "importing" | "processing" | "completed" | "original_required" | "permission_required" | "failed";
+export type ImportView = {
+  id: string; status: string; importStatus: ImportStatus; stage: string | null;
+  progress: { bytes: number; total: number | null; percent: number | null } | null;
+  fileName: string; mimeType: string; sizeBytes: number; error: string | null;
+  title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
+  sourceUrl: string | null; durationSec: number | null; format: string | null; authorizedVia: string | null;
+  needs: "permission" | "original_file" | null; retries: number; canRetry: boolean;
+  duplicateOf: { id: string; fileName: string } | null; url: string | null;
+};
+export type ImportPreview =
+  | { input: string; valid: false; error: string }
+  | {
+    input: string; valid: true; normalizedUrl: string; kind: string; platform: string | null; cloud: string | null;
+    mediaType: "video" | "image" | "unknown"; access: "download" | "connected_account" | "original_file" | "none";
+    label: string; reason: string | null; title: string | null; thumbnail: string | null; author: string | null;
+    existing: { mediaAssetId: string; status: string } | null;
+  };
 export type OpsCheck = { ok: boolean; ms?: number; detail?: string };
 export type Deployment = {
   apiUrl: string;
@@ -211,15 +229,19 @@ export const api = {
     request(`/workspaces/${ws}/media/${id}`, { method: "DELETE" }),
   // url import
   createImport: (ws: string, url: string) =>
-    request<{ mediaAssetId: string; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null }>(
+    request<{ mediaAssetId: string; duplicate: boolean; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null; access: string }>(
       `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url }) }),
   getImport: (ws: string, id: string) =>
-    request<{
-      id: string; status: string; fileName: string; mimeType: string; sizeBytes: number; error: string | null;
-      title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
-      durationSec: number | null; format: string | null; authorizedVia: string | null; url: string | null;
-    }>(
-      `/workspaces/${ws}/media/imports/${id}`),
+    request<ImportView>(`/workspaces/${ws}/media/imports/${id}`),
+  previewImports: (ws: string, urls: string[]) =>
+    request<{ items: ImportPreview[] }>(`/workspaces/${ws}/media/imports/preview`, { method: "POST", body: JSON.stringify({ urls }) }),
+  createImports: (ws: string, urls: string[]) =>
+    request<{ items: ({ input: string; ok: true; mediaAssetId: string; duplicate: boolean } | { input: string; ok: false; error: string })[] }>(
+      `/workspaces/${ws}/media/imports/batch`, { method: "POST", body: JSON.stringify({ urls }) }),
+  getImports: (ws: string, ids: string[]) =>
+    request<{ items: ImportView[] }>(`/workspaces/${ws}/media/imports?ids=${ids.map(encodeURIComponent).join(",")}`),
+  retryImport: (ws: string, id: string) =>
+    request<ImportView>(`/workspaces/${ws}/media/imports/${id}/retry`, { method: "POST" }),
     // provider-side post management
   providerPosts: (ws: string, profileId: string, type: string, after?: string) =>
     request<{ posts: { id: string; message: string; permalink?: string; time: number; scheduled: boolean }[]; after?: string }>(

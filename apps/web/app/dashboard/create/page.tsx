@@ -52,6 +52,23 @@ export default function CreatePage() {
       return;
     }
     api.listAccounts(auth.workspace).then(setAccounts).catch(() => undefined);
+    // Arriving from "Import from links": attach those media, in that order.
+    const ids = (new URLSearchParams(window.location.search).get("media") ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
+    if (ids.length) {
+      api.listMedia(auth.workspace).then((all) => {
+        const byId = new Map(all.filter((a) => a.status === "READY").map((a) => [a.id, a]));
+        const picked: MediaItem[] = ids.flatMap((id, i) => {
+          const a = byId.get(id);
+          if (!a) return [];
+          const type = a.mimeType.startsWith("image") ? "image" : "video";
+          return [{ key: `pre${i}_${id}`, label: a.fileName, type, status: "ready", assetId: a.id, previewUrl: a.thumbnail ?? (type === "image" ? a.url ?? undefined : undefined), sizeBytes: a.sizeBytes, durationSec: a.durationSec } as MediaItem];
+        });
+        if (!picked.length) return;
+        const videos = picked.filter((m) => m.type === "video").length;
+        setKind(videos === 0 ? "photos" : videos === picked.length ? "video" : "carousel");
+        setMedia(picked);
+      }).catch(() => undefined);
+    }
   }, [router]);
 
   const profiles = accounts.flatMap((a) =>

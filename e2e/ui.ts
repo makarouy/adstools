@@ -13,7 +13,7 @@ const EMAIL = process.env.E2E_ADMIN_EMAIL ?? "e2e-admin@example.com";
 const PASSWORD = "E2e-password-123!";
 
 const PAGES = [
-  "/dashboard", "/dashboard/create", "/dashboard/calendar", "/dashboard/carousel", "/dashboard/media",
+  "/dashboard", "/dashboard/create", "/dashboard/import", "/dashboard/calendar", "/dashboard/carousel", "/dashboard/media",
   "/dashboard/posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/accounts",
   "/dashboard/members", "/dashboard/billing", "/dashboard/security", "/admin",
 ];

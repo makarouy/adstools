@@ -251,6 +251,8 @@ async function main() {
         if (st.status === "UNSUPPORTED_SOURCE") {
           expect(reason.test(st.error ?? ""), `reason: ${st.error}`);
           expect(st.url === null, "an unsupported source must not have a stored file");
+          const want = name.startsWith("Facebook") ? "permission_required" : "original_required";
+          expect(st.importStatus === want, `importStatus ${st.importStatus}, expected ${want}`);
           return;
         }
         if (st.status === "READY") throw new Error("a social link was downloaded");
@@ -260,6 +262,54 @@ async function main() {
       throw new Error("did not resolve in 30s");
     });
   }
+
+  // --- smart URL import: preview, duplicates, batch status, retry rules ----------------
+  await step("smart import: preview detects platforms and normalizes links; private hosts rejected", async () => {
+    const direct = FIXTURES ? `${FIXTURES}/sample.mp4` : "https://example.com/clip.mp4";
+    const r = await api.previewImports(ws, ["https://youtu.be/jNQXAC9IVRw?si=share", direct, "http://127.0.0.1/x.mp4", "https://www.capcut.com/t/Zs8abc", "https://drive.google.com/file/d/FILEID/view"]);
+    const [yt, d, priv, cc, drive] = r.items as any[];
+    expect(yt.valid && yt.platform === "youtube" && yt.access === "original_file", JSON.stringify(yt));
+    expect(yt.normalizedUrl === "https://www.youtube.com/watch?v=jNQXAC9IVRw", yt.normalizedUrl);
+    expect(d.valid && d.kind === "direct" && d.mediaType === "video", JSON.stringify(d));
+    if (FIXTURES && importedVideos.length) expect(d.existing?.status === "READY", `existing: ${JSON.stringify(d.existing)}`);
+    expect(!priv.valid, "a loopback link must be rejected");
+    expect(cc.platform === "capcut" && cc.access === "original_file", JSON.stringify(cc));
+    expect(drive.cloud === "google_drive" && drive.access === "download", JSON.stringify(drive));
+    return `YouTube oEmbed title: ${yt.title ?? "(not available)"}`;
+  });
+  if (FIXTURES && importedVideos.length) {
+    await step("smart import: the same file link again (another form) reuses the existing import", async () => {
+      const r = await api.createImports(ws, [`${FIXTURES}/sample.mp4#again`]);
+      const it = r.items[0] as any;
+      expect(it.ok && it.duplicate && it.mediaAssetId === importedVideos[0], JSON.stringify(it));
+    });
+    await step("smart import: batch status + retry only for failed imports", async () => {
+      const st = await api.getImports(ws, importedVideos);
+      expect(st.items.length === importedVideos.length && st.items.every((v) => v.importStatus === "completed"), JSON.stringify(st.items.map((v) => v.importStatus)));
+      try {
+        await api.retryImport(ws, importedVideos[0]!);
+        throw new Error("a completed import was retried");
+      } catch (e) {
+        expect(/can't be retried/.test((e as Error).message), (e as Error).message);
+      }
+    });
+  }
+  await step("smart import: a private/missing file link fails at once with the reason (no retries)", async () => {
+    const r = await api.createImports(ws, ["https://raw.githubusercontent.com/github/explore/main/does-not-exist-adstools.mp4"]);
+    const it = r.items[0] as any;
+    expect(it.ok, JSON.stringify(it));
+    for (let i = 0; i < 20; i++) {
+      const v = await api.getImport(ws, it.mediaAssetId);
+      if (v.importStatus === "failed") {
+        expect(/HTTP 404|doesn't exist/.test(v.error ?? ""), `error: ${v.error}`);
+        expect(v.canRetry, "a failed import offers Retry");
+        return v.error!;
+      }
+      if (v.importStatus === "completed") throw new Error("a missing file was imported");
+      await sleep(1500);
+    }
+    throw new Error("did not fail within 30s (it should not wait for BullMQ retries)");
+  });
 
   // --- seed connected accounts (OAuth needs real provider apps) -------------------
   await step("seed Facebook + Instagram test accounts", async () => {
