@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import { facebook, youtube, tiktok, encryptSecret, randomToken } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
@@ -16,10 +17,38 @@ import { loadConfig } from "../config/configuration";
  */
 @Injectable()
 export class SocialService {
-  private readonly pendingStates = new Map<
-    string,
-    { workspaceId: string; userId: string; expires: number }
-  >();
+  private async createOAuthState(workspaceId: string, userId: string): Promise<string> {
+    const state = randomToken(32);
+    const tokenHash = createHash("sha256").update(state).digest("hex");
+    const now = new Date();
+    await this.prisma.socialOAuthState.deleteMany({ where: { expiresAt: { lt: now } } });
+    await this.prisma.socialOAuthState.create({
+      data: {
+        tokenHash,
+        workspaceId,
+        userId,
+        expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+      },
+    });
+    return state;
+  }
+
+  private async consumeOAuthState(state: string): Promise<{ workspaceId: string; userId: string }> {
+    if (!state) throw new BadRequestException("Expired or invalid OAuth state");
+    const tokenHash = createHash("sha256").update(state).digest("hex");
+    const pending = await this.prisma.socialOAuthState.findUnique({ where: { tokenHash } });
+    if (!pending || pending.expiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException("Expired or invalid OAuth state");
+    }
+    // Claim atomically: a callback can consume a state only once, even when
+    // multiple API replicas receive the same provider redirect.
+    const claimed = await this.prisma.socialOAuthState.updateMany({
+      where: { id: pending.id, consumedAt: null, expiresAt: { gt: new Date() } },
+      data: { consumedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw new BadRequestException("Expired or invalid OAuth state");
+    return { workspaceId: pending.workspaceId, userId: pending.userId };
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -46,12 +75,7 @@ export class SocialService {
     if (!appId || !appSecret) {
       throw new BadRequestException("Facebook integration is not configured");
     }
-    const state = randomToken(24);
-    this.pendingStates.set(state, {
-      workspaceId,
-      userId,
-      expires: Date.now() + 10 * 60 * 1000,
-    });
+    const state = await this.createOAuthState(workspaceId, userId);
     return facebook.getLoginUrl({
       appId,
       redirectUri: this.redirectUri(),
@@ -60,11 +84,7 @@ export class SocialService {
   }
 
   async handleFacebookCallback(code: string, state: string): Promise<{ workspaceId: string }> {
-    const pending = this.pendingStates.get(state);
-    this.pendingStates.delete(state);
-    if (!pending || pending.expires < Date.now()) {
-      throw new BadRequestException("Expired or invalid OAuth state");
-    }
+    const pending = await this.consumeOAuthState(state);
     const [appId, appSecret] = await Promise.all([this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET")]);
     const short = await facebook.exchangeCodeForToken({
       appId,
@@ -230,8 +250,7 @@ export class SocialService {
     if (!clientId || !clientSecret) {
       throw new BadRequestException("YouTube integration is not configured");
     }
-    const state = randomToken(24);
-    this.pendingStates.set(state, { workspaceId, userId, expires: Date.now() + 10 * 60 * 1000 });
+    const state = await this.createOAuthState(workspaceId, userId);
     return youtube.getLoginUrl({
       clientId,
       redirectUri: this.googleRedirectUri(),
@@ -240,11 +259,7 @@ export class SocialService {
   }
 
   async handleYouTubeCallback(code: string, state: string): Promise<{ workspaceId: string }> {
-    const pending = this.pendingStates.get(state);
-    this.pendingStates.delete(state);
-    if (!pending || pending.expires < Date.now()) {
-      throw new BadRequestException("Expired or invalid OAuth state");
-    }
+    const pending = await this.consumeOAuthState(state);
     const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
     const tokens = await youtube.exchangeCodeForToken({
       clientId,
@@ -348,17 +363,12 @@ export class SocialService {
     if (!clientKey || !clientSecret) {
       throw new BadRequestException("TikTok integration is not configured");
     }
-    const state = randomToken(24);
-    this.pendingStates.set(state, { workspaceId, userId, expires: Date.now() + 10 * 60 * 1000 });
+    const state = await this.createOAuthState(workspaceId, userId);
     return tiktok.getLoginUrl({ clientKey, redirectUri: this.tiktokRedirectUri(), state });
   }
 
   async handleTikTokCallback(code: string, state: string): Promise<{ workspaceId: string }> {
-    const pending = this.pendingStates.get(state);
-    this.pendingStates.delete(state);
-    if (!pending || pending.expires < Date.now()) {
-      throw new BadRequestException("Expired or invalid OAuth state");
-    }
+    const pending = await this.consumeOAuthState(state);
     const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
     const tokens = await tiktok.exchangeCodeForToken({
       clientKey,
