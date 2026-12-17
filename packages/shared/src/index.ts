@@ -63,6 +63,7 @@ export * from "./totp";
 export * from "./payway";
 export * from "./url-import";
 export * from "./carousel";
+export * from "./publishing-capabilities";
 export * from "./scheduling";
 export { presign, s3ConfigFromEnv } from "./s3";
 export type { S3Config } from "./s3";
