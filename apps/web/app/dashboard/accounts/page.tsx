@@ -168,7 +168,7 @@ export default function AccountsPage() {
                     <p className="mini" style={{ marginTop: 6 }}>{diagnostics[a.id]!.note}</p>
                     {(diagnostics[a.id]!.granularScopes.length > 0 || diagnostics[a.id]!.profiles.some((profile) => profile.pageTasks !== null)) && (
                       <div style={{ marginTop: 8 }}>
-                        <strong className="mini">Meta-reported Page permission targets</strong>
+                        <strong className="mini">Meta Page permissions and publishing tasks</strong>
                         {diagnostics[a.id]!.profiles.map((profile) => (
                           <p className="mini" key={profile.id} style={{ marginTop: 5 }}>
                             {profile.name}: {profile.metaTargetedScopes.length ? profile.metaTargetedScopes.join(", ") : "No Page-specific target listed"}
