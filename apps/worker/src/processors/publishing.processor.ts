@@ -320,7 +320,7 @@ export async function processPublishJob(
       if (fbKind === "video" || fbKind === "reel") {
         // Native video: never re-upload after an unclear result, and only
         // report success once Facebook confirms the video was processed.
-        const r = await publishFacebookNativeVideo(prisma, job, fbInput, target.post.createdAt);
+        const r = await publishFacebookNativeVideo(prisma, { ...job, status: job.status }, fbInput, target.post.createdAt);
         if (r.kind === "reconcile") {
           return await markNeedsReconciliation(prisma, job.id, target.id, target.postId, r.videoId ?? null, r.message);
         }
@@ -419,7 +419,7 @@ export async function processPublishJob(
  */
 async function publishFacebookNativeVideo(
   prisma: PrismaClient,
-  job: { id: string; phase: string | null; providerContainerId: string | null },
+  job: { id: string; phase: string | null; providerContainerId: string | null; status: string },
   input: facebook.PublishInput,
   postCreatedAt: Date,
 ): Promise<{ kind: "ok"; out: PublishOutcome } | { kind: "reconcile"; message: string; videoId?: string }> {
@@ -459,7 +459,11 @@ async function publishFacebookNativeVideo(
     await prisma.publishJob.update({ where: { id: job.id }, data: { phase: "fb_processing", providerContainerId: videoId } });
   }
 
-  const st = await waitForFacebookVideo(videoId, input.pageToken);
+  const st = await waitForFacebookVideo(
+    videoId,
+    input.pageToken,
+    job.status === "NEEDS_RECONCILIATION" ? 0 : undefined,
+  );
   if (st.state === "error") {
     throw new facebook.FacebookError(`Facebook couldn't process the video: ${st.errorMessage}`); // permanent
   }
@@ -478,8 +482,8 @@ async function publishFacebookNativeVideo(
 }
 
 /** Poll until Facebook finishes processing (or gives up after FB_VIDEO_CONFIRM_MS). */
-async function waitForFacebookVideo(videoId: string, token: string): Promise<facebook.VideoState> {
-  const deadline = Date.now() + Number(process.env.FB_VIDEO_CONFIRM_MS ?? 15 * 60_000);
+async function waitForFacebookVideo(videoId: string, token: string, maxWaitMs?: number): Promise<facebook.VideoState> {
+  const deadline = Date.now() + (maxWaitMs ?? Number(process.env.FB_VIDEO_CONFIRM_MS ?? 15 * 60_000));
   const every = Number(process.env.FB_VIDEO_POLL_MS ?? 10_000);
   let last: facebook.VideoState = { state: "pending", videoStatus: "unknown" };
   for (;;) {
