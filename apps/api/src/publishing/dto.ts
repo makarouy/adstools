@@ -6,6 +6,7 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsObject,
   IsString,
   IsUrl,
   IsUUID,
@@ -72,6 +73,9 @@ export class CreatePostDto {
   scheduledAt?: number;
 
   /** Save as a draft instead of publishing/scheduling. */
+  @IsOptional() @IsObject()
+  targetKinds?: Record<string, PostKind>;
+
   @IsOptional() @IsBoolean()
   draft?: boolean;
 }
