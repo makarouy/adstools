@@ -20,10 +20,10 @@ test("reconciliation scheduler queues ambiguous Facebook and Instagram jobs with
     },
   };
 
-  const result = await enqueueReconciliationPass(prisma as any, queue as any, 120_000, 60_000);
+  const result = await enqueueReconciliationPass(prisma as any, queue as any);
   assert.deepEqual(result, { found: 2, enqueued: 2, failed: 0 });
-  assert.deepEqual(calls.map((c) => c.options.jobId), ["reconcile_fb-job_2", "reconcile_ig-job_2"]);
-  assert.ok(calls.every((c) => c.name === "publish" && c.options.attempts === 1));
+  assert.deepEqual(calls.map((c) => c.options.jobId), ["reconcile_fb-job", "reconcile_ig-job"]);
+  assert.ok(calls.every((c) => c.name === "publish" && c.options.attempts === 1 && options.removeOnComplete === true && options.removeOnFail === true));
 });
 
 test("reconciliation scheduler counts queue failures and continues with remaining jobs", async () => {
@@ -39,7 +39,7 @@ test("reconciliation scheduler counts queue failures and continues with remainin
     },
   };
 
-  const result = await enqueueReconciliationPass(prisma as any, queue as any, 60_000);
+  const result = await enqueueReconciliationPass(prisma as any, queue as any);
   assert.deepEqual(result, { found: 2, enqueued: 1, failed: 1 });
   assert.equal(calls, 2);
 });
