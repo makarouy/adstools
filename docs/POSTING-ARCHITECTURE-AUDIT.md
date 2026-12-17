@@ -41,7 +41,7 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 1. Complete the Docker stack / browser E2E pipeline. The user requested implementation-first and does not want repeated test runs; CI status is tracked separately and is not represented as a completed product feature.
 2. Add platform-specific account permission and capability diagnostics in the account connection UI (the registry currently validates adapter format support, not account-level eligibility).
-3. Add Meta deauthorization / data-deletion webhook handling and provider disconnect cleanup.
+3. Add Meta data-deletion callback handling and provider disconnect cleanup. Signed Meta deauthorization is now implemented and revokes linked Facebook/Instagram account tokens.
 4. Add provider-specific metadata controls where the official API and granted scopes support them. TikTok remains private-only in the current adapter because unaudited apps are restricted; YouTube privacy is currently public by default.
 6. Complete production operations: real public S3/CDN reachability, backups, monitoring/alerts, token revocation handling, and documented app-review / permission prerequisites.
 
@@ -49,6 +49,7 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 - Added per-target Photos / Story format selection alongside the existing Video / Reel selection.
 - Replaced process-local OAuth state with hashed, expiring PostgreSQL state records and atomic one-time consumption, allowing callbacks to reach any API replica.
+- Added a signed Meta deauthorization callback that verifies HMAC-SHA256, revokes Facebook/Instagram account credentials, and clears profile token metadata.
 - Story targets are treated as immediate-only and single-media in the composer; a mixed Photos + Story selection is constrained to one image.
 - Added a live content preview showing target-specific format labels, caption, title, link, and selected media thumbnails. It is explicitly approximate because final rendering is provider-controlled.
 - Preserved the existing global kind contract and additive targetKinds payload so older clients remain compatible.
