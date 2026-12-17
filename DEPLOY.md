@@ -178,6 +178,12 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 The web image builds with swap active (Step 2a). First build on 2 GB RAM takes a
 while — that's normal.
 
+The web app is built as **static files** (`STATIC_EXPORT=1 next build` → HTML/JS/CSS)
+and served by a tiny Caddy file server inside the `web` container (port 3000, about
+15 MB of RAM). There is no Node.js web server in production; the API, worker, database
+and storage run as before. To rebuild only the web files after a UI change:
+`$DC build web && $DC up -d web`.
+
 ---
 
 ## 6. Run database migrations

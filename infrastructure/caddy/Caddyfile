@@ -21,7 +21,7 @@
 		reverse_proxy storage:9000
 	}
 
-	# Everything else is the Next.js web app.
+	# Everything else is the web app (static files served by the web container).
 	handle {
 		reverse_proxy web:3000
 	}

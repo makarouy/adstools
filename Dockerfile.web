@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# --- builder ---
+# --- builder: export the web app as static files (apps/web/out) ---
 FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /app
@@ -8,22 +8,21 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
 RUN pnpm install --frozen-lockfile
 COPY . .
-# NEXT_PUBLIC_* values are inlined into the client bundle at build time. In
+# NEXT_PUBLIC_* values are inlined into the static bundle at build time. In
 # production pass NEXT_PUBLIC_API_URL (e.g. https://tools.adsadviser.com/v1) via
 # docker-compose build args; it defaults to the local API for dev builds.
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000/v1
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-RUN pnpm --filter "@socialflow/web..." build
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL STATIC_EXPORT=1
+RUN pnpm --filter "@socialflow/web..." build && test -f apps/web/out/index.html && test -f apps/web/out/dashboard/index.html
 
-# --- runner: non-root, production env ---
-FROM node:22-alpine AS runner
-RUN apk add --no-cache wget
-ENV NODE_ENV=production
-WORKDIR /app
-COPY --from=builder --chown=node:node /app /app
-USER node
-WORKDIR /app/apps/web
+# --- runner: a static file server (~15 MB RAM instead of a Node.js server) ---
+FROM caddy:2-alpine AS runner
+COPY infrastructure/caddy/web.Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /app/apps/web/out /srv
+# Non-root; Caddy keeps its (unused) state in /tmp.
+ENV XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp
+USER 65534:65534
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:3000 || exit 1
-CMD ["node_modules/.bin/next", "start", "-p", "3000"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

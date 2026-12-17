@@ -12,3 +12,4 @@ apps/api/prisma/*.db
 .turbo
 *.tsbuildinfo
 apps/web/demo/dist/
+apps/web/out/

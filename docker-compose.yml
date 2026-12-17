@@ -70,12 +70,10 @@ services:
       context: .
       dockerfile: Dockerfile.web
     restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      API_INTERNAL_URL: http://api:4000
+    # Static files served by Caddy (see Dockerfile.web); no runtime settings needed.
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
       interval: 30s
       timeout: 5s
       retries: 3
