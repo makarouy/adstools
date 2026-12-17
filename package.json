@@ -13,10 +13,11 @@
     "db:migrate": "pnpm --filter @socialflow/database db:migrate",
     "db:deploy": "pnpm --filter @socialflow/database db:deploy",
     "db:studio": "pnpm --filter @socialflow/database db:studio",
-    "test": "pnpm test:shared && pnpm test:worker && pnpm test:api",
+    "test": "pnpm build:packages && pnpm test:shared && pnpm test:worker && pnpm test:api",
     "test:shared": "tsx --test packages/shared/test/*.test.ts",
     "test:worker": "tsx --test apps/worker/test/*.test.ts",
-    "test:api": "TSX_TSCONFIG_PATH=apps/api/test/tsconfig.test.json tsx --test apps/api/test/*.test.ts"
+    "test:api": "TSX_TSCONFIG_PATH=apps/api/test/tsconfig.test.json tsx --test apps/api/test/*.test.ts",
+    "build:packages": "pnpm --filter @socialflow/shared --filter @socialflow/database build"
   },
   "devDependencies": {
     "prettier": "^3.5.3",

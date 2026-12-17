@@ -37,7 +37,10 @@ A multi-tenant social media management SaaS monorepo.
    corepack enable
    pnpm install
    pnpm db:generate
+   pnpm build:packages   # compiles @socialflow/shared and @socialflow/database to dist/
    ```
+
+   Re-run `pnpm build:packages` after changing code in `packages/`.
 
 4. Apply database migrations:
 

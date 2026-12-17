@@ -107,7 +107,7 @@ done
 [ "${ok:-0}" = 1 ] || warn "API health check timed out — check: ${COMPOSE[*]} logs api"
 
 log "Applying database migrations"
-sudo "${COMPOSE[@]}" exec -T api pnpm --filter @socialflow/database db:deploy
+sudo "${COMPOSE[@]}" exec -T api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
 
 # --- done --------------------------------------------------------------------
 log "Deploy finished"

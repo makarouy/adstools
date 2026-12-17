@@ -26,6 +26,9 @@ jobs:
       - name: Generate Prisma client
         run: pnpm db:generate
 
+      - name: Build workspace packages
+        run: pnpm build:packages
+
       - name: Typecheck
         run: pnpm -r --if-present typecheck
 
@@ -65,3 +68,46 @@ jobs:
       # Re-running must be a no-op (idempotent / IF NOT EXISTS guards).
       - name: Re-apply migrations (idempotency check)
         run: pnpm db:deploy
+
+  # Builds the real production images and boots the stack exactly as the VPS
+  # bootstrap does (minus Caddy/HTTPS, which needs a public domain).
+  docker-stack:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE: docker compose -f docker-compose.yml -f docker-compose.prod.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write a production-like .env
+        run: |
+          cp .env.example .env
+          {
+            echo "NODE_ENV=production"
+            echo "APP_URL=http://localhost:3000"
+            echo "API_URL=http://localhost:4000"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+            echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)"
+            echo "TOKEN_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+          } >> .env
+      - name: Build images
+        run: $COMPOSE build api worker web
+      - name: Start stack
+        run: $COMPOSE up -d postgres redis api worker web
+      - name: Apply migrations
+        run: |
+          for i in $(seq 1 30); do $COMPOSE exec -T api true && break; sleep 2; done
+          $COMPOSE exec -T api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
+      - name: Health checks
+        run: |
+          ok=0
+          for i in $(seq 1 30); do
+            if $COMPOSE exec -T api wget -qO- http://127.0.0.1:4000/v1/health \
+               && $COMPOSE exec -T web wget -qO- http://127.0.0.1:3000 >/dev/null; then ok=1; break; fi
+            sleep 5
+          done
+          test "$ok" = 1
+          $COMPOSE ps
+          test -z "$($COMPOSE ps --status exited -q)"
+      - name: Logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color --tail=200

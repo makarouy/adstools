@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# pnpm 10 skips dependency install scripts unless allow-listed. Prisma needs
+# its postinstall to fetch the query/schema engines used at runtime.
+onlyBuiltDependencies:
+  - prisma
+  - "@prisma/client"
+  - "@prisma/engines"
+  - esbuild

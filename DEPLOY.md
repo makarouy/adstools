@@ -184,7 +184,7 @@ while — that's normal.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  exec api pnpm --filter @socialflow/database db:deploy
+  exec api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
 ```
 
 This applies the committed migrations in order against the Postgres container.
@@ -230,7 +230,7 @@ git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   up -d --build postgres redis api web worker caddy
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  exec api pnpm --filter @socialflow/database db:deploy   # if new migrations
+  exec api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"   # if new migrations
 
 # Stop
 docker compose -f docker-compose.yml -f docker-compose.prod.yml down
