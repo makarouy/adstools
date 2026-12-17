@@ -235,7 +235,7 @@ export default function CreatePage() {
                   setTargetKinds({});
                   setMedia([]);
                 }}
-                style={{ background: kind === k ? "var(--accent)" : "var(--surface-3)" }}
+                style={{ background: kind === k ? "var(--accent)" : "var(--surface)", color: kind === k ? "#fff" : "var(--ink-2)", border: "1px solid " + (kind === k ? "transparent" : "var(--border)") }}
               >
                 {KIND_LABEL[k]}
               </button>
@@ -342,7 +342,7 @@ export default function CreatePage() {
               </fieldset>
             ))}
           {kind === "carousel" && carouselMode === "link" && cards.length < 5 && (
-            <button type="button" onClick={() => setCards([...cards, { link: "", picture: "", title: "" }])} style={{ background: "var(--surface-3)", justifySelf: "start" }}>
+            <button type="button" onClick={() => setCards([...cards, { link: "", picture: "", title: "" }])} style={{ background: "var(--surface-3)", color: "var(--ink)", justifySelf: "start" }}>
               Add card
             </button>
           )}

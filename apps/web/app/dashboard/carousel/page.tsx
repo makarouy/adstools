@@ -156,7 +156,7 @@ export default function CarouselPage() {
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <input value={hashtag} onChange={(e) => setHashtag(e.target.value)} placeholder="Add a hashtag" style={inp}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const t = hashtag.trim().replace(/^#/, ""); if (t) setCaption((c) => `${c}${c && !c.endsWith(" ") ? " " : ""}#${t} `); setHashtag(""); } }} />
-            <button type="button" style={{ background: "var(--surface-3)" }} onClick={() => { const t = hashtag.trim().replace(/^#/, ""); if (t) setCaption((c) => `${c}${c && !c.endsWith(" ") ? " " : ""}#${t} `); setHashtag(""); }}>Add #</button>
+            <button type="button" style={{ background: "var(--surface-3)", color: "var(--ink)" }} onClick={() => { const t = hashtag.trim().replace(/^#/, ""); if (t) setCaption((c) => `${c}${c && !c.endsWith(" ") ? " " : ""}#${t} `); setHashtag(""); }}>Add #</button>
           </div>
         </div>
 

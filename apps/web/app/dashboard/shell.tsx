@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, auth } from "./../lib/api";
 
 /* Line icons (24×24, stroke = currentColor). */
@@ -14,54 +14,85 @@ const I: Record<string, string> = {
   posts: "M4 6h16M4 12h16M4 18h10",
   analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   reply: "M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z",
-  accounts: "M16 11a4 4 0 1 0-8 0M3 20a9 6 0 0 1 18 0M12 7a3 3 0 1 0 0-.01",
+  accounts: "M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8",
   members: "M17 20a5 5 0 0 0-10 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 20a4 4 0 0 0-3-3.9M17 4.1a4 4 0 0 1 0 7.8",
   billing: "M3 6h18v12H3zM3 10h18M7 15h3",
   security: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
-  admin: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.4H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  admin: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
   sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
   moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
+  menu: "M3 6h18M3 12h18M3 18h18",
+  collapse: "M15 18l-6-6 6-6",
+  expand: "M9 18l6-6-6-6",
+  close: "M18 6L6 18M6 6l12 12",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  check: "M20 6L9 17l-5-5",
 };
-export function Icon({ name }: { name: string }) {
+export function Icon({ name, size }: { name: string; size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={I[name] ?? ""} />
     </svg>
   );
 }
 
 type Theme = "light" | "dark";
-const THEME_KEY = "sf_theme";
-function currentTheme(): Theme {
+type Link = { label: string; href: string; icon: string; hint: string };
+const SECTIONS: { label: string; links: Link[] }[] = [
+  { label: "Publish", links: [
+    { label: "Overview", href: "/dashboard", icon: "overview", hint: "Your workspace at a glance" },
+    { label: "Create post", href: "/dashboard/create", icon: "create", hint: "Write, add media, publish or schedule" },
+    { label: "Import from links", href: "/dashboard/import", icon: "import", hint: "Bring in videos from YouTube, Facebook, Drive…" },
+    { label: "Carousel", href: "/dashboard/carousel", icon: "carousel", hint: "Swipeable posts, with Follow / Like Page buttons" },
+    { label: "Calendar", href: "/dashboard/calendar", icon: "calendar", hint: "See and move scheduled posts" },
+  ] },
+  { label: "Library & insights", links: [
+    { label: "Media library", href: "/dashboard/media", icon: "media", hint: "All your photos and videos" },
+    { label: "Manage posts", href: "/dashboard/posts", icon: "posts", hint: "Posts already on your Pages" },
+    { label: "Analytics", href: "/dashboard/analytics", icon: "analytics", hint: "Reach, engagement and trends" },
+    { label: "Auto-reply", href: "/dashboard/reply", icon: "reply", hint: "Answer comments automatically" },
+  ] },
+  { label: "Workspace", links: [
+    { label: "Social accounts", href: "/dashboard/accounts", icon: "accounts", hint: "Connect Facebook, Instagram, YouTube, TikTok" },
+    { label: "Members", href: "/dashboard/members", icon: "members", hint: "Invite your team" },
+    { label: "Billing", href: "/dashboard/billing", icon: "billing", hint: "Plan and payments" },
+    { label: "Account & security", href: "/dashboard/security", icon: "security", hint: "Password and two-step sign-in" },
+  ] },
+];
+const ADMIN: Link = { label: "Admin", href: "/admin", icon: "admin", hint: "Platform settings and health" };
+
+function readTheme(): Theme {
   const set = document.documentElement.dataset.theme;
   if (set === "light" || set === "dark") return set;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
-
-const SECTIONS: { label: string; links: [string, string, string][] }[] = [
-  { label: "Publish", links: [
-    ["Overview", "/dashboard", "overview"], ["Create post", "/dashboard/create", "create"], ["Import from links", "/dashboard/import", "import"],
-    ["Carousel", "/dashboard/carousel", "carousel"], ["Calendar", "/dashboard/calendar", "calendar"],
-  ] },
-  { label: "Library & insights", links: [
-    ["Media library", "/dashboard/media", "media"], ["Manage posts", "/dashboard/posts", "posts"], ["Analytics", "/dashboard/analytics", "analytics"], ["Auto-reply", "/dashboard/reply", "reply"],
-  ] },
-  { label: "Workspace", links: [
-    ["Social accounts", "/dashboard/accounts", "accounts"], ["Members", "/dashboard/members", "members"], ["Billing", "/dashboard/billing", "billing"], ["Account & security", "/dashboard/security", "security"],
-  ] },
-];
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* this visit only */ } },
+};
 
 export function Shell(props: { active: string; children: React.ReactNode }) {
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
   const [current, setCurrent] = useState<string>("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [theme, setTheme] = useState<Theme>("light");
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [palette, setPalette] = useState(false);
 
   useEffect(() => {
     setCurrent(auth.workspace ?? "");
-    setTheme(currentTheme());
+    setTheme(readTheme());
+    setCollapsed(store.get("sf_nav") === "rail");
     api.isAdmin().then(setIsAdmin);
     api.listWorkspaces().then((ws) => setWorkspaces(ws.map((w) => ({ id: w.id, name: w.name })))).catch(() => undefined);
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
+      if (e.key === "Escape") { setPalette(false); setDrawer(false); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   function switchWorkspace(id: string) {
@@ -72,41 +103,120 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
   function toggleTheme() {
     const next: Theme = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* storage unavailable: this visit only */ }
+    store.set("sf_theme", next);
     setTheme(next);
   }
-  const isActive = (href: string) => (props.active === "dashboard" ? href === "/dashboard" : href.endsWith(`/${props.active}`) || href === `/${props.active}`);
-  const sections = isAdmin ? [...SECTIONS, { label: "Platform", links: [["Admin", "/admin", "admin"] as [string, string, string]] }] : SECTIONS;
+  function toggleRail() {
+    setCollapsed((c) => { store.set("sf_nav", c ? "full" : "rail"); return !c; });
+  }
+
+  const sections = isAdmin ? [...SECTIONS, { label: "Platform", links: [ADMIN] }] : SECTIONS;
+  const isActive = (href: string) => (props.active === "dashboard" ? href === "/dashboard" : href.endsWith(`/${props.active}`));
+  const here = sections.flatMap((s) => s.links.map((l) => ({ ...l, section: s.label }))).find((l) => isActive(l.href));
+  const wsName = workspaces.find((w) => w.id === current)?.name ?? "Workspace";
 
   return (
-    <main className="dashboard">
-      <aside>
-        <div className="brand">adstools</div>
-        {workspaces.length > 1 && (
-          <select className="ws-switch" value={current} onChange={(e) => switchWorkspace(e.target.value)} aria-label="Switch workspace">
-            {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
-        )}
-        <nav aria-label="Main">
+    <div className={`app${collapsed ? " rail" : ""}${drawer ? " drawer-open" : ""}`}>
+      <aside className="sidebar" aria-label="Main menu">
+        <div className="sb-top">
+          <a href="/dashboard" className="brand" aria-label="adstools home"><span className="brand-text">adstools</span></a>
+          <button type="button" className="icon-btn rail-toggle" onClick={toggleRail} aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"}>
+            <Icon name={collapsed ? "expand" : "collapse"} size={18} />
+          </button>
+          <button type="button" className="icon-btn drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="close" size={18} /></button>
+        </div>
+        <a href="/dashboard/create" className="new-post" title="New post"><Icon name="create" size={18} /><span>New post</span></a>
+        <nav>
           {sections.map((s) => (
-            <div key={s.label} style={{ display: "contents" }}>
+            <div key={s.label} className="nav-group">
               <div className="nav-label">{s.label}</div>
-              {s.links.map(([label, href, icon]) => (
-                <a key={href} href={href} className={isActive(href) ? "active" : ""} aria-current={isActive(href) ? "page" : undefined}>
-                  <Icon name={icon} />{label}
+              {s.links.map((l) => (
+                <a key={l.href} href={l.href} className={isActive(l.href) ? "active" : ""} aria-current={isActive(l.href) ? "page" : undefined} title={l.label} onClick={() => setDrawer(false)}>
+                  <Icon name={l.icon} /><span>{l.label}</span>
                 </a>
               ))}
             </div>
           ))}
         </nav>
-        <div className="aside-foot">
-          <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
-            <span>{theme === "dark" ? "Dark" : "Light"} theme</span>
-            <span style={{ width: 18, height: 18, display: "inline-flex" }}><Icon name={theme === "dark" ? "moon" : "sun"} /></span>
-          </button>
+        <div className="sb-foot">
+          <div className="ws-card" title={wsName}>
+            <span className="ws-avatar">{wsName.slice(0, 1).toUpperCase()}</span>
+            {workspaces.length > 1 ? (
+              <select value={current} onChange={(e) => switchWorkspace(e.target.value)} aria-label="Switch workspace">
+                {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+            ) : <span className="ws-name">{wsName}</span>}
+          </div>
         </div>
       </aside>
-      <section className="content">{props.children}</section>
-    </main>
+      {drawer && <div className="scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
+
+      <div className="main">
+        <header className="topbar">
+          <button type="button" className="icon-btn menu-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" size={20} /></button>
+          <div className="crumbs">
+            {here ? <><span className="crumb-section">{here.section}</span><span className="crumb-sep">/</span><span className="crumb-page">{here.label}</span></> : <span className="crumb-page">adstools</span>}
+          </div>
+          <button type="button" className="search-btn" onClick={() => setPalette(true)} aria-label="Search pages and actions">
+            <Icon name="search" size={16} /><span>Search or jump to…</span><kbd>Ctrl K</kbd>
+          </button>
+          <button type="button" className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} title={theme === "dark" ? "Light theme" : "Dark theme"}>
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
+          </button>
+          <a href="/dashboard/create" className="top-cta"><Icon name="create" size={16} /><span>New post</span></a>
+        </header>
+        <section className="content">{props.children}</section>
+      </div>
+
+      {palette && <CommandPalette links={sections.flatMap((s) => s.links)} onClose={() => setPalette(false)} />}
+    </div>
   );
+}
+
+/** Ctrl/⌘ K: type to jump to any page; arrows + Enter to choose. */
+function CommandPalette({ links, onClose }: { links: Link[]; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [i, setI] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, []);
+  const results = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t ? links.filter((l) => `${l.label} ${l.hint}`.toLowerCase().includes(t)) : links;
+  }, [q, links]);
+  const go = (l?: Link) => { if (!l) return; onClose(); const a = document.createElement("a"); a.href = l.href; document.body.appendChild(a); a.click(); a.remove(); };
+  return (
+    <div className="palette-scrim" onClick={onClose}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Search pages" onClick={(e) => e.stopPropagation()}>
+        <div className="palette-input">
+          <Icon name="search" size={18} />
+          <input ref={input} value={q} placeholder="Search pages and actions…" onChange={(e) => { setQ(e.target.value); setI(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => Math.min(results.length - 1, x + 1)); }
+              if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+              if (e.key === "Enter") go(results[i]);
+            }} />
+          <kbd>Esc</kbd>
+        </div>
+        <ul className="palette-list" role="listbox">
+          {results.map((l, n) => (
+            <li key={l.href} role="option" aria-selected={n === i} className={n === i ? "on" : ""} onMouseEnter={() => setI(n)} onClick={() => go(l)}>
+              <span className="pal-icon"><Icon name={l.icon} size={18} /></span>
+              <span><strong>{l.label}</strong><small>{l.hint}</small></span>
+            </li>
+          ))}
+          {results.length === 0 && <li className="empty-row">Nothing matches “{q}”.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Coloured status badge for posts (Published, Scheduled, Failed…). */
+const STATUS_PILL: Record<string, [string, string]> = {
+  PUBLISHED: ["success", "Published"], PARTIALLY_PUBLISHED: ["warn", "Partly published"], SCHEDULED: ["info", "Scheduled"],
+  QUEUED: ["info", "Queued"], PUBLISHING: ["info", "Publishing"], FAILED: ["danger", "Failed"], DRAFT: ["", "Draft"], CANCELED: ["", "Canceled"],
+};
+export function StatusPill({ status }: { status: string }) {
+  const [tone, label] = STATUS_PILL[status] ?? ["", status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, " ")];
+  return <span className={`pill ${tone}`}>{label}</span>;
 }
