@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { EmptyState, PageHeader, Panel } from "../ui";
 
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
 type Post = { id: string; message: string; permalink?: string; time: number; scheduled: boolean };
@@ -68,66 +69,50 @@ export default function PostsPage() {
     }
   }
 
+  const all = posts ?? [];
+  const allChecked = all.length > 0 && all.every((p) => sel.has(p.id));
   return (
     <Shell active="posts">
-      <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Manage posts</h1>
-        </div>
-        <button className="danger" disabled={sel.size === 0 || busy} onClick={del}>
-          {sel.size ? `Delete ${sel.size}` : "Delete selected"}
-        </button>
-      </div>
+      <PageHeader title="Manage posts" description="Posts that are already on your Facebook Pages, published or scheduled. Select posts to delete them from the Page."
+        actions={<button className="danger" disabled={sel.size === 0 || busy} onClick={del}>{sel.size ? `Delete ${sel.size} selected` : "Delete selected"}</button>} />
 
       {profiles.length === 0 ? (
-        <article className="empty">
-          <h2>No Pages</h2>
-          <p className="muted">Connect a Facebook account to manage its posts.</p>
-        </article>
+        <Panel title="Posts"><EmptyState title="No Pages connected" action={<a className="mini-btn" href="/dashboard/accounts">Connect a Facebook account</a>}>Connect a Facebook Page to see and manage its posts.</EmptyState></Panel>
       ) : (
-        <>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-            <select value={profileId} onChange={(e) => setProfileId(e.target.value)} style={{ width: "auto" }}>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+        <Panel title={type === "scheduled" ? "Scheduled posts" : "Published posts"} count={posts?.length} flush
+          tools={<>
+            <select value={profileId} onChange={(e) => setProfileId(e.target.value)} style={{ width: "auto" }} aria-label="Page">
+              {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: "auto" }}>
+            <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: "auto" }} aria-label="Post type">
               <option value="published">Published</option>
               <option value="scheduled">Scheduled</option>
             </select>
-          </div>
-          {error && <p className="err">{error}</p>}
-          {posts === null ? (
-            <p className="muted">Loading…</p>
-          ) : posts.length === 0 ? (
-            <p className="muted">No {type} posts on this Page.</p>
-          ) : (
-            posts.map((p) => (
-              <label key={p.id} className="postrow" style={{ display: "flex", gap: 12, alignItems: "flex-start", cursor: "pointer" }}>
-                <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} style={{ width: 18, height: 18, marginTop: 3 }} />
-                <div>
-                  <div>{p.message || <span className="muted">Post without text</span>}</div>
-                  <div className="mini">
-                    {p.scheduled ? "Scheduled for " : "Posted "}
-                    {p.time ? new Date(p.time).toLocaleString() : "—"}
-                    {p.permalink && (
-                      <>
-                        {" · "}
-                        <a href={p.permalink} target="_blank" rel="noopener">
-                          View on Facebook
-                        </a>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </label>
-            ))
-          )}
-        </>
+          </>}>
+          {error && <p className="err" style={{ margin: 14 }}>{error}</p>}
+          {posts === null ? <p className="muted" style={{ padding: 18, margin: 0 }}>Loading…</p>
+            : all.length === 0 ? <EmptyState title={`No ${type} posts`}>This Page has no {type} posts yet.</EmptyState> : (
+              <div className="table-scroll">
+                <table>
+                  <thead><tr>
+                    <th style={{ width: 44 }}><input type="checkbox" checked={allChecked} aria-label="Select all" onChange={() => setSel(allChecked ? new Set() : new Set(all.map((p) => p.id)))} /></th>
+                    <th>Post</th><th>Status</th><th>{type === "scheduled" ? "Scheduled for" : "Posted"}</th><th style={{ textAlign: "right" }}>Link</th>
+                  </tr></thead>
+                  <tbody>
+                    {all.map((p) => (
+                      <tr key={p.id} onClick={() => toggle(p.id)} style={{ cursor: "pointer" }}>
+                        <td><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} onClick={(e) => e.stopPropagation()} aria-label="Select post" /></td>
+                        <td style={{ maxWidth: 460 }}>{p.message || <span className="muted">Post without text</span>}</td>
+                        <td><span className={`pill ${p.scheduled ? "info" : "success"}`}>{p.scheduled ? "Scheduled" : "Published"}</span></td>
+                        <td style={{ whiteSpace: "nowrap" }}>{p.time ? new Date(p.time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—"}</td>
+                        <td><div className="row-actions">{p.permalink ? <a className="mini-btn" href={p.permalink} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>View</a> : <span className="mini">—</span>}</div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+        </Panel>
       )}
     </Shell>
   );

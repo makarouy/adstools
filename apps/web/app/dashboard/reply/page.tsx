@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { EmptyState, PageHeader, Panel, StatStrip } from "../ui";
 
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
 type Rule = Awaited<ReturnType<typeof api.listRules>>[number];
@@ -55,75 +56,76 @@ export default function ReplyPage() {
     }
   }
 
+  const on = rules.filter((r) => r.enabled).length;
+  const sent = rules.reduce((n, r) => n + r.replyCount, 0);
   return (
     <Shell active="reply">
-      <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Auto-reply</h1>
-        </div>
-      </div>
+      <PageHeader title="Auto-reply" description="Answer comments on your Pages automatically. Each new comment on recent posts gets one reply when it matches a rule." />
 
       {profiles.length === 0 ? (
-        <article className="empty">
-          <h2>No Pages</h2>
-          <p className="muted">Connect a Facebook account first.</p>
-        </article>
+        <Panel title="Rules"><EmptyState title="No Pages connected" action={<a className="mini-btn" href="/dashboard/accounts">Connect a Facebook account</a>}>Auto-reply works on Facebook Pages.</EmptyState></Panel>
       ) : (
-        <div className="two">
+        <>
+          <StatStrip items={[
+            { label: "Rules", value: rules.length },
+            { label: "Active", value: on, tone: "success" },
+            { label: "Replies sent", value: sent, tone: "info" },
+          ]} />
           <div>
-            <p className="muted">New comments on each Page's recent posts get one reply. Runs while the worker is online.</p>
-            {rules.length === 0 && <p className="muted">No rules yet.</p>}
-            {rules.map((r) => (
-              <div key={r.id} className="job">
-                <h3>{r.page}</h3>
-                <p className="mini">{r.keywords.length ? `Comments with: ${r.keywords.join(", ")}` : "Every comment"}</p>
-                <p style={{ margin: "6px 0" }}>Reply: {r.replyText}</p>
-                <p className={r.enabled ? "ok" : "mini"}>
-                  {r.enabled ? "On" : "Off"} · {r.replyCount} sent
-                </p>
-                {r.lastError && <p className="err mini">{r.lastError}</p>}
-                <button className="ghost" onClick={async () => { await api.toggleRule(auth.workspace!, r.id); refresh(); }}>
-                  {r.enabled ? "Turn off" : "Turn on"}
-                </button>
-                <button className="ghost" style={{ marginLeft: 14 }} onClick={async () => { await api.deleteRule(auth.workspace!, r.id); refresh(); }}>
-                  Delete
-                </button>
-              </div>
-            ))}
+            <Panel title="Rules" count={rules.length} flush>
+              {rules.length === 0 ? <EmptyState title="No rules yet">Create your first rule with the form.</EmptyState> : (
+                <div className="table-scroll">
+                  <table>
+                    <thead><tr><th>Page</th><th>When a comment contains</th><th>Reply</th><th>Status</th><th className="num">Sent</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                    <tbody>
+                      {rules.map((r) => (
+                        <tr key={r.id}>
+                          <td style={{ fontWeight: 600 }}>{r.page}</td>
+                          <td>{r.keywords.length ? r.keywords.map((k) => <span key={k} className="pill" style={{ marginRight: 4 }}>{k}</span>) : <span className="mini">Any comment</span>}</td>
+                          <td style={{ maxWidth: 280 }}>{r.replyText}{r.lastError && <span className="cell-sub" style={{ color: "var(--danger)" }}>{r.lastError}</span>}</td>
+                          <td><span className={`pill ${r.enabled ? "success" : ""}`}>{r.enabled ? "On" : "Off"}</span></td>
+                          <td className="num">{r.replyCount}</td>
+                          <td><div className="row-actions">
+                            <button className="mini-btn" onClick={async () => { await api.toggleRule(auth.workspace!, r.id); refresh(); }}>{r.enabled ? "Turn off" : "Turn on"}</button>
+                            <button className="mini-btn danger-btn" onClick={async () => { await api.deleteRule(auth.workspace!, r.id); refresh(); }}>Delete</button>
+                          </div></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+            <Panel title="New rule">
+              <form onSubmit={create} className="form-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", alignItems: "start" }}>
+                <label>Page
+                  <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+                    {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </label>
+                <label>Only if the comment contains
+                  <input value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="price, តម្លៃ" />
+                  <span className="mini" style={{ fontWeight: 400 }}>Separate words with commas. Leave empty to answer every comment.</span>
+                </label>
+                <label style={{ gridColumn: "1 / -1" }}>Reply
+                  <textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} required />
+                </label>
+                <label>Wait before replying
+                  <select value={delay} onChange={(e) => setDelay(e.target.value)}>
+                    <option value="10">10 seconds</option>
+                    <option value="60">1 minute</option>
+                    <option value="300">5 minutes</option>
+                    <option value="1800">30 minutes</option>
+                  </select>
+                </label>
+                <label className="check"><input type="checkbox" checked={mention} onChange={(e) => setMention(e.target.checked)} /> Mention the author</label>
+                {error && <p className="err" style={{ margin: 0 }}>{error}</p>}
+                <button style={{ gridColumn: "1 / -1", justifySelf: "start" }}>Turn on rule</button>
+              </form>
+            </Panel>
           </div>
-          <form onSubmit={create} className="empty" style={{ display: "grid", gap: 12, marginTop: 0 }}>
-            <h3>New rule</h3>
-            <label style={lbl}>Page
-              <select value={profileId} onChange={(e) => setProfileId(e.target.value)} style={inp}>
-                {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-            <label style={lbl}>Only if the comment contains
-              <input value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="price, តម្លៃ" style={inp} />
-            </label>
-            <label style={lbl}>Reply
-              <textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} required style={inp} />
-            </label>
-            <label style={lbl}>Wait before replying
-              <select value={delay} onChange={(e) => setDelay(e.target.value)} style={inp}>
-                <option value="10">10 seconds</option>
-                <option value="60">1 minute</option>
-                <option value="300">5 minutes</option>
-                <option value="1800">30 minutes</option>
-              </select>
-            </label>
-            <label style={{ fontWeight: 400 }}>
-              <input type="checkbox" checked={mention} onChange={(e) => setMention(e.target.checked)} /> Mention the author
-            </label>
-            {error && <p className="err">{error}</p>}
-            <button>Turn on rule</button>
-          </form>
-        </div>
+        </>
       )}
     </Shell>
   );
 }
-
-const lbl: React.CSSProperties = { display: "grid", gap: 6, fontWeight: 600 };
-const inp: React.CSSProperties = { padding: "10px 12px", borderRadius: 9, border: "1px solid var(--border-strong)", background: "var(--surface-2)", color: "var(--ink)", width: "100%" };

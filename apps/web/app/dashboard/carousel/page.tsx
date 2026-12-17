@@ -103,7 +103,7 @@ export default function CarouselPage() {
   if (mode === "ad") {
     return (
       <Shell active="carousel">
-        <div className="head"><div><span className="eyebrow">COMPOSE</span><h1>Carousel editor</h1></div></div>
+        <div className="head"><div className="ph-text"><h1>Carousel editor</h1><p>Swipeable posts: photo carousels for Pages and Instagram, or cards with Follow / Like Page buttons.</p></div></div>
         {tabs}
         <CarouselAdEditor />
       </Shell>
@@ -113,7 +113,7 @@ export default function CarouselPage() {
   return (
     <Shell active="carousel">
       <div className="head">
-        <div><span className="eyebrow">COMPOSE</span><h1>Carousel editor</h1></div>
+        <div className="ph-text"><h1>Carousel editor</h1><p>Swipeable posts: photo carousels for Pages and Instagram, or cards with Follow / Like Page buttons.</p></div>
         <div style={{ display: "flex", gap: 8 }}>
           <button className="ghost" disabled={!!busy} onClick={() => go(true)}>{busy === "draft" ? "Saving…" : "Save draft"}</button>
           <button disabled={!!busy} onClick={() => go(false)}>{busy === "publish" ? "Publishing…" : schedule ? "Schedule" : "Publish"}</button>

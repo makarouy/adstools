@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth } from "../../lib/api";
 import { Shell } from "../shell";
+import { PageHeader } from "../ui";
 import { AddMedia, mediaBusy, readyIds, type MediaItem } from "../add-media";
 
 /**
@@ -24,10 +25,7 @@ export default function ImportPage() {
 
   return (
     <Shell active="import">
-      <h1 style={{ marginBottom: 4 }}>Import from links</h1>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Paste up to 20 links. Each one is checked, previewed and imported into your media library — then start a post with them.
-      </p>
+      <PageHeader title="Import from links" description="Paste up to 20 links. Each one is checked, previewed and imported into your media library — then start a post with them." />
       <AddMedia items={items} setItems={setItems} accept="both" max={20} initialTab="urls" allowClearCompleted />
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
         <button

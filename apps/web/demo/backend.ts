@@ -271,7 +271,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: an
   // provider posts
   if ((r = m(/^\/workspaces\/[^/]+\/profiles\/([^/]+)\/provider-posts$/))) {
     const p = profileById(r[1]!);
-    return ok({ posts: [0, 1, 2, 3, 4].map((i) => ({ id: `${p?.pageId ?? "p"}_${i}`, message: ["New season, made in Kampot 👟", "Workshop tour this Saturday", "Weekend sale — 20% off", "Thank you for 10k followers!", "Meet our leather artisans"][i]!, time: sec(now() - (i + 1) * 86400_000 * 2), scheduled: q.get("type") === "scheduled" })) });
+    return ok({ posts: [0, 1, 2, 3, 4].map((i) => ({ id: `${p?.pageId ?? "p"}_${i}`, message: ["New season, made in Kampot 👟", "Workshop tour this Saturday", "Weekend sale — 20% off", "Thank you for 10k followers!", "Meet our leather artisans"][i]!, time: now() - (i + 1) * 86400_000 * 2, scheduled: q.get("type") === "scheduled" })) });
   }
   if (m(/^\/workspaces\/[^/]+\/profiles\/[^/]+\/provider-posts\/delete$/)) return ok({ deleted: (body.postIds ?? []).length, failed: [] });
 

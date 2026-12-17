@@ -62,10 +62,7 @@ export default function MediaPage() {
   return (
     <Shell active="media">
       <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Media library</h1>
-        </div>
+        <div className="ph-text"><h1>Media library</h1><p>Every photo and video you uploaded or imported. Reuse them in any post, carousel or ad.</p></div>
         <div style={{ display: "flex", gap: 8 }}>
           <button className="ghost" onClick={() => void load()} disabled={refreshing}>
             {refreshing ? "Refreshing…" : "Refresh"}

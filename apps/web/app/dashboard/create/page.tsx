@@ -209,10 +209,7 @@ export default function CreatePage() {
   return (
     <Shell active="create">
       <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Create post</h1>
-        </div>
+        <div className="ph-text"><h1>Create post</h1><p>Choose a post type, add text and media, pick the accounts, then publish now or schedule.</p></div>
       </div>
 
       {profiles.length === 0 ? (
@@ -222,12 +219,15 @@ export default function CreatePage() {
           <button onClick={() => router.push("/dashboard/accounts")}>Connect an account</button>
         </article>
       ) : (
-        <form onSubmit={submit} style={{ display: "grid", gap: 18, maxWidth: 680 }}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <form onSubmit={submit} style={{ display: "grid", gap: 18, maxWidth: 760 }}>
+          <div className="segmented" role="radiogroup" aria-label="Post type" style={{ flexWrap: "wrap", justifySelf: "start" }}>
             {KINDS.map((k) => (
               <button
                 key={k}
                 type="button"
+                role="radio"
+                aria-checked={kind === k}
+                className={kind === k ? "on" : ""}
                 disabled={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k))}
                 title={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k)) ? "Not supported by one or more selected platforms" : undefined}
                 onClick={() => {
@@ -235,7 +235,6 @@ export default function CreatePage() {
                   setTargetKinds({});
                   setMedia([]);
                 }}
-                style={{ background: kind === k ? "var(--accent)" : "var(--surface)", color: kind === k ? "#fff" : "var(--ink-2)", border: "1px solid " + (kind === k ? "transparent" : "var(--border)") }}
               >
                 {KIND_LABEL[k]}
               </button>

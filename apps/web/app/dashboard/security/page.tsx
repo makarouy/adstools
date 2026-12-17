@@ -83,10 +83,7 @@ export default function SecurityPage() {
   return (
     <Shell active="security">
       <div className="head">
-        <div>
-          <span className="eyebrow">YOUR ACCOUNT</span>
-          <h1>Account &amp; security</h1>
-        </div>
+        <div className="ph-text"><h1>Account &amp; security</h1><p>Your profile, email confirmation and two-step sign-in.</p></div>
       </div>
 
       {note && <p className="muted">{note}</p>}

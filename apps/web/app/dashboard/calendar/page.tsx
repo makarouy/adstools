@@ -137,10 +137,7 @@ export default function CalendarPage() {
   return (
     <Shell active="calendar">
       <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Content calendar</h1>
-        </div>
+        <div className="ph-text"><h1>Content calendar</h1><p>Everything scheduled and published. Drag a post to another day to move it.</p></div>
         <div style={{ display: "flex", gap: 8 }}>
           {(["month", "week", "day"] as View[]).map((v) => (
             <button key={v} className={v === view ? "" : "ghost"} onClick={() => setView(v)} style={{ width: "auto", textTransform: "capitalize" }}>

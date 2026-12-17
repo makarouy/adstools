@@ -60,10 +60,7 @@ export default function BillingPage() {
   return (
     <Shell active="billing">
       <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Billing</h1>
-        </div>
+        <div className="ph-text"><h1>Billing</h1><p>Your plan, limits and payments.</p></div>
       </div>
       <p className="muted">
         Choose a payment method, then a plan. Each gateway activates once its keys are configured on the server.

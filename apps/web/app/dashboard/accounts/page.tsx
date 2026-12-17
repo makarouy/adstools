@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { EmptyState, PageHeader, Panel, StatStrip } from "../ui";
 import { EligibilityBadge, EligibilityChecks } from "../eligibility";
 
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
@@ -105,67 +106,85 @@ export default function AccountsPage() {
     }
   }
 
+  const PLAT: Record<string, { bg: string; letter: string; name: string }> = {
+    FACEBOOK: { bg: "#1877f2", letter: "f", name: "Facebook" },
+    INSTAGRAM: { bg: "linear-gradient(135deg,#f58529,#dd2a7b,#8134af)", letter: "◎", name: "Instagram" },
+    YOUTUBE: { bg: "#ff0033", letter: "▶", name: "YouTube" },
+    TIKTOK: { bg: "#111", letter: "♪", name: "TikTok" },
+  };
+  const HEALTH: Record<string, [string, string, string]> = {
+    connected: ["success", "Healthy", "Connection looks healthy based on stored credentials and profile data."],
+    inactive: ["danger", "Inactive", "Connection is inactive; reconnect to restore access."],
+    credentials_missing: ["danger", "No credential", "No stored access or refresh credential. Reconnect this account."],
+    expired: ["danger", "Expired", "Stored token expiry has passed and no refresh credential is stored. Reconnect is required."],
+    access_expired_refreshable: ["warn", "Refreshes on use", "Access token has expired, but a refresh credential is stored. The worker refreshes it when publishing."],
+    expiring_soon: ["warn", "Expires soon", "Stored token is due to expire within 7 days. Reconnect if publishing fails."],
+    expiry_unknown: ["", "Expiry unknown", "Credential is stored, but the provider did not supply a known expiry time."],
+    no_profiles: ["warn", "No profiles", "No publishable profiles are currently associated with this account."],
+  };
+  const list = accounts ?? [];
+  const healthy = list.filter((a) => a.health === "connected").length;
   return (
     <Shell active="accounts">
-      <header>
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Social accounts</h1>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={connect}>Connect Facebook</button>
-          <button onClick={connectYouTube}>Connect YouTube</button>
-          <button onClick={connectTikTok}>Connect TikTok</button>
-        </div>
-      </header>
-      {notice && <p style={{ color: "var(--success)" }}>{notice}</p>}
-      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
-      {!accounts ? (
-        <p style={{ color: "var(--muted)" }}>Loading…</p>
-      ) : accounts.length === 0 ? (
-        <article className="empty">
-          <h2>No accounts connected</h2>
-          <p>Connect a Facebook account to pick the Pages you manage, then publish to them.</p>
-          <button onClick={connect}>Connect Facebook</button>
-        </article>
-      ) : (
-        <div style={{ display: "grid", gap: 14 }}>
-          {accounts.map((a) => (
-            <article key={a.id} className="empty" style={{ marginTop: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-                <div>
-                  <strong style={{ fontSize: 18 }}>{a.displayName}</strong>{" "}
-                  <span style={{ color: "var(--muted)" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
-                </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button className="ghost" style={{ width: "auto" }} onClick={() => void reconnect(a.id)}>
-                    {a.status === "ACTIVE" ? "Refresh permissions" : "Reconnect"}
-                  </button>
-                  {a.status === "ACTIVE" && (
-                    <button className="ghost" style={{ width: "auto" }} onClick={() => void disconnect(a.id, a.displayName)}>Disconnect</button>
-                  )}
-                </div>
-              </div>
-              <p className="mini" style={{ marginTop: 8, color: a.health === "connected" ? "var(--success)" : a.health === "expiring_soon" || a.health === "expired" || a.health === "access_expired_refreshable" || a.health === "no_profiles" || a.health === "credentials_missing" ? "var(--warn)" : "var(--muted)" }}>
-                {a.health === "connected" && "Connection looks healthy based on stored credentials and profile data."}
-                {a.health === "inactive" && "Connection is inactive; reconnect to restore access."}
-                {a.health === "credentials_missing" && "No stored access or refresh credential. Reconnect this account."}
-                {a.health === "expired" && "Stored token expiry has passed and no refresh credential is stored. Reconnect is required."}
-                {a.health === "access_expired_refreshable" && "Access token has expired, but a refresh credential is stored. The worker refreshes it when publishing."}
-                {a.health === "expiring_soon" && "Stored token is due to expire within 7 days. Reconnect if publishing fails."}
-                {a.health === "expiry_unknown" && "Credential is stored, but the provider did not supply a known expiry time."}
-                {a.health === "no_profiles" && "No publishable profiles are currently associated with this account."}
-                {a.tokenExpiresAt && <> Token expiry: {new Date(a.tokenExpiresAt).toLocaleString()}.</>}
-              </p>
-              <p className="mini" style={{ marginTop: 8, color: "var(--muted)" }}>
-                Refresh permissions opens the provider's authorization screen again. Approve the requested access to update this connection; existing posts and profile history are retained.
-              </p>
-              <div style={{ marginTop: 12 }}>
-                <button className="ghost" style={{ width: "auto" }} disabled={checking === a.id} onClick={() => void inspectPermissions(a.id)}>
-                  {checking === a.id ? "Checking…" : "Check permissions and publishing eligibility"}
-                </button>
-                {diagnostics[a.id] && (
-                  <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: "rgba(120,140,180,.08)" }}>
+      <PageHeader title="Social accounts" description="Connect Facebook Pages, Instagram, YouTube and TikTok. Check permissions and refresh a connection when it expires — existing posts and history are kept."
+        actions={<>
+          <button className="mini-btn" onClick={connect}><span className="plat" style={{ background: PLAT.FACEBOOK!.bg, width: 20, height: 20, fontSize: 11, borderRadius: 6 }}>f</span>Connect Facebook</button>
+          <button className="mini-btn" onClick={connectYouTube}><span className="plat" style={{ background: PLAT.YOUTUBE!.bg, width: 20, height: 20, fontSize: 10, borderRadius: 6 }}>▶</span>Connect YouTube</button>
+          <button className="mini-btn" onClick={connectTikTok}><span className="plat" style={{ background: PLAT.TIKTOK!.bg, width: 20, height: 20, fontSize: 11, borderRadius: 6 }}>♪</span>Connect TikTok</button>
+        </>} />
+      {notice && <p className="ok">{notice}</p>}
+      {error && <p className="err">{error}</p>}
+      {accounts && accounts.length > 0 && (
+        <StatStrip items={[
+          { label: "Accounts", value: list.length },
+          { label: "Pages & profiles", value: list.reduce((n, a) => n + a.profiles.length, 0), tone: "info" },
+          { label: "Healthy", value: healthy, tone: "success" },
+          { label: "Need attention", value: list.length - healthy, tone: list.length - healthy ? "warn" : undefined },
+        ]} />
+      )}
+      <Panel title="Connected accounts" count={accounts?.length} flush>
+        {!accounts ? <p className="muted" style={{ padding: 18, margin: 0 }}>Loading…</p>
+          : accounts.length === 0 ? (
+            <EmptyState title="No accounts connected" action={<button onClick={connect}>Connect Facebook</button>}>
+              Connect a Facebook account to pick the Pages you manage, then publish to them.
+            </EmptyState>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Account</th><th>Pages & profiles</th><th>Status</th><th>Token expires</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                <tbody>
+                  {accounts.map((a) => {
+                    const pl = PLAT[a.provider];
+                    const [tone, label, detail] = HEALTH[a.health] ?? ["", a.health, ""];
+                    return [
+                      <tr key={a.id}>
+                        <td>
+                          <span className="cell-main">
+                            <span className="plat" style={{ background: pl?.bg ?? "var(--muted)" }}>{pl?.letter ?? a.provider[0]}</span>
+                            <span style={{ minWidth: 0 }}><strong>{a.displayName}</strong><span className="cell-sub">{pl?.name ?? a.provider} · {a.status.toLowerCase()}</span></span>
+                          </span>
+                        </td>
+                        <td>
+                          {a.profiles.map((p) => (
+                            <div key={p.id} style={{ fontSize: 13.5 }}>
+                              {p.name}
+                              {p.eligibility && <span className="mini"> · <EligibilityBadge canPublish={p.eligibility.canPublish} />{p.eligibility.canPublish !== true && p.eligibility.problems[0] ? ` — ${p.eligibility.problems[0]}` : ""}</span>}
+                            </div>
+                          ))}
+                        </td>
+                        <td title={detail}><span className={`pill ${tone}`}>{label}</span>{a.status !== "ACTIVE" && <span className="cell-sub" style={{ color: "var(--warn)" }}>Reconnect to restore publishing.</span>}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{a.tokenExpiresAt ? new Date(a.tokenExpiresAt).toLocaleDateString(undefined, { dateStyle: "medium" }) : <span className="mini">—</span>}</td>
+                        <td>
+                          <div className="row-actions">
+                            <button className="mini-btn" disabled={checking === a.id} onClick={() => void inspectPermissions(a.id)}>{checking === a.id ? "Checking…" : "Check permissions"}</button>
+                            <button className="mini-btn" onClick={() => void reconnect(a.id)}>{a.status === "ACTIVE" ? "Refresh permissions" : "Reconnect"}</button>
+                            {a.status === "ACTIVE" && <button className="mini-btn danger-btn" onClick={() => void disconnect(a.id, a.displayName)}>Disconnect</button>}
+                          </div>
+                        </td>
+                      </tr>,
+                      diagnostics[a.id] ? (
+                        <tr key={`${a.id}-diag`}><td colSpan={5} style={{ background: "var(--surface)" }}>
+                  <div style={{ padding: 14, borderRadius: 12, background: "var(--surface-2)", border: "1px solid var(--border)" }}>
                     <strong>Permission diagnostics</strong>
                     <p className="mini" style={{ marginTop: 6 }}>
                       Token validity: {diagnostics[a.id]!.tokenValidity}. Checked: {diagnostics[a.id]!.scopesCheckedAt ? new Date(diagnostics[a.id]!.scopesCheckedAt!).toLocaleString() : "not available"}.
@@ -208,28 +227,16 @@ export default function AccountsPage() {
                       </div>
                     )}
                   </div>
-                )}
-              </div>
-              <ul style={{ color: "var(--muted)", marginTop: 10 }}>
-                {a.profiles.map((p) => (
-                  <li key={p.id}>
-                    {p.name}
-                    {p.eligibility && (
-                      <span className="mini">
-                        {" · "}<EligibilityBadge canPublish={p.eligibility.canPublish} />
-                        {p.eligibility.canPublish !== true && p.eligibility.problems[0] ? ` — ${p.eligibility.problems[0]}` : ""}
-                        {p.eligibility.checkedAt ? ` (checked ${new Date(p.eligibility.checkedAt).toLocaleString()})` : ""}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {a.status !== "ACTIVE" && <p className="mini" style={{ color: "var(--warn)" }}>This connection is inactive. Reconnect to restore publishing access. Existing post history is retained.</p>}
-            </article>
-          ))}
-        </div>
-      )}
+                        </td></tr>
+                      ) : null,
+                    ];
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Panel>
+      <p className="mini">Refresh permissions opens the provider's authorization screen again. Approve the requested access to update the connection; existing posts and profile history are retained.</p>
     </Shell>
   );
 }
-

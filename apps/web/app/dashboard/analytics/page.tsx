@@ -75,10 +75,7 @@ export default function AnalyticsPage() {
   return (
     <Shell active="analytics">
       <div className="head">
-        <div>
-          <span className="eyebrow">WORKSPACE</span>
-          <h1>Analytics</h1>
-        </div>
+        <div className="ph-text"><h1>Analytics</h1><p>Reach, engagement and trends from each platform's official insights.</p></div>
         <button onClick={refresh} disabled={busy} style={{ width: "auto" }}>
           {busy ? "Refreshing…" : "Refresh from platforms"}
         </button>
