@@ -12,8 +12,8 @@ import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
 
 /**
- * OAuth state is signed into a short-lived opaque token stored server-side so
- * the callback can be tied back to a workspace without trusting the browser.
+ * OAuth state is a random browser-visible token. Only its SHA-256 hash is
+ * stored in PostgreSQL, and callback consumption is atomic and one-time.
  */
 @Injectable()
 export class SocialService {
