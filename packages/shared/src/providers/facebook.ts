@@ -209,7 +209,7 @@ export interface FacebookPage {
   instagram?: { id: string; username: string };
 }
 
-/** List the Pages a user can create content on. Page tokens do not expire while the long-lived user token is valid. */
+/** List accessible Pages with their Page-level tasks. Publishing eligibility is decided from CREATE_CONTENT, not by hiding other accessible Pages. */
 export async function getPages(userToken: string, version?: string): Promise<FacebookPage[]> {
   const v = version ?? DEFAULT_VERSION;
   const pages: FacebookPage[] = [];
