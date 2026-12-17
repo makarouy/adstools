@@ -1,4 +1,4 @@
-import { Body, Controller, Post, HttpCode, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, HttpCode, UseGuards } from "@nestjs/common";
 import { AuthService } from "./auth.service";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { CurrentUser } from "../common/current-user.decorator";
@@ -33,6 +33,13 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Body() dto: RefreshDto): Promise<void> {
     await this.auth.logout(dto.refreshToken);
+  }
+
+  /** The signed-in user's own account status (for the security page). */
+  @Get("me")
+  @UseGuards(JwtAuthGuard)
+  me(@CurrentUser() user: AuthContext) {
+    return this.auth.me(user.userId);
   }
 
   /* ----- email verification ----- */

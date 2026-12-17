@@ -20,6 +20,7 @@
     "build:packages": "pnpm --filter @socialflow/shared --filter @socialflow/database build"
   },
   "devDependencies": {
+    "playwright": "1.49.1",
     "prettier": "^3.5.3",
     "tsx": "^4.19.4",
     "turbo": "^2.5.3",

@@ -281,6 +281,19 @@ export class AuthService {
     });
   }
 
+  async me(userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!u) throw new UnauthorizedException("Account not found");
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      emailVerified: !!u.emailVerifiedAt,
+      twoFactorEnabled: !!u.twoFactorEnabledAt,
+      backupCodesLeft: (u.twoFactorBackupCodes ?? []).length,
+    };
+  }
+
   async logout(refreshToken: string): Promise<void> {
     await this.prisma.session.updateMany({
       where: { tokenHash: this.sha(refreshToken), revokedAt: null },

@@ -16,6 +16,7 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
     ["Social accounts", "/dashboard/accounts"],
     ["Members", "/dashboard/members"],
     ["Billing", "/dashboard/billing"],
+    ["Account & security", "/dashboard/security"],
   ];
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
   const [current, setCurrent] = useState<string>("");

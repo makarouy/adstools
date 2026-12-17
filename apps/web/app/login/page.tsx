@@ -12,6 +12,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -21,16 +23,29 @@ export default function LoginPage() {
       const tokens =
         mode === "register"
           ? await api.register({ name, email, password })
-          : await api.login({ email, password });
+          : await api.login({ email, password, ...(needCode ? { totp: code.trim() } : {}) });
       auth.save(tokens);
       // Ensure the user has at least one workspace to land in.
       const workspaces = await api.listWorkspaces();
       const ws =
         workspaces[0] ?? (await api.createWorkspace(`${name || "My"} workspace`));
       auth.workspace = ws.id;
+      // Resume a team invite that sent the user here to sign in first.
+      const pendingInvite = sessionStorage.getItem("sf_pending_invite");
+      if (pendingInvite) {
+        sessionStorage.removeItem("sf_pending_invite");
+        router.push(`/invite?token=${encodeURIComponent(pendingInvite)}`);
+        return;
+      }
       router.push("/dashboard/accounts");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong");
+      const message = err instanceof ApiError ? err.message : "Something went wrong";
+      if (mode === "login" && /two-factor code required/i.test(message)) {
+        setNeedCode(true);
+        setError("Enter the 6-digit code from your authenticator app, or a backup code.");
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -56,11 +71,19 @@ export default function LoginPage() {
             onChange={setPassword}
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
-          {error && <p style={{ color: "#ff8097" }}>{error}</p>}
+          {mode === "login" && needCode && (
+            <Field label="Two-factor code" value={code} onChange={setCode} autoComplete="one-time-code" />
+          )}
+          {error && <p style={{ color: needCode && !code ? "#9cabc7" : "#ff8097" }}>{error}</p>}
           <button disabled={busy}>
             {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
           </button>
         </form>
+        {mode === "login" && (
+          <p style={{ marginTop: 18 }}>
+            <a href="/reset-password" style={{ color: "#8da2ff" }}>Forgot password?</a>
+          </p>
+        )}
         <p style={{ color: "#9cabc7", marginTop: 18 }}>
           {mode === "login" ? "No account yet? " : "Already have an account? "}
           <a

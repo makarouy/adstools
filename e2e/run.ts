@@ -9,6 +9,7 @@
  *   E2E_BASE=http://adstools.test COMPOSE="docker compose -f ... -f ..." tsx e2e/run.ts
  */
 import { execSync } from "node:child_process";
+import { totp } from "../packages/shared/src/totp";
 
 const BASE = (process.env.E2E_BASE ?? "http://adstools.test").replace(/\/$/, "");
 const COMPOSE = process.env.COMPOSE ?? "docker compose";
@@ -92,7 +93,8 @@ async function main() {
   });
   for (const page of ["/", "/login", "/dashboard", "/dashboard/accounts", "/dashboard/create", "/dashboard/calendar",
     "/dashboard/media", "/dashboard/posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/members",
-    "/dashboard/billing", "/dashboard/carousel", "/admin", "/invite"]) {
+    "/dashboard/billing", "/dashboard/carousel", "/dashboard/security", "/admin", "/invite",
+    "/verify-email", "/reset-password"]) {
     await step(`web page ${page}`, async () => {
       const r = await fetch(`${BASE}${page}`);
       expect(r.status === 200, `status ${r.status}`);
@@ -133,14 +135,29 @@ async function main() {
     expect(list.length >= 1, "no workspaces after refresh");
     expect(auth.access !== "expired.token.value", "token was not replaced");
   });
-  await step("forgot-password accepts a request", async () => {
-    const r = await raw("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: ADMIN_EMAIL }) });
-    expect(r.status < 300, `status ${r.status}: ${await r.text()}`);
+  await step("account status (/auth/me)", async () => {
+    const me = await api.me();
+    expect(me.email === ADMIN_EMAIL, `me.email = ${me.email}`);
+    expect(!me.twoFactorEnabled, "2FA unexpectedly on");
   });
-  await step("2FA setup returns a secret", async () => {
-    const r = await raw("/auth/2fa/setup", { method: "POST" }, auth.access);
-    expect(r.status < 300, `status ${r.status}: ${await r.text()}`);
+  await step("2FA: turn on, sign-in needs a code, turn off", async () => {
+    const { secret } = await api.twoFactorSetup();
+    const on = await api.twoFactorEnable(totp(secret));
+    expect(on.backupCodes.length > 0, "no backup codes returned");
+    expect((await api.me()).twoFactorEnabled, "/auth/me doesn't show 2FA on");
+    try {
+      await api.login({ email: ADMIN_EMAIL, password: PASSWORD });
+      throw new Error("signed in without a two-factor code");
+    } catch (e) {
+      expect(/two-factor code required/i.test(String((e as Error).message)), `unexpected: ${(e as Error).message}`);
+    }
+    auth.save(await api.login({ email: ADMIN_EMAIL, password: PASSWORD, totp: totp(secret) }));
+    auth.save(await api.login({ email: ADMIN_EMAIL, password: PASSWORD, totp: on.backupCodes[0]! }));
+    await api.twoFactorDisable(totp(secret));
+    expect(!(await api.me()).twoFactorEnabled, "2FA still on after disable");
+    return `${on.backupCodes.length} backup codes; code + backup-code sign-in both work`;
   });
+  await step("password reset request", async () => void (await api.forgotPassword(ADMIN_EMAIL)));
 
   // --- media storage -----------------------------------------------------------
   let publicUrl = "";

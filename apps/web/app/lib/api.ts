@@ -60,6 +60,12 @@ function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+// Endpoints used without a session: a 401 there is an answer, not an expiry.
+const SIGNED_OUT_PATHS = new Set([
+  "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout",
+  "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email",
+]);
+
 function endSession(): void {
   const workspace = auth.workspace;
   auth.clear();
@@ -74,7 +80,7 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
   headers.set("Content-Type", "application/json");
   if (auth.access) headers.set("Authorization", `Bearer ${auth.access}`);
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  if (res.status === 401 && auth.access && !path.startsWith("/auth/")) {
+  if (res.status === 401 && auth.access && !SIGNED_OUT_PATHS.has(path)) {
     if (!retried && (await refreshSession())) return request<T>(path, init, true);
     endSession();
     throw new ApiError("Your session ended. Please sign in again.");
@@ -99,11 +105,28 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  login: (data: { email: string; password: string }) =>
+  login: (data: { email: string; password: string; totp?: string }) =>
     request<{ accessToken: string; refreshToken: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  // account & security
+  me: () =>
+    request<{ id: string; name: string; email: string; emailVerified: boolean; twoFactorEnabled: boolean; backupCodesLeft: number }>(`/auth/me`),
+  verifyEmail: (token: string) =>
+    request<{ verified: boolean }>(`/auth/verify-email`, { method: "POST", body: JSON.stringify({ token }) }),
+  resendVerification: () => request<{ sent: boolean }>(`/auth/resend-verification`, { method: "POST" }),
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean }>(`/auth/forgot-password`, { method: "POST", body: JSON.stringify({ email }) }),
+  resetPassword: (token: string, password: string) =>
+    request<{ reset: boolean }>(`/auth/reset-password`, { method: "POST", body: JSON.stringify({ token, password }) }),
+  twoFactorSetup: () => request<{ secret: string; otpauthUrl: string }>(`/auth/2fa/setup`, { method: "POST" }),
+  twoFactorEnable: (code: string) =>
+    request<{ enabled: boolean; backupCodes: string[] }>(`/auth/2fa/enable`, { method: "POST", body: JSON.stringify({ code }) }),
+  twoFactorDisable: (code: string) =>
+    request<{ disabled: boolean }>(`/auth/2fa/disable`, { method: "POST", body: JSON.stringify({ code }) }),
+  twoFactorBackupCodes: (code: string) =>
+    request<{ backupCodes: string[] }>(`/auth/2fa/backup-codes`, { method: "POST", body: JSON.stringify({ code }) }),
   listWorkspaces: () =>
     request<{ id: string; name: string; slug: string; role: string }[]>("/workspaces"),
   createWorkspace: (name: string) =>

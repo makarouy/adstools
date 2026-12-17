@@ -133,6 +133,12 @@ jobs:
           exit 1
       - name: End-to-end test
         run: E2E_BASE=http://$HOST pnpm exec tsx e2e/run.ts
+      - name: Install Chromium for the browser check
+        if: always()
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Browser check (every page, real Chromium)
+        if: always()
+        run: E2E_BASE=http://$HOST pnpm exec tsx e2e/ui.ts
       - name: Status
         if: always()
         run: $COMPOSE ps -a
