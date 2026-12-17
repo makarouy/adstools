@@ -551,17 +551,33 @@ export class SocialService {
       include: { profiles: true },
       orderBy: { createdAt: "asc" },
     });
-    return accounts.map((a) => ({
-      id: a.id,
-      provider: a.provider,
-      displayName: a.displayName,
-      status: a.status,
-      profiles: a.profiles.map((p) => ({
-        id: p.id,
-        name: p.name,
-        type: p.profileType,
-      })),
-    }));
+    const now = Date.now();
+    return accounts.map((a) => {
+      const expiresAt = a.tokenExpiresAt?.getTime() ?? null;
+      const active = a.status === "ACTIVE";
+      const hasCredentials = Boolean(a.tokenCiphertext || a.refreshCiphertext);
+      let health: "connected" | "inactive" | "credentials_missing" | "expired" | "expiring_soon" | "expiry_unknown" | "no_profiles";
+      if (!active) health = "inactive";
+      else if (!hasCredentials) health = "credentials_missing";
+      else if (a.profiles.length === 0) health = "no_profiles";
+      else if (expiresAt !== null && expiresAt <= now) health = "expired";
+      else if (expiresAt !== null && expiresAt <= now + 7 * 24 * 60 * 60 * 1000) health = "expiring_soon";
+      else if (expiresAt === null) health = "expiry_unknown";
+      else health = "connected";
+      return {
+        id: a.id,
+        provider: a.provider,
+        displayName: a.displayName,
+        status: a.status,
+        health,
+        tokenExpiresAt: a.tokenExpiresAt?.toISOString() ?? null,
+        profiles: a.profiles.map((p) => ({
+          id: p.id,
+          name: p.name,
+          type: p.profileType,
+        })),
+      };
+    });
   }
 
   async disconnect(workspaceId: string, userId: string, accountId: string): Promise<void> {
