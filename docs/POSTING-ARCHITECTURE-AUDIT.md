@@ -312,6 +312,45 @@ Duration is shown after import, read from the MP4/MOV header. oEmbed doesn't pro
 
 **Migration** `20261220090000_media_import_tracking`: `media_assets.updated_at` (NOT NULL DEFAULT now(), backfills) and two indexes. It is additive and was verified on PostgreSQL 16 against an existing row.
 
+### Universal video importer (source adapters, Facebook PPCA, YouTube Data API, media processing)
+
+**Adapters.** `packages/shared/src/media-sources.ts` has one adapter per source. Each implements `detectSource`, `extractMetadata` and `checkAccess` and declares its capabilities. The API preview and the worker share them.
+
+Network calls go through an injected `fetchJson`: the API uses a plain fetch with `redirect: "error"`, the worker uses the SSRF-safe client. Adapters only call fixed provider endpoints.
+
+The worker's pipeline steps are `resolveAuthorizedMedia` (resolveSocial, resolveFacebook / resolveFacebookPublicPage / resolveInstagram) → importMedia (download) → `validateMedia` → probe / thumbnail → `storeMedia` (upload + size verification).
+
+| Source | Metadata | Original file |
+| --- | --- | --- |
+| Direct MP4/MOV/WebM/image | file name | **yes**: download |
+| Google Drive, Dropbox (public share) | file name | **yes**: download |
+| Facebook, video on a Page connected to the workspace | Graph | **yes**: Video `source` with the Page token |
+| Facebook, public Page video not connected | Meta oEmbed (needs oEmbed Read) | **only** with `META_PAGE_PUBLIC_CONTENT_ACCESS=yes` (Meta-approved Page Public Content Access), read with a connected user token, and only when Meta returns `source`; otherwise *Requires original file* / *Permission required* / *Unavailable* with Meta's reason |
+| Instagram, connected professional account | Graph | **yes**: `media_url` |
+| YouTube | Data API with `YOUTUBE_API_KEY` (title, channel, duration, HD/SD, private/removed); else oEmbed | **no**: the Data API returns metadata; `fileDetails` is owner-only metadata, not a file |
+| TikTok | oEmbed | **no** |
+| Threads, CapCut | none | **no** |
+
+Meta's Video reference documents `source` as a URL to the raw, playable video file. For published Pages the app user can't manage, reading videos needs a user access token plus Page Public Content Access. Whether a given public video returns `source` is Meta's decision, so adstools tries the call and reports the outcome. It never assumes the video is downloadable.
+
+**Media processing.**
+- ffprobe gives duration, resolution and codecs for MP4/MOV/WebM. WebM previously had no duration. The built-in MP4 parser stays as the fallback.
+- ffmpeg writes a poster frame (`<id>.thumb.jpg`) from the stored copy.
+- After upload, a HEAD request confirms the stored size; a mismatch is retried.
+- Temp files, including thumbnails, are always removed.
+- ffmpeg is installed in the worker image. Without it, imports still succeed, with no generated thumbnail and built-in MP4 duration only.
+
+**UI.**
+- New statuses: *Checking access* and *Unavailable*.
+- Links are checked and previewed first, then imported with **Import** or **Import all**.
+- Also new: **Retry failed**, **Clear completed** (import page), an import summary, channel/Page name, and resolution (or HD/SD).
+- Progress percentages are shown only when the total size is known.
+- Create post flags profiles whose last eligibility check failed. Submitting needs an explicit second click; the server still enforces Page tasks.
+
+**Security tests.** `apps/worker/test/safe-fetch.test.ts` covers private, loopback, link-local and metadata targets, DNS rebinding with mixed records, redirects to metadata, private and non-http targets, redirect loops, HTML responses, and Content-Length vs streamed-size limits. API tests cover workspace isolation for retry and duplicates.
+
+**No migration**: the new metadata (width, height, codecs, thumbnailKey, definition, publicPageId) lives in `MediaAsset.metadata`.
+
 ## Verification status
 
 What was actually executed on this branch, with results:

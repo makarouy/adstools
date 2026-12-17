@@ -50,7 +50,11 @@ function pinnedLookup(ip: string) {
   };
 }
 
-async function resolveAndValidate(hostname: string): Promise<string> {
+type Lookup = (hostname: string) => Promise<{ address: string; family: number }[]>;
+const systemLookup: Lookup = (h) => dnsLookup(h, { all: true });
+
+/** Resolve a hostname and refuse it if ANY address is private/reserved; returns the IP to pin. */
+export async function resolveAndValidate(hostname: string, lookup: Lookup = systemLookup): Promise<string> {
   if (isForbiddenHostname(hostname)) {
     throw new UnsafeUrlError(`Host not allowed: ${hostname}`);
   }
@@ -61,7 +65,7 @@ async function resolveAndValidate(hostname: string): Promise<string> {
   }
   let records: { address: string; family: number }[];
   try {
-    records = await dnsLookup(hostname, { all: true });
+    records = await lookup(hostname);
   } catch {
     throw new UnsafeUrlError(`Cannot resolve host: ${hostname}`);
   }
@@ -88,7 +92,17 @@ export interface FetchResult {
 export async function safeDownload(
   rawUrl: string,
   sink: Writable,
-  opts: { maxBytes?: number; allowedTypePrefixes?: string[]; onProgress?: (bytes: number, total: number | null) => void } = {},
+  opts: {
+    maxBytes?: number;
+    allowedTypePrefixes?: string[];
+    onProgress?: (bytes: number, total: number | null) => void;
+    /**
+     * Test seam only: replace DNS and the HTTP call so redirect/SSRF handling can
+     * be exercised without the network. Every hop still goes through
+     * parseHttpUrl + resolveAndValidate exactly as in production.
+     */
+    io?: { lookup?: Lookup; request?: (u: URL, pinnedIp: string) => Promise<http.IncomingMessage> };
+  } = {},
 ): Promise<FetchResult> {
   const maxBytes = opts.maxBytes ?? MAX_IMPORT_BYTES;
   const allow = opts.allowedTypePrefixes ?? ["video/", "application/octet-stream"];
@@ -97,10 +111,10 @@ export async function safeDownload(
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const u = parseHttpUrl(current);
     if (!u) throw new UnsafeUrlError(`Invalid URL: ${current}`);
-    const pinnedIp = await resolveAndValidate(u.hostname);
+    const pinnedIp = await resolveAndValidate(u.hostname, opts.io?.lookup);
     const lib = u.protocol === "https:" ? https : http;
 
-    const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    const res = opts.io?.request ? await opts.io.request(u, pinnedIp) : await new Promise<http.IncomingMessage>((resolve, reject) => {
       const req = lib.request(
         u,
         {

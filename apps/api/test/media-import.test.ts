@@ -119,3 +119,13 @@ test("batch status only returns this workspace's imports", async () => {
   const r = await svc.getImports("ws", "u", [mine, theirs, "not-a-uuid"]);
   assert.deepEqual(r.items.map((i: any) => i.id), [mine]);
 });
+
+test("workspace isolation: another workspace's import can't be retried or reused as a duplicate", async () => {
+  const theirs = "00000000-0000-4000-8000-0000000000bb";
+  const { svc, queued } = setup([{ id: theirs, workspaceId: "other", status: "FAILED", sourceUrl: "https://x.com/shared.mp4", metadata: { retries: 0 }, sizeBytes: 0n, objectKey: null }]);
+  await assert.rejects(svc.retryImport("ws", "u", theirs), /not found/i);
+  const r = await svc.createImport("ws", "u", "https://x.com/shared.mp4");
+  assert.equal(r.duplicate, false, "the same link in another workspace is a new import here");
+  assert.notEqual(r.mediaAssetId, theirs);
+  assert.equal(queued.length, 1);
+});
