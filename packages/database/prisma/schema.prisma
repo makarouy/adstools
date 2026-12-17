@@ -382,6 +382,15 @@ model Payment {
   @@map("payments")
 }
 
+/** Platform-wide integration settings (API keys etc.) set from the admin UI.
+ * Values are stored encrypted (AES-256-GCM); the key is the env-style name. */
+model PlatformSetting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@map("platform_settings")
+}
+
 model WebhookEvent {
   id          String @id @default(uuid()) @db.Uuid
   provider    String

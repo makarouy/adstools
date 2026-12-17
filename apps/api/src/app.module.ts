@@ -18,6 +18,7 @@ import { MailModule } from "./mail/mail.service";
 import { AnalyticsModule } from "./analytics/analytics.module";
 import { MembersModule } from "./members/members.module";
 import { AdminModule } from "./admin/admin.module";
+import { SettingsModule } from "./settings/settings.service";
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { AdminModule } from "./admin/admin.module";
     PrismaModule,
     QueueModule,
     MailModule,
+    SettingsModule,
     HealthModule,
     AuthModule,
     WorkspacesModule,

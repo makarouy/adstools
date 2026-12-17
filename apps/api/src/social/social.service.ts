@@ -7,6 +7,7 @@ import { facebook, youtube, tiktok, encryptSecret, randomToken } from "@socialfl
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
+import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
 
 /**
@@ -24,6 +25,7 @@ export class SocialService {
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
     private readonly entitlements: EntitlementsService,
+    private readonly settings: SettingsService,
   ) {}
 
   private redirectUri(): string {
@@ -40,8 +42,8 @@ export class SocialService {
 
   async startFacebookConnect(workspaceId: string, userId: string): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
-    const cfg = loadConfig();
-    if (!cfg.meta.appId || !cfg.meta.appSecret) {
+    const [appId, appSecret] = await Promise.all([this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET")]);
+    if (!appId || !appSecret) {
       throw new BadRequestException("Facebook integration is not configured");
     }
     const state = randomToken(24);
@@ -51,7 +53,7 @@ export class SocialService {
       expires: Date.now() + 10 * 60 * 1000,
     });
     return facebook.getLoginUrl({
-      appId: cfg.meta.appId,
+      appId,
       redirectUri: this.redirectUri(),
       state,
     });
@@ -63,16 +65,16 @@ export class SocialService {
     if (!pending || pending.expires < Date.now()) {
       throw new BadRequestException("Expired or invalid OAuth state");
     }
-    const cfg = loadConfig();
+    const [appId, appSecret] = await Promise.all([this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET")]);
     const short = await facebook.exchangeCodeForToken({
-      appId: cfg.meta.appId,
-      appSecret: cfg.meta.appSecret,
+      appId,
+      appSecret,
       redirectUri: this.redirectUri(),
       code,
     });
     const long = await facebook.exchangeForLongLivedToken({
-      appId: cfg.meta.appId,
-      appSecret: cfg.meta.appSecret,
+      appId,
+      appSecret,
       userToken: short.accessToken,
     });
     const me = await facebook.getMe(long.accessToken);
@@ -92,7 +94,7 @@ export class SocialService {
       existingAccounts,
     );
 
-    const key = cfg.tokenEncryptionKey;
+    const key = loadConfig().tokenEncryptionKey;
     const expiresAt = long.expiresIn
       ? new Date(Date.now() + long.expiresIn * 1000)
       : null;
@@ -224,14 +226,14 @@ export class SocialService {
 
   async startYouTubeConnect(workspaceId: string, userId: string): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
-    const cfg = loadConfig();
-    if (!cfg.google.clientId || !cfg.google.clientSecret) {
+    const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
+    if (!clientId || !clientSecret) {
       throw new BadRequestException("YouTube integration is not configured");
     }
     const state = randomToken(24);
     this.pendingStates.set(state, { workspaceId, userId, expires: Date.now() + 10 * 60 * 1000 });
     return youtube.getLoginUrl({
-      clientId: cfg.google.clientId,
+      clientId,
       redirectUri: this.googleRedirectUri(),
       state,
     });
@@ -243,10 +245,10 @@ export class SocialService {
     if (!pending || pending.expires < Date.now()) {
       throw new BadRequestException("Expired or invalid OAuth state");
     }
-    const cfg = loadConfig();
+    const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
     const tokens = await youtube.exchangeCodeForToken({
-      clientId: cfg.google.clientId,
-      clientSecret: cfg.google.clientSecret,
+      clientId,
+      clientSecret,
       redirectUri: this.googleRedirectUri(),
       code,
     });
@@ -266,7 +268,7 @@ export class SocialService {
     });
     await this.entitlements.assertWithinCountLimit(pending.workspaceId, "social_accounts", existingAccounts);
 
-    const key = cfg.tokenEncryptionKey;
+    const key = loadConfig().tokenEncryptionKey;
     const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
     const primary = channels[0]!;
 
@@ -342,13 +344,13 @@ export class SocialService {
 
   async startTikTokConnect(workspaceId: string, userId: string): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
-    const cfg = loadConfig();
-    if (!cfg.tiktok.clientKey || !cfg.tiktok.clientSecret) {
+    const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
+    if (!clientKey || !clientSecret) {
       throw new BadRequestException("TikTok integration is not configured");
     }
     const state = randomToken(24);
     this.pendingStates.set(state, { workspaceId, userId, expires: Date.now() + 10 * 60 * 1000 });
-    return tiktok.getLoginUrl({ clientKey: cfg.tiktok.clientKey, redirectUri: this.tiktokRedirectUri(), state });
+    return tiktok.getLoginUrl({ clientKey, redirectUri: this.tiktokRedirectUri(), state });
   }
 
   async handleTikTokCallback(code: string, state: string): Promise<{ workspaceId: string }> {
@@ -357,10 +359,10 @@ export class SocialService {
     if (!pending || pending.expires < Date.now()) {
       throw new BadRequestException("Expired or invalid OAuth state");
     }
-    const cfg = loadConfig();
+    const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
     const tokens = await tiktok.exchangeCodeForToken({
-      clientKey: cfg.tiktok.clientKey,
-      clientSecret: cfg.tiktok.clientSecret,
+      clientKey,
+      clientSecret,
       redirectUri: this.tiktokRedirectUri(),
       code,
     });
@@ -376,7 +378,7 @@ export class SocialService {
     });
     await this.entitlements.assertWithinCountLimit(pending.workspaceId, "social_accounts", existingAccounts);
 
-    const key = cfg.tokenEncryptionKey;
+    const key = loadConfig().tokenEncryptionKey;
     const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
 
     await this.prisma.socialAccount.upsert({

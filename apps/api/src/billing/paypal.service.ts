@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { PLAN_CATALOG } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
 
 /**
@@ -17,14 +18,19 @@ export class PayPalService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
+    private readonly settings: SettingsService,
   ) {}
 
-  private cfg() {
+  private async cfg() {
     const { paypal, appUrl } = loadConfig();
-    if (!paypal.clientId || !paypal.clientSecret) {
+    const [clientId, clientSecret] = await Promise.all([
+      this.settings.get("PAYPAL_CLIENT_ID"),
+      this.settings.get("PAYPAL_CLIENT_SECRET"),
+    ]);
+    if (!clientId || !clientSecret) {
       throw new BadRequestException("PayPal is not configured (set PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET)");
     }
-    return { ...paypal, appUrl };
+    return { base: paypal.base, appUrl, clientId, clientSecret };
   }
 
   private plan(planCode: string) {
@@ -34,7 +40,7 @@ export class PayPalService {
   }
 
   private async accessToken(): Promise<string> {
-    const { base, clientId, clientSecret } = this.cfg();
+    const { base, clientId, clientSecret } = await this.cfg();
     const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
     const res = await fetch(`${base}/v1/oauth2/token`, {
       method: "POST",
@@ -50,7 +56,7 @@ export class PayPalService {
   /** Create a one-time order for a plan; returns the PayPal approval URL. */
   async createCheckout(workspaceId: string, userId: string, planCode: string) {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
-    const cfg = this.cfg();
+    const cfg = await this.cfg();
     const plan = this.plan(planCode);
     const token = await this.accessToken();
     const res = await fetch(`${cfg.base}/v2/checkout/orders`, {
@@ -80,7 +86,7 @@ export class PayPalService {
   /** Capture an approved order and activate the plan. Called on return. */
   async captureOrder(workspaceId: string, userId: string, orderId: string) {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
-    const cfg = this.cfg();
+    const cfg = await this.cfg();
     const token = await this.accessToken();
     const res = await fetch(`${cfg.base}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
       method: "POST",

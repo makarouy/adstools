@@ -33,7 +33,8 @@ function makeFake(targets: any[], analyticsLimit: number | null = 1) {
   };
   const workspaces: any = { requireMember: async () => ({ role: "ADMIN" }) };
   const entitlements: any = { limit: async () => analyticsLimit };
-  return { svc: new AnalyticsService(prisma, workspaces, entitlements), created };
+  const settings:any={get:async(k:string)=>process.env[k]??""};
+  return { svc: new AnalyticsService(prisma, workspaces, entitlements, settings), created };
 }
 
 function mockInsights(json: unknown) {
@@ -114,7 +115,7 @@ test("trends aggregates the latest snapshot per target per day into series", asy
   const prisma: any = { postMetric: { findMany: async () => snaps } };
   const workspaces: any = { requireMember: async () => ({}) };
   const entitlements: any = { limit: async () => 1 };
-  const svc = new (await import("../src/analytics/analytics.service")).AnalyticsService(prisma, workspaces, entitlements);
+  const svc = new (await import("../src/analytics/analytics.service")).AnalyticsService(prisma, workspaces, entitlements, { get: async (k:string)=>process.env[k]??"" } as any);
   const r = await svc.trends("ws", "u", 365);
   const likes = r.series.find((s: any) => s.metric === "likes")!;
   assert.deepEqual(r.days, ["2024-01-01", "2024-01-02"]);

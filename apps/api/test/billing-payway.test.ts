@@ -27,7 +27,8 @@ function makeFake() {
     workspace: { findUnique: async () => ({ id: "ws" }) },
   };
   const workspaces: any = { requireMember: async () => ({}) };
-  return { svc: new PayWayService(prisma, workspaces), upserts };
+  const settings:any={get:async(k:string)=>process.env[k]??""};
+  return { svc: new PayWayService(prisma, workspaces, settings), upserts };
 }
 
 test("handleCallback activates the plan on a valid success hash", async () => {

@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@socialflow/database";
 import { decryptSecret, encryptSecret, facebook, instagram, youtube, tiktok } from "@socialflow/shared";
+import { setting } from "../settings";
 
 /**
  * Periodic analytics refresh: for every workspace whose `analytics` entitlement
@@ -68,13 +69,13 @@ async function oauthToken(prisma: PrismaClient, account: any, kind: "youtube" | 
   const tokens =
     kind === "youtube"
       ? await youtube.refreshAccessToken({
-          clientId: process.env.GOOGLE_CLIENT_ID ?? "",
-          clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+          clientId: await setting(prisma, "GOOGLE_CLIENT_ID"),
+          clientSecret: await setting(prisma, "GOOGLE_CLIENT_SECRET"),
           refreshToken,
         })
       : await tiktok.refreshAccessToken({
-          clientKey: process.env.TIKTOK_CLIENT_KEY ?? "",
-          clientSecret: process.env.TIKTOK_CLIENT_SECRET ?? "",
+          clientKey: await setting(prisma, "TIKTOK_CLIENT_KEY"),
+          clientSecret: await setting(prisma, "TIKTOK_CLIENT_SECRET"),
           refreshToken,
         });
   await prisma.socialAccount.update({

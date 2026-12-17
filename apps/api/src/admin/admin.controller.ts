@@ -1,10 +1,11 @@
-import { Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { CurrentUser } from "../common/current-user.decorator";
 import type { AuthContext } from "../common/current-user";
 import { AdminGuard } from "./admin.guard";
 import { AdminService } from "./admin.service";
 import { ReconciliationService } from "../reconciliation/reconciliation.service";
+import { SettingsService } from "../settings/settings.service";
 
 // Platform-operator endpoints. JwtAuthGuard authenticates; AdminGuard authorizes.
 @Controller("admin")
@@ -13,7 +14,21 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly reconciliation: ReconciliationService,
+    private readonly settings: SettingsService,
   ) {}
+
+  /* ----- integration settings ----- */
+
+  @Get("settings")
+  settingsStatus() {
+    return this.settings.status();
+  }
+
+  @Put("settings")
+  async settingsUpdate(@Body() body: Record<string, string>) {
+    await this.settings.setMany(body ?? {});
+    return this.settings.status();
+  }
 
   @Get("overview")
   overview() {

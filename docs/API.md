@@ -293,3 +293,20 @@ re-applies them to prove idempotency. Images are multi-stage, run as the non-roo
 `node` user with `NODE_ENV=production` and HEALTHCHECKs; `docker compose
 --profile app up --build` starts the hardened stack (health-gated start order,
 `no-new-privileges`). Run DB migrations with `pnpm db:deploy` during deploy.
+
+## Integration settings (admin)
+
+Platform admins can configure API keys from the UI instead of `.env`. Values are
+stored **encrypted** in `platform_settings` and resolved at runtime as **DB →
+env → unset**, so changes take effect without a redeploy; env remains the
+fallback for anything not set in the DB.
+
+- `GET /admin/settings` — each known key with `configured`, `source`
+  (`db`/`env`/`unset`), and (for non-secret keys only) its `value`. **Secret
+  values are never returned.**
+- `PUT /admin/settings` `{ KEY: value, ... }` — upsert values (empty string
+  unsets a key). Unknown keys are ignored.
+
+Managed keys: `META_APP_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`,
+`TIKTOK_CLIENT_KEY/SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`PAYPAL_CLIENT_ID/SECRET`, `PAYWAY_MERCHANT_ID`, `PAYWAY_API_KEY`, `ADMIN_EMAILS`.

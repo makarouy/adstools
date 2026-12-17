@@ -16,14 +16,14 @@ only run on your machine. What was verified here:
   remaining messages are the stand-in's `.map`/index inference gaps (implicit
   `any` over the delegate's `Promise<any>` results), which the real generated
   client resolves.
-- **Unit tests run and pass — 165 total:**
+- **Unit tests run and pass — 170 total:**
   `packages/shared/test` 92 (url-import 11, carousel 6, instagram 11,
   instagram-reliability 12, instagram-params 8, scheduling 8, youtube 11,
   totp 7, insights 7, tiktok 8, payway 3);
   `apps/worker/test` 20 (publishing-recovery 8, publishing-retry 7,
   publishing-youtube 3, publishing-tiktok 2);
   `apps/api/test` 53 (scheduling-service 7, **reconciliation 9**, calendar 7,
-  auth 12, analytics 6, members 6, billing-payway 3, admin 4).
+  auth 12, analytics 6, members 6, billing-payway 3, admin 4, **settings 5**).
   The Graph API is mocked and Prisma is an in-memory double — **no live
   Facebook/Instagram account was contacted, and exactly-once is not claimed**
   (at-least-once with reconciliation).
@@ -285,6 +285,23 @@ Run on your machine: `pnpm install`, `pnpm db:generate`, `pnpm db:migrate deploy
   enumeration), `reset-password` (revokes sessions), and TOTP `2fa/setup` /
   `2fa/enable` / `2fa/disable`. Login requires a valid TOTP code when 2FA is on.
 - Tests: `apps/api/test/auth.test.ts` (9), `packages/shared/test/totp.test.ts` (7).
+
+### Admin-managed integration settings
+- `PlatformSetting` model + migration `20241201000600_platform_settings`;
+  `apps/api/src/settings/settings.service.ts` (@Global) stores integration keys
+  **encrypted** in the DB and resolves them at runtime as **DB → env → ""**, so
+  operators configure integrations from the admin UI without a redeploy.
+- Wired every consumer to read via SettingsService (env still works as fallback):
+  `social.service` (Meta/Google/TikTok OAuth), `stripe.service` (lazy client +
+  webhook secret), `paypal.service`, `payway.service`, `analytics.service`
+  (YouTube/TikTok refresh), `admin.guard` (`ADMIN_EMAILS`), and the worker
+  (`apps/worker/src/settings.ts` → publish + analytics-refresh token refresh).
+- Admin endpoints `GET/PUT /admin/settings` (platform-admin): `status()` returns
+  configured flags + source and reveals non-secret values only — **secrets are
+  never returned**. Web: an Integrations panel on `/admin` grouped by platform
+  (password inputs; ✓/source badges; blank keeps current value).
+- Tests: `apps/api/test/settings.test.ts` (5 — encrypted storage, env fallback,
+  unset-on-empty, unknown-key ignore, masked status).
 
 ### Reconciliation accuracy & admin interface (11.4)
 - **Accurate recovered timestamps**: a recovered publish now stores

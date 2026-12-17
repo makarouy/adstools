@@ -214,6 +214,11 @@ export const api = {
   adminReconciliationRecheck: (jobId: string) =>
     request<{ jobId: string; reconciled: boolean; providerStatus: string; status: string; alreadyRecovered?: boolean }>(
       `/admin/reconciliation/${jobId}/recheck`, { method: "POST" }),
+  adminSettings: () =>
+    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(`/admin/settings`),
+  adminSettingsSave: (values: Record<string, string>) =>
+    request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null }[]>(
+      `/admin/settings`, { method: "PUT", body: JSON.stringify(values) }),
   // billing gateway
   checkoutWith: (ws: string, planCode: string, gateway: string) =>
     request<{ url?: string; endpoint?: string; fields?: Record<string, string> }>(

@@ -3,6 +3,7 @@ import { PLAN_CATALOG, paywayHash, verifyPaywayHash, PAYWAY_PURCHASE_FIELDS } fr
 import { randomToken } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
 
 /**
@@ -22,14 +23,19 @@ export class PayWayService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
+    private readonly settings: SettingsService,
   ) {}
 
-  private cfg() {
+  private async cfg() {
     const { payway, appUrl } = loadConfig();
-    if (!payway.merchantId || !payway.apiKey) {
+    const [merchantId, apiKey] = await Promise.all([
+      this.settings.get("PAYWAY_MERCHANT_ID"),
+      this.settings.get("PAYWAY_API_KEY"),
+    ]);
+    if (!merchantId || !apiKey) {
       throw new BadRequestException("PayWay is not configured (set PAYWAY_MERCHANT_ID / PAYWAY_API_KEY)");
     }
-    return { ...payway, appUrl };
+    return { base: payway.base, appUrl, merchantId, apiKey };
   }
 
   private plan(planCode: string) {
@@ -46,7 +52,7 @@ export class PayWayService {
   /** Build the signed purchase form. The browser POSTs `fields` to `endpoint`. */
   async createCheckout(workspaceId: string, userId: string, planCode: string) {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
-    const cfg = this.cfg();
+    const cfg = await this.cfg();
     const plan = this.plan(planCode);
     const tranId = `sf_${workspaceId.slice(0, 8)}_${randomToken(6)}`;
     const fields: Record<string, string> = {
@@ -73,7 +79,7 @@ export class PayWayService {
 
   /** Handle a PayWay pushback: verify the hash, then activate the plan. */
   async handleCallback(body: Record<string, string>): Promise<{ received: true }> {
-    const cfg = this.cfg();
+    const cfg = await this.cfg();
     const provided = body.hash ?? "";
     // Pushback is signed over tran_id + status (+ apv) per PayWay; verify both.
     const ok = verifyPaywayHash(cfg.apiKey, body, ["tran_id", "status"], provided);

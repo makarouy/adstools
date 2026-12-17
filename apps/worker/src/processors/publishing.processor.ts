@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@socialflow/database";
 import { decryptSecret, encryptSecret, facebook, instagram, youtube, tiktok, providerSchedulesNatively, successTargetStatus } from "@socialflow/shared";
 import { s3PublicUrl } from "../media-url";
+import { setting } from "../settings";
 
 /** Result of a publish attempt. `recovered` means Meta confirmed the post via
  * container reconciliation but the real media id is unknown; `providerPostId`
@@ -216,8 +217,8 @@ export async function processPublishJob(
       // Scheduling is native (status.publishAt), like Facebook.
       const acct = account as { id: string; refreshCiphertext?: string | null };
       if (!acct.refreshCiphertext) throw new Error("Reconnect YouTube: no refresh token stored");
-      const clientId = process.env.GOOGLE_CLIENT_ID;
-      const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+      const clientId = await setting(prisma, "GOOGLE_CLIENT_ID");
+      const clientSecret = await setting(prisma, "GOOGLE_CLIENT_SECRET");
       if (!clientId || !clientSecret) throw new Error("YouTube integration is not configured");
 
       const refreshToken = decryptSecret(acct.refreshCiphertext);
@@ -263,8 +264,8 @@ export async function processPublishJob(
       // scheduled job was worker-delayed, so it publishes now.
       const acct = account as { id: string; refreshCiphertext?: string | null };
       if (!acct.refreshCiphertext) throw new Error("Reconnect TikTok: no refresh token stored");
-      const clientKey = process.env.TIKTOK_CLIENT_KEY;
-      const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+      const clientKey = await setting(prisma, "TIKTOK_CLIENT_KEY");
+      const clientSecret = await setting(prisma, "TIKTOK_CLIENT_SECRET");
       if (!clientKey || !clientSecret) throw new Error("TikTok integration is not configured");
 
       const refreshToken = decryptSecret(acct.refreshCiphertext);

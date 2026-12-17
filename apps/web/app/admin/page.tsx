@@ -8,6 +8,7 @@ type Overview = Awaited<ReturnType<typeof api.adminOverview>>;
 type User = Awaited<ReturnType<typeof api.adminUsers>>[number];
 type Workspace = Awaited<ReturnType<typeof api.adminWorkspaces>>[number];
 type ReconJob = Awaited<ReturnType<typeof api.adminReconciliation>>[number];
+type Setting = Awaited<ReturnType<typeof api.adminSettings>>[number];
 
 const money = (c: number) => `$${(c / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
 
@@ -19,19 +20,40 @@ export default function AdminPage() {
   const [recon, setRecon] = useState<ReconJob[]>([]);
   const [reconNote, setReconNote] = useState<string | null>(null);
   const [recheckingId, setRecheckingId] = useState("");
+  const [settings, setSettings] = useState<Setting[]>([]);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [settingsNote, setSettingsNote] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [o, u, w, r] = await Promise.all([
-        api.adminOverview(), api.adminUsers(), api.adminWorkspaces(), api.adminReconciliation().catch(() => []),
+      const [o, u, w, r, s] = await Promise.all([
+        api.adminOverview(), api.adminUsers(), api.adminWorkspaces(),
+        api.adminReconciliation().catch(() => []), api.adminSettings().catch(() => []),
       ]);
-      setOverview(o); setUsers(u); setWorkspaces(w); setRecon(r);
+      setOverview(o); setUsers(u); setWorkspaces(w); setRecon(r); setSettings(s);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Failed to load admin data");
     }
   }, []);
+
+  async function saveSettings() {
+    // Only send fields the operator actually typed into (non-empty drafts).
+    const changed = Object.fromEntries(Object.entries(draft).filter(([, v]) => v !== undefined));
+    if (Object.keys(changed).length === 0) { setSettingsNote("Nothing to save — type a value first."); return; }
+    setSavingSettings(true); setSettingsNote(null);
+    try {
+      const s = await api.adminSettingsSave(changed);
+      setSettings(s); setDraft({});
+      setSettingsNote("Saved. Secrets are stored encrypted and never shown back.");
+    } catch (e) {
+      setSettingsNote(e instanceof ApiError ? e.message : "Save failed");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
 
   async function recheck(jobId: string) {
     setRecheckingId(jobId); setReconNote(null);
@@ -98,6 +120,34 @@ export default function AdminPage() {
           )}
         </>
       )}
+
+      <h2 style={{ fontSize: 16 }}>Integrations</h2>
+      <p className="mini">Set your API keys here instead of editing <code>.env</code>. Secrets are stored encrypted and never shown back — a configured field shows ✓; leave a field blank to keep the current value, or type a new one to replace it.</p>
+      {settingsNote && <p className="mini" style={{ color: "#2563eb" }}>{settingsNote}</p>}
+      {Object.entries(settings.reduce<Record<string, Setting[]>>((acc, s) => { (acc[s.group] ??= []).push(s); return acc; }, {})).map(([group, items]) => (
+        <div key={group} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, marginBottom: 10 }}>
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>{group}</div>
+          <div style={{ display: "grid", gap: 8 }}>
+            {items.map((s) => (
+              <label key={s.key} style={{ display: "grid", gridTemplateColumns: "220px 1fr auto", gap: 10, alignItems: "center" }}>
+                <span className="mini" style={{ fontFamily: "monospace" }}>{s.key}</span>
+                <input
+                  type={s.secret ? "password" : "text"}
+                  placeholder={s.secret ? (s.configured ? "•••••••• (set — type to replace)" : "not set") : (s.value ?? "not set")}
+                  value={draft[s.key] ?? ""}
+                  onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))}
+                />
+                <span className="mini" title={`source: ${s.source}`} style={{ color: s.configured ? "#16a34a" : "#94a3b8" }}>
+                  {s.configured ? `✓ ${s.source}` : "—"}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+      <button onClick={saveSettings} disabled={savingSettings} style={{ width: "auto", marginBottom: 24 }}>
+        {savingSettings ? "Saving…" : "Save integrations"}
+      </button>
 
       <h2 style={{ fontSize: 16 }}>Reconciliation</h2>
       <p className="mini">Ambiguous Instagram publishes awaiting a provider status check. Recheck asks Meta for the container status; it never re-publishes.</p>

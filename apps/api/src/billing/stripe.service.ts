@@ -8,6 +8,7 @@ import Stripe from "stripe";
 import { PLAN_CATALOG } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
 
 /**
@@ -19,22 +20,25 @@ import { loadConfig } from "../config/configuration";
 @Injectable()
 export class StripeService {
   private readonly logger = new Logger(StripeService.name);
-  private readonly stripe: Stripe | null;
-  private readonly webhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? "";
+  // Lazily built from the current STRIPE_SECRET_KEY setting (DB or env), rebuilt
+  // when the key changes, so admins can configure Stripe without a restart.
+  private stripeClient: Stripe | null = null;
+  private stripeKey = "";
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
-  ) {
-    const key = process.env.STRIPE_SECRET_KEY;
-    this.stripe = key ? new Stripe(key, { apiVersion: "2025-02-24.acacia" }) : null;
-  }
+    private readonly settings: SettingsService,
+  ) {}
 
-  private client(): Stripe {
-    if (!this.stripe) {
-      throw new BadRequestException("Billing is not configured (set STRIPE_SECRET_KEY)");
+  private async client(): Promise<Stripe> {
+    const key = await this.settings.get("STRIPE_SECRET_KEY");
+    if (!key) throw new BadRequestException("Billing is not configured (set STRIPE_SECRET_KEY)");
+    if (!this.stripeClient || key !== this.stripeKey) {
+      this.stripeClient = new Stripe(key, { apiVersion: "2025-02-24.acacia" });
+      this.stripeKey = key;
     }
-    return this.stripe;
+    return this.stripeClient;
   }
 
   private priceId(planCode: string): string {
@@ -63,7 +67,7 @@ export class StripeService {
     const plan = PLAN_CATALOG.find((p) => p.code === planCode);
     if (!plan || plan.priceCents === 0) throw new BadRequestException("Choose a paid plan");
     const cfg = loadConfig();
-    const session = await this.client().checkout.sessions.create({
+    const session = await (await this.client()).checkout.sessions.create({
       mode: "subscription",
       line_items: [{ price: this.priceId(planCode), quantity: 1 }],
       success_url: `${cfg.appUrl}/dashboard/billing?status=success`,
@@ -83,7 +87,7 @@ export class StripeService {
       orderBy: { createdAt: "desc" },
     });
     if (!sub?.providerCustomerId) throw new NotFoundException("No Stripe customer for this workspace");
-    const session = await this.client().billingPortal.sessions.create({
+    const session = await (await this.client()).billingPortal.sessions.create({
       customer: sub.providerCustomerId,
       return_url: `${loadConfig().appUrl}/dashboard/billing`,
     });
@@ -92,12 +96,14 @@ export class StripeService {
 
   /** Verify and handle a Stripe webhook. Body must be the raw request bytes. */
   async handleWebhook(rawBody: Buffer, signature: string): Promise<void> {
-    if (!this.stripe || !this.webhookSecret) {
+    const webhookSecret = await this.settings.get("STRIPE_WEBHOOK_SECRET");
+    if (!webhookSecret) {
       throw new BadRequestException("Stripe webhook is not configured");
     }
+    const stripe = await this.client();
     let event: Stripe.Event;
     try {
-      event = this.stripe.webhooks.constructEvent(rawBody, signature, this.webhookSecret);
+      event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
     } catch (err) {
       throw new BadRequestException(
         `Invalid webhook signature: ${err instanceof Error ? err.message : "error"}`,

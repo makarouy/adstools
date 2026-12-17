@@ -62,18 +62,19 @@ function ctx(userId: string) {
   return { switchToHttp: () => ({ getRequest: () => ({ user: { userId, email: "x@y.com" } }) }) } as any;
 }
 
+const envSettings: any = { get: async (k: string) => process.env[k] ?? "" };
+
 test("AdminGuard allows a platform admin and blocks a normal user", async () => {
   const prisma: any = {
     user: { findUnique: async ({ where }: any) => (where.id === "admin" ? { id: "admin", email: "a@b.com", isPlatformAdmin: true } : { id: where.id, email: "n@b.com", isPlatformAdmin: false }) },
   };
-  const guard = new AdminGuard(prisma);
+  const guard = new AdminGuard(prisma, envSettings);
   assert.equal(await guard.canActivate(ctx("admin")), true);
   await assert.rejects(() => guard.canActivate(ctx("nobody")), /admin access required/);
 });
 
-test("AdminGuard honours the ADMIN_EMAILS allow-list", async () => {
-  process.env.ADMIN_EMAILS = "boss@acme.com, ops@acme.com";
+test("AdminGuard honours the ADMIN_EMAILS setting (via SettingsService)", async () => {
   const prisma: any = { user: { findUnique: async () => ({ id: "u", email: "ops@acme.com", isPlatformAdmin: false }) } };
-  assert.equal(await new AdminGuard(prisma).canActivate(ctx("u")), true);
-  delete process.env.ADMIN_EMAILS;
+  const settings: any = { get: async (k: string) => (k === "ADMIN_EMAILS" ? "boss@acme.com, ops@acme.com" : "") };
+  assert.equal(await new AdminGuard(prisma, settings).canActivate(ctx("u")), true);
 });

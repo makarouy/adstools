@@ -3,7 +3,7 @@ import { decryptSecret, encryptSecret, facebook, instagram, youtube, tiktok } fr
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
-import { loadConfig } from "../config/configuration";
+import { SettingsService } from "../settings/settings.service";
 
 /**
  * Analytics over published posts. `refresh` pulls engagement metrics from each
@@ -18,6 +18,7 @@ export class AnalyticsService {
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
     private readonly entitlements: EntitlementsService,
+    private readonly settings: SettingsService,
   ) {}
 
   private async assertAnalyticsEntitled(workspaceId: string): Promise<void> {
@@ -91,11 +92,11 @@ export class AnalyticsService {
 
   private async tiktokAccessToken(account: any): Promise<string> {
     if (!account.refreshCiphertext) throw new Error("Reconnect TikTok");
-    const cfg = loadConfig();
-    if (!cfg.tiktok.clientKey || !cfg.tiktok.clientSecret) throw new Error("TikTok is not configured");
+    const [clientKey, clientSecret] = await Promise.all([this.settings.get("TIKTOK_CLIENT_KEY"), this.settings.get("TIKTOK_CLIENT_SECRET")]);
+    if (!clientKey || !clientSecret) throw new Error("TikTok is not configured");
     const tokens = await tiktok.refreshAccessToken({
-      clientKey: cfg.tiktok.clientKey,
-      clientSecret: cfg.tiktok.clientSecret,
+      clientKey,
+      clientSecret,
       refreshToken: decryptSecret(account.refreshCiphertext),
     });
     await this.prisma.socialAccount.update({
@@ -117,11 +118,11 @@ export class AnalyticsService {
 
   private async youtubeAccessToken(account: any): Promise<string> {
     if (!account.refreshCiphertext) throw new Error("Reconnect YouTube");
-    const cfg = loadConfig();
-    if (!cfg.google.clientId || !cfg.google.clientSecret) throw new Error("YouTube is not configured");
+    const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
+    if (!clientId || !clientSecret) throw new Error("YouTube is not configured");
     const tokens = await youtube.refreshAccessToken({
-      clientId: cfg.google.clientId,
-      clientSecret: cfg.google.clientSecret,
+      clientId,
+      clientSecret,
       refreshToken: decryptSecret(account.refreshCiphertext),
     });
     await this.prisma.socialAccount.update({
