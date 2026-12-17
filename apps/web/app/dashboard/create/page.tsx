@@ -25,6 +25,7 @@ export default function CreatePage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [kind, setKind] = useState<Kind>("text");
   const [targetKinds, setTargetKinds] = useState<Record<string, Kind>>({});
+  const [carouselMode, setCarouselMode] = useState<"media" | "link">("media");
   const [caption, setCaption] = useState("");
   const [title, setTitle] = useState("");
   const [link, setLink] = useState("");
@@ -57,14 +58,16 @@ export default function CreatePage() {
   );
   const selectedProfiles = profiles.filter((p) => selected.has(p.id));
   const supportsKind = (provider: string, selectedKind: Kind) => {
-    if (selectedKind === "text" || selectedKind === "carousel") return provider === "FACEBOOK";
+    if (selectedKind === "text") return provider === "FACEBOOK";
+    if (selectedKind === "carousel") return provider === "FACEBOOK" || provider === "INSTAGRAM";
     if (selectedKind === "photos") return provider === "FACEBOOK" || provider === "INSTAGRAM";
     if (selectedKind === "story") return provider === "FACEBOOK" || provider === "INSTAGRAM";
     return ["FACEBOOK", "INSTAGRAM", "TIKTOK", "YOUTUBE"].includes(provider);
   };
   const effectiveKind = (profileId: string) => targetKinds[profileId] ?? kind;
-  const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, effectiveKind(p.id)));
-  const needsMedia = kind === "photos" || kind === "video" || kind === "reel" || kind === "story";
+  const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, effectiveKind(p.id)) || (effectiveKind(p.id) === "carousel" && carouselMode === "link" && p.provider !== "FACEBOOK"));
+  const mediaCarousel = kind === "carousel" && carouselMode === "media";
+  const needsMedia = kind === "photos" || kind === "video" || kind === "reel" || kind === "story" || mediaCarousel;
   const single = kind === "reel" || kind === "story";
   const multiVideo = kind === "video" && media.length > 1;
 
@@ -87,8 +90,12 @@ export default function CreatePage() {
     if (needsMedia && mediaBusy(media)) return setError("Wait for your files to finish uploading.");
     const mediaIds = readyIds(media);
     if (needsMedia && mediaIds.length === 0) return setError(`Add ${kind === "photos" ? "photos" : kind === "story" ? "a photo or video" : "a video"} first.`);
-    if (kind === "carousel" && cards.some((c) => !c.link || !c.picture))
+    if (kind === "carousel" && carouselMode === "link" && cards.some((c) => !c.link || !c.picture))
       return setError("Each carousel card needs a link and an image link.");
+    if (mediaCarousel && media.filter((m) => m.status === "ready").length < 2)
+      return setError("A media carousel needs at least 2 ready photos or videos.");
+    if (mediaCarousel && selectedProfiles.some((p) => p.provider === "FACEBOOK") && media.some((m) => m.type === "video"))
+      return setError("Facebook media carousels support photos only. Remove videos or select Instagram only.");
     if (kind === "video" && media.some((m) => m.status !== "ready")) {
       return setError("Remove the videos that couldn't be added (or upload their original files) before publishing.");
     }
@@ -143,7 +150,7 @@ export default function CreatePage() {
         if (link && cta) body.cta = cta;
       }
       if (needsMedia) body.mediaAssetIds = mediaIds;
-      if (kind === "carousel") body.cards = cards;
+      if (kind === "carousel" && carouselMode === "link") body.cards = cards;
       if (!schedule && firstComment) body.firstComment = firstComment;
       if (schedule) body.scheduledAt = Math.floor(new Date(when).getTime() / 1000);
 
@@ -228,11 +235,22 @@ export default function CreatePage() {
             </>
           )}
 
+          {kind === "carousel" && (
+            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 14 }}>
+              <legend style={{ padding: "0 8px" }}>Carousel type</legend>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" onClick={() => { setCarouselMode("media"); setMedia([]); }} style={{ background: carouselMode === "media" ? "#6575f5" : "#1a2540" }}>Media Carousel</button>
+                <button type="button" onClick={() => { setCarouselMode("link"); setMedia([]); }} style={{ background: carouselMode === "link" ? "#6575f5" : "#1a2540" }}>Link Carousel</button>
+              </div>
+              <p className="mini">Media Carousel: ordered photos/videos for Instagram; Facebook supports photos only. Link Carousel: Facebook link cards with external image URLs.</p>
+            </fieldset>
+          )}
+
           {needsMedia && (
             <AddMedia
               items={media}
               setItems={setMedia}
-              accept={kind === "video" || kind === "reel" ? "video" : "both"}
+              accept={kind === "video" || kind === "reel" ? "video" : mediaCarousel && selectedProfiles.some((p) => p.provider === "FACEBOOK") ? "image" : kind === "photos" ? "image" : "both"}
               max={kind === "video" ? 20 : single ? 1 : 10}
             />
           )}
@@ -257,7 +275,7 @@ export default function CreatePage() {
             </fieldset>
           )}
 
-          {kind === "carousel" &&
+          {kind === "carousel" && carouselMode === "link" &&
             cards.map((c, i) => (
               <fieldset key={i} style={{ border: "1px solid #26334e", borderRadius: 12, padding: 14, display: "grid", gap: 8 }}>
                 <legend style={{ padding: "0 8px" }}>Card {i + 1}</legend>
@@ -266,7 +284,7 @@ export default function CreatePage() {
                 <input placeholder="Card title (optional)" value={c.title} onChange={(e) => editCard(i, "title", e.target.value)} style={inp} />
               </fieldset>
             ))}
-          {kind === "carousel" && cards.length < 5 && (
+          {kind === "carousel" && carouselMode === "link" && cards.length < 5 && (
             <button type="button" onClick={() => setCards([...cards, { link: "", picture: "", title: "" }])} style={{ background: "#1a2540", justifySelf: "start" }}>
               Add card
             </button>
@@ -282,7 +300,7 @@ export default function CreatePage() {
             <p className="mini">
               Selected platforms: {selectedProfiles.map((p) => p.provider).filter((v, i, a) => a.indexOf(v) === i).join(", ")}.
               {incompatibleProfiles.length > 0 ? ` Current format is incompatible with ${incompatibleProfiles.length} selected target(s).` : " Current format is supported by all selected platforms."}
-              {" "}Text/link and link-card carousel are currently Facebook-only; photo posts support Facebook/Instagram; stories support Facebook/Instagram; video posts support all four connected platforms.
+              {" "}Text and link-card carousel are Facebook-only; media carousel supports Facebook (photos) and Instagram (photos/videos); photo posts and stories support Facebook/Instagram; video posts support all four connected platforms.
             </p>
           )}
 
