@@ -590,6 +590,7 @@ export class SocialService {
     let granted = account.providerScopes;
     let checkedAt = account.scopesCheckedAt;
     let validity: "valid" | "invalid" | "unknown" = "unknown";
+    let granularScopes: { scope: string; targetIds: string[] | null }[] = [];
     let diagnosticError: string | null = null;
 
     if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") {
@@ -601,6 +602,7 @@ export class SocialService {
           const token = decryptSecret(account.tokenCiphertext, loadConfig().tokenEncryptionKey);
           const debug = await facebook.debugAccessToken({ appId, appSecret, inputToken: token });
           granted = debug.scopes;
+          granularScopes = debug.granularScopes;
           checkedAt = new Date();
           validity = debug.isValid ? "valid" : "invalid";
           await this.prisma.socialAccount.update({
@@ -631,8 +633,17 @@ export class SocialService {
       missingScopes: missing,
       scopesCheckedAt: checkedAt?.toISOString() ?? null,
       profiles: account.profiles.map((profile) => ({
-        id: profile.id, name: profile.name, type: profile.profileType,
+        id: profile.id,
+        name: profile.name,
+        type: profile.profileType,
+        metaTargetedScopes: granularScopes
+          .filter((item) => item.targetIds?.includes(profile.providerProfileId))
+          .map((item) => item.scope),
+        metaScopesApplyingToAllTargets: granularScopes
+          .filter((item) => !item.targetIds?.length)
+          .map((item) => item.scope),
       })),
+      granularScopes,
       diagnosticError,
       note: account.provider === "FACEBOOK" || account.provider === "INSTAGRAM"
         ? "Meta scopes are inspected live through debug_token. This does not independently confirm every Page task or Instagram account eligibility."
