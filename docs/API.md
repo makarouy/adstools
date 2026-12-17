@@ -36,7 +36,9 @@ provider for production; set `MAIL_FROM` and `APP_URL` for the link base.
 - `POST /workspaces/:ws/media/uploads` `{fileName,mimeType,sizeBytes}` → presigned PUT
 - `POST /workspaces/:ws/media/finalize` `{mediaAssetId}`
 - `POST /workspaces/:ws/media/imports` `{url}` → import (direct/cloud/social)
-- `GET  /workspaces/:ws/media/imports/:id` → import status
+- `GET  /workspaces/:ws/media/imports/:id` → `{ id, status, fileName, mimeType, sizeBytes, durationSec, format, platform, sourceKind, authorizedVia, title, thumbnail, author, url, error }`.
+  `status`: `PROCESSING` → `READY` (real file stored) | `UNSUPPORTED_SOURCE` (no authorized access; `error` says why) | `FAILED`.
+  See "Video import sources" below.
 - `GET  /workspaces/:ws/media` · `PATCH /:id` `{fileName}` · `DELETE /:id`
 
 ## Posts & carousels
@@ -310,3 +312,42 @@ fallback for anything not set in the DB.
 Managed keys: `META_APP_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`,
 `TIKTOK_CLIENT_KEY/SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
 `PAYPAL_CLIENT_ID/SECRET`, `PAYWAY_MERCHANT_ID`, `PAYWAY_API_KEY`, `ADMIN_EMAILS`.
+
+## Video import sources
+
+`POST /workspaces/:ws/media/imports` resolves the link in the worker:
+
+| Link | Outcome |
+|---|---|
+| Direct MP4/MOV/WebM/image, Drive/Dropbox/OneDrive share link | `READY`. Type comes from the file signature (`video/mp4`, `video/quicktime`, `video/webm`, images); HTML or contradicting content is `FAILED`. MP4/MOV duration is read from the file. |
+| `facebook.com/…/videos/{id}`, `/watch/?v=`, `/reel/{id}` | `READY` only if a Page connected to the workspace can read it (Graph Video `source`); else `UNSUPPORTED_SOURCE`. `fb.watch` short links → `UNSUPPORTED_SOURCE` (paste the full link). |
+| `instagram.com/reel|p|tv/{shortcode}` | `READY` only if it belongs to a connected Instagram account (`/{ig-user}/media` → `media_url`); else `UNSUPPORTED_SOURCE`. |
+| YouTube, TikTok, Threads, CapCut | `UNSUPPORTED_SOURCE` with the reason; public oEmbed title/thumbnail where offered. Never downloaded. |
+
+The user must hold the rights to republish imported videos.
+
+## Native video publishing (Facebook)
+
+A `kind: "video"` (or `"reel"`) post must reference **exactly one** `READY`
+video `MediaAsset` (400 otherwise). Several videos = several posts (the web app
+does this for you with per-video times).
+
+The worker uploads with `POST /{page-id}/videos` (`file_url` = the public
+storage URL; `published=false` + `scheduled_publish_time` when scheduled), then
+polls `GET /{video-id}?fields=status,permalink_url,created_time`:
+
+- `ready` → `SUCCEEDED`; `PublishingResult.providerPostId` = video id,
+  `publishedAt` = `created_time` (null for scheduled), `responseMetadata`
+  `{ permalink, facebookVideoId }`; target `PUBLISHED` (or `SCHEDULED`).
+- `error` → `FAILED` with Facebook's processing message (not retried).
+- still processing after `FB_VIDEO_CONFIRM_MS` (default 15 min) →
+  `NEEDS_RECONCILIATION` with the video id; admin **Recheck** confirms later.
+
+Failures while uploading: HTTP 4xx = Facebook didn't accept it → retried only
+for rate-limit/transient codes (1, 2, 4, 17, 32, 341, 613), otherwise `FAILED`;
+code 190 also marks the account `EXPIRED`. Network error / timeout / HTTP 5xx
+= unclear → the worker looks for the video on the Page (`/{page}/videos`
+since the post was created, matching description/title); found → continue,
+not found → `NEEDS_RECONCILIATION`. It never uploads a second time.
+
+Env: `FB_VIDEO_CONFIRM_MS` (default 900000), `FB_VIDEO_POLL_MS` (default 10000).

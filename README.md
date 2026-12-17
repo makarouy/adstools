@@ -32,6 +32,16 @@ get admin access. `bash infrastructure/local.sh stop` stops it; `reset` wipes
 the local data. Connecting real Facebook/YouTube/TikTok accounts needs the
 public HTTPS site, since the providers won't redirect back to a local address.
 
+## Video import & native Facebook video
+
+Paste one or more links in **Add media → URLs**. Direct MP4/MOV/WebM files,
+Drive/Dropbox links, and videos from a Facebook Page or Instagram account you've
+connected are imported as real files; YouTube, TikTok, Threads and CapCut links
+are marked *unsupported source* (their APIs don't provide the file) with an
+**Upload original file** button. Video posts publish to Facebook as native
+videos and are marked published only after Facebook finishes processing them.
+Details: STATUS.md and docs/API.md → "Video import sources".
+
 ## Local setup (development)
 
 1. Copy environment variables:

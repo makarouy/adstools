@@ -5,39 +5,81 @@ remains. Updated as the build progresses across sessions.
 
 ## How this was verified
 
-This sandbox **cannot run the full stack** — Prisma's engine binary download is
-blocked here (binaries.prisma.sh → HTTP 403), so `prisma validate`,
-`prisma generate`, `prisma migrate`, and a full `nest build` / `next build`
-only run on your machine. What was verified here:
+Everything below is verified in **GitHub Actions** on every push (the build
+sandbox can't download Prisma's engine, so CI is the authoritative check):
 
-- `@socialflow/shared` compiles with `tsc --noEmit` (strict) — exit 0.
-- `apps/web` compiles with `tsc --noEmit` (strict) — exit 0.
-- `apps/api` and `apps/worker` compile against a typed Prisma stand-in; the only
-  remaining messages are the stand-in's `.map`/index inference gaps (implicit
-  `any` over the delegate's `Promise<any>` results), which the real generated
-  client resolves.
-- **Unit tests run and pass — 170 total:**
-  `packages/shared/test` 92 (url-import 11, carousel 6, instagram 11,
+- **build-and-test**: `pnpm install --frozen-lockfile`, `prisma generate`
+  (real client), build workspace packages, strict typecheck of every app,
+  unit tests, `pnpm build`.
+- **Unit tests — 204, all passing:**
+  `packages/shared/test` 97 (url-import 16, carousel 6, instagram 11,
   instagram-reliability 12, instagram-params 8, scheduling 8, youtube 11,
   totp 7, insights 7, tiktok 8, payway 3);
-  `apps/worker/test` 20 (publishing-recovery 8, publishing-retry 7,
-  publishing-youtube 3, publishing-tiktok 2);
-  `apps/api/test` 53 (scheduling-service 7, **reconciliation 9**, calendar 7,
-  auth 12, analytics 6, members 6, billing-payway 3, admin 4, **settings 5**).
-  The Graph API is mocked and Prisma is an in-memory double — **no live
-  Facebook/Instagram account was contacted, and exactly-once is not claimed**
-  (at-least-once with reconciliation).
-- **Migrations** (`packages/database/prisma/migrations/`) were static-checked
-  against the schema (330 coverage checks: every table, mapped column, enum
-  value, unique/index, and FK). They were **NOT executed against a real
-  Postgres here** (engine blocked) — regenerate/verify authoritatively with the
-  command in docs/API.md → Migrations.
-
-Run on your machine: `pnpm install`, `pnpm db:generate`, `pnpm db:migrate deploy`
-(or baseline — see docs/API.md), `pnpm db:seed`, then `pnpm build` and
-`pnpm --filter … test`.
+  `apps/worker/test` 49 (**import-sources 18**, **publishing-facebook-video 11**,
+  publishing-recovery 8, publishing-retry 7, publishing-youtube 3,
+  publishing-tiktok 2);
+  `apps/api/test` 58 (scheduling-service 7, reconciliation 9, calendar 7,
+  auth 11, analytics 6, members 6, billing-payway 3, admin 4, settings 5).
+  **These are mocked tests**: provider APIs (Graph, YouTube, TikTok) are fetch
+  stubs and Prisma is an in-memory double. No live Facebook/Instagram/YouTube/
+  TikTok account is contacted.
+- **migrations**: every migration applied to a clean PostgreSQL 16, then
+  re-applied (must be a no-op).
+- **docker-stack** (end-to-end, real services): builds the production images,
+  starts Postgres, Redis, SeaweedFS storage, API, worker, web and Caddy with
+  `infrastructure/local.sh`, then:
+  - `e2e/run.ts` — **74 checks** through the web app's own API client: auth,
+    sessions, 2FA, workspaces, plans, media upload/storage, **direct MP4/MOV/WebM
+    imports from real URLs stored byte-identical**, unsupported social sources,
+    video-post rules, posts/scheduling/calendar, worker processing, analytics,
+    auto-reply, members, billing errors, admin, settings, and real email
+    (verification, reset, invite) through a Mailpit SMTP server.
+  - `e2e/ui.ts` — real Chromium: signs in through the form, opens every page
+    (no page errors, failed calls or error banners), drives the Add media panel
+    (device upload, link import, unsupported link → upload original) and
+    Create post → several videos → separate video posts.
+- **Not verified anywhere automated:** publishing to a *real* Facebook Page /
+  Instagram / YouTube / TikTok account (needs your connected accounts and app
+  permissions). Do one manual publish per platform after connecting.
 
 ## Implemented (code-complete, typechecked)
+
+### Native Facebook video from URLs (this phase)
+
+Paste one or many video links → the worker resolves an **authorized** source →
+downloads the real file → stores it as a `MediaAsset` → publishes it to the
+Page as a **native video** via `/{page-id}/videos` (never `/feed` links,
+`child_attachments` or a link carousel).
+
+| Source | Result | How |
+|---|---|---|
+| Direct MP4 / MOV / WebM (and images) | Imported | SSRF-safe download; file signature decides the type (server labels are not trusted); size cap; duration read from MP4/MOV headers |
+| Google Drive / Dropbox / OneDrive share links | Imported | normalized to the provider's direct-download link |
+| Facebook video on a Page connected to the workspace | Imported | Graph API Video `source` with that Page's token |
+| Instagram reel/video of a connected IG account | Imported | Instagram Graph API `media_url` (account media, matched by shortcode) |
+| Facebook / Instagram not owned by a connected account | `UNSUPPORTED_SOURCE` | no authorized access |
+| YouTube | `UNSUPPORTED_SOURCE` | the YouTube Data API has no video download |
+| TikTok | `UNSUPPORTED_SOURCE` | TikTok's APIs don't provide the file |
+| Threads | `UNSUPPORTED_SOURCE` | Threads accounts can't be connected yet |
+| CapCut | `UNSUPPORTED_SOURCE` | no public API |
+
+Unsupported sources keep public oEmbed title/thumbnail where available, store
+the reason, and the UI offers **Upload original file** in place — a link is
+never published instead of the video.
+
+Publishing modes: **A** one video → one native video post; **B** several videos
+on Create post → one native video post each, each with its own optional time;
+**C** a Facebook "video carousel" is rejected with a clear message (no organic
+video carousel exists).
+
+Facebook video reliability: job phases `fb_upload_started` → `fb_processing`
+(video id saved) make it crash-safe; a definite 4xx rejection may retry
+(rate limits back off); an unclear result (network error, timeout, HTTP 5xx) is
+resolved by finding the video on the Page, otherwise the job is parked in
+`NEEDS_RECONCILIATION` and never re-uploaded. Success is recorded only after
+Facebook reports `video_status: ready`, storing the real video id, permalink
+and `created_time`. Token error 190 marks the account `EXPIRED`. Admin
+**Recheck** confirms parked Facebook videos the same way.
 
 | Area | Status |
 |---|---|
@@ -177,6 +219,21 @@ Run on your machine: `pnpm install`, `pnpm db:generate`, `pnpm db:migrate deploy
 - A real email/SMTP transport; richer admin tooling (suspend user, impersonate).
 
 ## Changed files this phase
+
+### Native Facebook video from URLs
+- `packages/shared/src/url-import.ts` — Threads/CapCut detection, per-source reasons, `facebookVideoId`, `instagramShortcode`, `sniffMediaType`
+- `packages/shared/src/providers/facebook.ts` — HTTP status on errors, `videoId` in results, `getVideoStatus` (state/permalink/created_time), `findRecentPageVideo`
+- `packages/shared/src/carousel.ts` — Facebook video carousel message
+- `packages/database/prisma/schema.prisma`, `migrations/20241201000700_media_unsupported_source` — `MediaStatus.UNSUPPORTED_SOURCE`
+- `apps/worker/src/processors/import.processor.ts` — authorized FB/IG resolution, signature + type checks, duration, injectable deps
+- `apps/worker/src/media-probe.ts` — MP4/MOV duration from `mvhd`
+- `apps/worker/src/processors/publishing.processor.ts` — confirmed, duplicate-safe native video publishing; expired-token handling
+- `apps/api/src/reconciliation/reconciliation.service.ts` — Facebook video recheck
+- `apps/api/src/media/media.service.ts` — import details (platform, duration, format, size, URL)
+- `apps/api/src/publishing/publishing.service.ts` — a video post = exactly one video file
+- `apps/web/app/dashboard/add-media.tsx`, `create/page.tsx`, `carousel/page.tsx`, `media/page.tsx`, `lib/api.ts` — import details, upload-original fallback, separate video posts
+- Tests: `apps/worker/test/import-sources.test.ts`, `publishing-facebook-video.test.ts`, `packages/shared/test/url-import.test.ts`, `carousel.test.ts`, `e2e/run.ts`, `e2e/ui.ts`, `e2e/fixtures/sample.{mp4,mov,webm}`
+
 
 - `packages/shared/src/url-import.ts`, `s3.ts`, `index.ts`
 - `packages/shared/test/url-import.test.ts`
