@@ -136,7 +136,7 @@ export const api = {
     }),
   listAccounts: (ws: string) =>
     request<
-      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null }[] }[]
+      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "access_expired_refreshable" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null }[] }[]
     >(`/social/workspaces/${ws}/accounts`),
   connectFacebook: (ws: string) =>
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/facebook/connect`, {
