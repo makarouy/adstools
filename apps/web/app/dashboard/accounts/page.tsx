@@ -173,6 +173,7 @@ export default function AccountsPage() {
                           <p className="mini" key={profile.id} style={{ marginTop: 5 }}>
                             {profile.name}: {profile.metaTargetedScopes.length ? profile.metaTargetedScopes.join(", ") : "No Page-specific target listed"}
                             {profile.metaScopesApplyingToAllTargets.length ? ` · Applies to all targets: ${profile.metaScopesApplyingToAllTargets.join(", ")}` : ""}
+                            {profile.pageTasks ? ` · Page tasks: ${profile.pageTasks.join(", ") || "None returned"} · Create content: ${profile.canCreateContent ? "Yes" : "No"}` : " · Page tasks unavailable; reconnect to refresh"}
                           </p>
                         ))}
                       </div>
