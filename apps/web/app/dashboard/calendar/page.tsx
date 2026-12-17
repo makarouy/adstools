@@ -161,7 +161,7 @@ export default function CalendarPage() {
       {items === null ? (
         <p className="muted">Loading…</p>
       ) : view === "month" || view === "week" ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
             <div key={d} className="mini" style={{ textAlign: "center", fontWeight: 600 }}>{d}</div>
           ))}
@@ -178,8 +178,8 @@ export default function CalendarPage() {
                 onDrop={(e) => { e.preventDefault(); void dropOnDay(d); }}
                 style={{
                   minHeight: 92, borderRadius: 8, padding: 6,
-                  border: isOver ? "2px dashed #2563eb" : "1px solid #e2e8f0",
-                  background: isOver ? "#eff6ff" : sameDay(d, new Date()) ? "#f1f5f9" : "#fff",
+                  border: isOver ? "2px dashed #8da2ff" : sameDay(d, new Date()) ? "1px solid #6575f5" : "1px solid #22304d",
+                  background: isOver ? "#1b2a52" : sameDay(d, new Date()) ? "#16213d" : "#0e1629",
                   opacity: dim ? 0.5 : 1,
                 }}
               >

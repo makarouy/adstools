@@ -11,3 +11,4 @@ coverage
 apps/api/prisma/*.db
 .turbo
 *.tsbuildinfo
+apps/web/demo/dist/
