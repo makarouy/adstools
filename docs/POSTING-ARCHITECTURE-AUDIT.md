@@ -39,7 +39,7 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 ## Remaining work
 
-1. Complete provider-specific granular task diagnostics where APIs expose them. Meta user-token diagnostics now include debug_token granular_scopes target_ids for each linked Page; these targets are only shown when Meta returns them. YouTube/TikTok OAuth scopes remain snapshots, not live revalidation.
+1. Complete remaining provider-specific eligibility diagnostics. Meta diagnostics now combine live debug_token granular_scopes target_ids with Page task snapshots from /me/accounts. YouTube/TikTok OAuth scopes remain snapshots, not live revalidation. Instagram professional-account eligibility beyond the linked Page task is not independently confirmed.
 2. Add remaining provider-specific metadata controls where official APIs and granted scopes support them. YouTube visibility is configurable (public/unlisted/private); TikTok remains SELF_ONLY in the current adapter because unaudited apps are restricted.
 3. Complete production operations on the target infrastructure: verify public S3/CDN reachability, configure off-host backups and monitoring/alerts, validate provider callback settings, and complete provider app review.
 4. Complete Docker stack / browser E2E and controlled provider publishing checks before production release. These checks have not been run for the latest changes.
@@ -54,6 +54,7 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 - Added account health diagnostics for connection status, stored credential presence, profile availability, known token expiry, and expired-but-refreshable access tokens.
 - Added provider permission diagnostics: Meta scopes are inspected live through Graph API debug_token, including granular Page target IDs; YouTube/TikTok granted scope strings are stored from OAuth token responses. The account UI reports missing/unconfirmed scopes without treating OAuth scope snapshots as live provider validation.
 - Added a per-account Refresh permissions action that re-enters the existing provider OAuth flow. Existing provider identities are upserted in place, and reconnecting an existing identity no longer consumes an additional social-account entitlement slot.
+- Retained Meta Page tasks from /me/accounts for Facebook and linked Instagram profiles, displayed CREATE_CONTENT eligibility in diagnostics, and blocked new publishing requests for Pages explicitly missing that task. Legacy profiles without a task snapshot retain their prior behavior.
 - Corrected production runbook references and Prisma migration command to match the actual compose, Caddy, Dockerfile, and database workspace paths.
 - Fixed mixed Story + non-Story composer behavior so captions remain editable for non-Story targets, with an explicit note that Story targets publish without captions. Added YouTube title validation and shows the title input whenever any selected target uses Video/Reel.
 - Added a production operations runbook covering environment configuration, HTTPS/network boundaries, migration rollout, PostgreSQL backup/restore, Redis/object storage persistence, health/log monitoring, and release checks.
