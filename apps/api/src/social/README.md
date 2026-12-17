@@ -10,11 +10,11 @@ Provider access tokens and refresh tokens are encrypted at rest. YouTube and Tik
 
 OAuth state is stored as a SHA-256 hash in PostgreSQL with a 10-minute expiry. Callback consumption uses an atomic update so a state can be used only once across API replicas. Expired rows are cleaned when new OAuth states are created.
 
-Meta deauthorization is exposed at POST /v1/social/meta/deauthorize. The callback verifies Meta's signed_request with the configured Meta App Secret, marks matching Facebook/Instagram connections REVOKED, clears encrypted account tokens, and removes profile token metadata.
+Meta deauthorization is exposed at POST /v1/social/meta/deauthorize. Manual disconnect revokes tokens without deleting historical posts; disconnecting a Facebook identity also revokes its linked Instagram account. The callback verifies Meta's signed_request with the configured Meta App Secret, marks matching Facebook/Instagram connections REVOKED, clears encrypted account tokens, and removes profile token metadata.
 
 Remaining integration work:
 - Add Meta data-deletion callback handling.
-- Add account-level permission and capability diagnostics, including clear reconnect guidance for revoked or expired grants.
+- Add deeper account-level permission and capability diagnostics for specific missing scopes; the account page now exposes disconnect/reconnect and inactive-state guidance.
 - Complete provider app-review, redirect URI, permission, and production credential configuration.
 
 TikTok publishing remains SELF_ONLY in the current adapter because unaudited apps are restricted to private visibility. YouTube publishing currently defaults to public visibility. Neither behavior should be described as a universal platform guarantee; account/app eligibility and review status still apply.
