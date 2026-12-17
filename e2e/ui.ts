@@ -71,7 +71,12 @@ async function main() {
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  try {
+    await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  } catch {
+    const shown = await visibleErrors(page);
+    throw new Error(`login form did not reach the dashboard. On screen: ${shown.join(" | ") || "(no error shown)"}`);
+  }
   console.log(`  ok   signed in through the login form → ${new URL(page.url()).pathname}`);
 
   for (const path of PAGES) {

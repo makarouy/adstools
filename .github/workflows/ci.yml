@@ -123,7 +123,7 @@ jobs:
           for i in $(seq 1 30); do $COMPOSE exec -T api true && break; sleep 2; done
           $COMPOSE exec -T api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
       - name: Wait for media storage
-        run: timeout 240 $COMPOSE wait storage-init
+        run: timeout 240 $COMPOSE --profile storage wait storage-init
       - name: Wait for the site through Caddy
         run: |
           for i in $(seq 1 60); do
