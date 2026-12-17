@@ -128,6 +128,7 @@ export default function CreatePage() {
             targetKinds: Object.fromEntries(selectedProfiles.filter((p) => targetKinds[p.id] && targetKinds[p.id] !== "video").map((p) => [p.id, targetKinds[p.id]])),
             caption: caption || undefined,
             title: title || undefined,
+            ...(selectedProfiles.some((p) => p.provider === "YOUTUBE") ? { youtubePrivacy } : {}),
             mediaAssetIds: [m.assetId],
             ...(t ? { scheduledAt: Math.floor(new Date(t).getTime() / 1000) } : {}),
           });
