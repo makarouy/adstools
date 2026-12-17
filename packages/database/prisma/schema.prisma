@@ -173,6 +173,20 @@ model WorkspaceMember {
   @@map("workspace_members")
 }
 
+/** One-time OAuth state shared by API replicas; only a hash of the browser token is stored. */
+model SocialOAuthState {
+  id          String   @id @default(uuid()) @db.Uuid
+  tokenHash   String   @unique @map("token_hash")
+  workspaceId String   @db.Uuid @map("workspace_id")
+  userId      String   @db.Uuid @map("user_id")
+  expiresAt   DateTime @map("expires_at")
+  consumedAt  DateTime? @map("consumed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  @@index([expiresAt])
+  @@index([workspaceId, userId])
+  @@map("social_oauth_states")
+}
+
 model SocialAccount {
   id              String @id @default(uuid()) @db.Uuid
   workspaceId     String @db.Uuid @map("workspace_id")
