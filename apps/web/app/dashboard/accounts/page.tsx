@@ -124,10 +124,11 @@ export default function AccountsPage() {
                   <span style={{ color: "#9cabc7" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  {a.status === "ACTIVE" ? (
+                  <button className="ghost" style={{ width: "auto" }} onClick={() => void reconnect(a.provider)}>
+                    {a.status === "ACTIVE" ? "Refresh permissions" : "Reconnect"}
+                  </button>
+                  {a.status === "ACTIVE" && (
                     <button className="ghost" style={{ width: "auto" }} onClick={() => void disconnect(a.id, a.displayName)}>Disconnect</button>
-                  ) : (
-                    <button style={{ width: "auto" }} onClick={() => void reconnect(a.provider)}>Reconnect</button>
                   )}
                 </div>
               </div>
@@ -141,6 +142,9 @@ export default function AccountsPage() {
                 {a.health === "expiry_unknown" && "Credential is stored, but the provider did not supply a known expiry time."}
                 {a.health === "no_profiles" && "No publishable profiles are currently associated with this account."}
                 {a.tokenExpiresAt && <> Token expiry: {new Date(a.tokenExpiresAt).toLocaleString()}.</>}
+              </p>
+              <p className="mini" style={{ marginTop: 8, color: "#9cabc7" }}>
+                Refresh permissions opens the provider's authorization screen again. Approve the requested access to update this connection; existing posts and profile history are retained.
               </p>
               <div style={{ marginTop: 12 }}>
                 <button className="ghost" style={{ width: "auto" }} disabled={checking === a.id} onClick={() => void inspectPermissions(a.id)}>
