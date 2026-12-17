@@ -116,11 +116,12 @@ export default function AccountsPage() {
                   )}
                 </div>
               </div>
-              <p className="mini" style={{ marginTop: 8, color: a.health === "connected" ? "#7ee0a8" : a.health === "expiring_soon" || a.health === "expired" || a.health === "no_profiles" || a.health === "credentials_missing" ? "#ffcf6b" : "#9cabc7" }}>
+              <p className="mini" style={{ marginTop: 8, color: a.health === "connected" ? "#7ee0a8" : a.health === "expiring_soon" || a.health === "expired" || a.health === "access_expired_refreshable" || a.health === "no_profiles" || a.health === "credentials_missing" ? "#ffcf6b" : "#9cabc7" }}>
                 {a.health === "connected" && "Connection looks healthy based on stored credentials and profile data."}
                 {a.health === "inactive" && "Connection is inactive; reconnect to restore access."}
                 {a.health === "credentials_missing" && "No stored access or refresh credential. Reconnect this account."}
-                {a.health === "expired" && "Stored token expiry has passed. Reconnect may be required."}
+                {a.health === "expired" && "Stored token expiry has passed and no refresh credential is stored. Reconnect is required."}
+                {a.health === "access_expired_refreshable" && "Access token has expired, but a refresh credential is stored. The worker refreshes it when publishing."}
                 {a.health === "expiring_soon" && "Stored token is due to expire within 7 days. Reconnect if publishing fails."}
                 {a.health === "expiry_unknown" && "Credential is stored, but the provider did not supply a known expiry time."}
                 {a.health === "no_profiles" && "No publishable profiles are currently associated with this account."}
