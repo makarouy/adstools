@@ -41,14 +41,14 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 1. Complete the Docker stack / browser E2E pipeline. The user requested implementation-first and does not want repeated test runs; CI status is tracked separately and is not represented as a completed product feature.
 2. Add platform-specific account permission and capability diagnostics in the account connection UI (the registry currently validates adapter format support, not account-level eligibility).
-3. Add durable OAuth state storage for multi-instance API deployments. The current OAuth callback state cache is process-local and expires after 10 minutes; deployments must remain single API instance until this is replaced.
-4. Add Meta deauthorization / data-deletion webhook handling and provider disconnect cleanup.
-5. Add provider-specific metadata controls where the official API and granted scopes support them. TikTok remains private-only in the current adapter because unaudited apps are restricted; YouTube privacy is currently public by default.
+3. Add Meta deauthorization / data-deletion webhook handling and provider disconnect cleanup.
+4. Add provider-specific metadata controls where the official API and granted scopes support them. TikTok remains private-only in the current adapter because unaudited apps are restricted; YouTube privacy is currently public by default.
 6. Complete production operations: real public S3/CDN reachability, backups, monitoring/alerts, token revocation handling, and documented app-review / permission prerequisites.
 
 ## Latest composer implementation
 
 - Added per-target Photos / Story format selection alongside the existing Video / Reel selection.
+- Replaced process-local OAuth state with hashed, expiring PostgreSQL state records and atomic one-time consumption, allowing callbacks to reach any API replica.
 - Story targets are treated as immediate-only and single-media in the composer; a mixed Photos + Story selection is constrained to one image.
 - Added a live content preview showing target-specific format labels, caption, title, link, and selected media thumbnails. It is explicitly approximate because final rendering is provider-controlled.
 - Preserved the existing global kind contract and additive targetKinds payload so older clients remain compatible.
@@ -58,4 +58,4 @@ targetKinds is persisted through the existing PostTarget.providerOptions JSON. N
 
 ## Verification status
 
-The shared capability unit test file is committed. GitHub Actions did not report a workflow run for the latest branch commit at the time this document was written. No local build or test execution is claimed here. The per-target format and carousel-composer changes are committed, but have not yet been typechecked or exercised against provider APIs.
+The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.
