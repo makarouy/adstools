@@ -245,7 +245,7 @@ export default function CarouselPage() {
           <fieldset style={fs}><legend style={lg}>Platform check</legend>
             {perPlatform.length === 0 ? <span className="mini">Pick accounts to validate.</span> : perPlatform.map((p) => (
               <div key={p.pl} style={{ marginBottom: 8 }}>
-                <div style={{ fontWeight: 600, textTransform: "capitalize" }}>{p.pl} {!p.publishable ? <span className="mini" style={{ color: "#ffcf6b" }}>· not connected yet</span> : p.errors.length ? <span className="mini" style={{ color: "#ff8097" }}>· {p.errors.join(", ")}</span> : <span className="mini" style={{ color: "#7ee0a8" }}>· ok</span>}</div>
+                <div style={{ fontWeight: 600, textTransform: "capitalize" }}>{p.pl} {!p.publishable ? <span className="mini" style={{ color: "#ffcf6b" }}>· not connected yet</span> : p.errors.length ? <span className="mini" style={{ color: slides.length === 0 ? "#9cabc7" : "#ff8097" }}>· {p.errors.join(", ")}</span> : <span className="mini" style={{ color: "#7ee0a8" }}>· ok</span>}</div>
                 <div className="mini">{CAP[p.pl]?.note}</div>
               </div>
             ))}

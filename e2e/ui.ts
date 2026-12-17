@@ -21,7 +21,7 @@ const PAGES = [
 // Errors that are the expected answer for this test data: the seeded social
 // accounts have no real provider token, so provider-side calls must fail
 // cleanly with this message rather than succeed.
-const EXPECTED = [/missing access token/i, /reconnect the account/i];
+const EXPECTED = [/missing access token/i, /reconnect (the|this) account/i];
 
 type Problem = { page: string; what: string };
 const problems: Problem[] = [];
