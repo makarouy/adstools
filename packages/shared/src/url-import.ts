@@ -26,7 +26,10 @@ export type SocialPlatform =
   | "instagram"
   | "facebook"
   | "threads"
-  | "capcut";
+  | "capcut"
+  | "x"
+  | "reddit"
+  | "pinterest";
 
 export type CloudProvider =
   | "google_drive"
@@ -57,7 +60,7 @@ export interface Classification {
    *    connected account (Facebook Page / Instagram account);
    *  - original_file: the platform provides no file API — upload the original.
    */
-  access: "download" | "connected_account" | "original_file" | "none";
+  access: "download" | "connected_account" | "platform_api" | "original_file" | "none";
 }
 
 export const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|m3u8)(?:$|[?#])/i;
@@ -143,7 +146,10 @@ function normalizeCloud(u: URL): { provider: CloudProvider; fetchUrl: string } |
 
   // Dropbox share → force direct download.
   if (hostIs(host, "dropbox.com") && !hostIs(host, "dl.dropboxusercontent.com")) {
+    // /scl/fi/… and /s/… are single files; keep rlkey (the share key) — without it
+    // Dropbox answers 403/404. dl=1 asks for the file instead of the preview page.
     u.searchParams.set("dl", "1");
+    u.searchParams.delete("raw");
     return { provider: "dropbox", fetchUrl: u.toString() };
   }
   if (hostIs(host, "dropboxusercontent.com")) {
@@ -198,6 +204,9 @@ export function detectPlatform(hostname: string): SocialPlatform | null {
   if (hostIs(h, "facebook.com") || h === "fb.watch" || hostIs(h, "fb.com")) return "facebook";
   if (hostIs(h, "threads.net") || hostIs(h, "threads.com")) return "threads";
   if (hostIs(h, "capcut.com")) return "capcut";
+  if (hostIs(h, "x.com") || hostIs(h, "twitter.com")) return "x";
+  if (hostIs(h, "reddit.com") || h === "redd.it") return "reddit";
+  if (hostIs(h, "pinterest.com") || h === "pin.it" || /(^|\.)pinterest\.[a-z.]{2,6}$/.test(h)) return "pinterest";
   return null;
 }
 
@@ -247,10 +256,16 @@ export const SOCIAL_REASON: Record<SocialPlatform, string> = {
     "Threads accounts can't be connected to adstools yet, so the video can't be fetched. Upload the original file instead.",
   capcut:
     "CapCut has no public API for exporting videos. Export the video from CapCut and upload the file here.",
+  x: "X posts are read through the X API (needs an X API bearer token in Admin → Integrations). Without it, upload the original file.",
+  reddit: "Reddit posts are read through the Reddit API (needs a Reddit app in Admin → Integrations). Without it, upload the original file.",
+  pinterest:
+    "Pinterest's API only returns pins of a connected Pinterest account, which adstools can't connect yet. Upload the original file instead.",
 };
 
 /** Platforms with an authorized, owner-only file API wired in the worker. */
 export const AUTHORIZED_IMPORT_PLATFORMS: SocialPlatform[] = ["facebook", "instagram"];
+/** Platforms whose official API returns media files with an app credential (no connected account). */
+export const PLATFORM_API_IMPORT: SocialPlatform[] = ["x", "reddit"];
 
 const PLATFORM_LABEL: Record<SocialPlatform, string> = {
   youtube: "YouTube video",
@@ -259,6 +274,9 @@ const PLATFORM_LABEL: Record<SocialPlatform, string> = {
   facebook: "Facebook video",
   threads: "Threads video",
   capcut: "CapCut video",
+  x: "X post",
+  reddit: "Reddit post",
+  pinterest: "Pinterest pin",
 };
 
 /** Facebook video id from the common URL shapes, or null (e.g. fb.watch short links). */
@@ -300,6 +318,16 @@ export function sniffMediaType(head: Uint8Array): string | null {
 
 /* ------------------------------ classify ------------------------------- */
 
+/** Dropbox/Drive links to a folder (not a single file). */
+export function isCloudFolderLink(raw: string): boolean {
+  const u = parseHttpUrl(raw);
+  if (!u) return false;
+  const h = u.hostname.toLowerCase();
+  if (hostIs(h, "dropbox.com")) return /^\/(scl\/fo|sh)\//.test(u.pathname);
+  if (h === "drive.google.com") return /^\/drive\/(u\/\d+\/)?folders\//.test(u.pathname);
+  return false;
+}
+
 export function classifyUrl(raw: string): Classification {
   const u = parseHttpUrl(raw);
   if (!u) {
@@ -319,11 +347,18 @@ export function classifyUrl(raw: string): Classification {
       label: PLATFORM_LABEL[platform],
       reason: SOCIAL_REASON[platform],
       mediaType: "video",
-      access: AUTHORIZED_IMPORT_PLATFORMS.includes(platform) ? "connected_account" : "original_file",
+      access: AUTHORIZED_IMPORT_PLATFORMS.includes(platform) ? "connected_account" : PLATFORM_API_IMPORT.includes(platform) ? "platform_api" : "original_file",
     };
   }
 
   const mediaType = VIDEO_EXT_RE.test(u.pathname) ? "video" : IMAGE_EXT_RE.test(u.pathname) ? "image" : "unknown";
+  if (isCloudFolderLink(u.toString())) {
+    const provider: CloudProvider = hostIs(host, "dropbox.com") ? "dropbox" : "google_drive";
+    return {
+      kind: "cloud", fetchUrl: u.toString(), host, cloud: provider, downloadable: false, label: `${CLOUD_LABEL[provider].replace(" file", "")} folder`,
+      mediaType: "unknown", access: "none", reason: "This is a link to a folder, not a file. Open the folder, share the single video or image, and paste that link.",
+    };
+  }
   const cloud = normalizeCloud(u);
   if (cloud) {
     return {
@@ -436,4 +471,42 @@ export function parseOembed(json: unknown): { title: string | null; thumbnail: s
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : null);
   const thumb = str(o.thumbnail_url);
   return { title: str(o.title), thumbnail: thumb && /^https:\/\//i.test(thumb) ? thumb : null, author: str(o.author_name) };
+}
+
+/** X/Twitter post id from /<user>/status/<id> links. */
+export function xPostId(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u || detectPlatform(u.hostname) !== "x") return null;
+  return u.pathname.match(/\/status(?:es)?\/(\d{5,25})/)?.[1] ?? null;
+}
+
+/** Reddit post id (base36) from /r/<sub>/comments/<id>/… or redd.it/<id>. */
+export function redditPostId(raw: string): string | null {
+  const u = parseHttpUrl(raw);
+  if (!u || detectPlatform(u.hostname) !== "reddit") return null;
+  if (u.hostname.toLowerCase() === "redd.it") return u.pathname.match(/^\/([a-z0-9]{4,10})$/i)?.[1]?.toLowerCase() ?? null;
+  return u.pathname.match(/\/comments\/([a-z0-9]{4,10})(?:\/|$)/i)?.[1]?.toLowerCase() ?? null;
+}
+
+/**
+ * Short/share links that only redirect to the real post URL. They may be
+ * resolved by reading ONE redirect Location — never by fetching the content —
+ * and only if the target is on the same platform.
+ */
+export function isShortLink(raw: string): boolean {
+  const u = parseHttpUrl(raw);
+  if (!u) return false;
+  const h = u.hostname.toLowerCase();
+  return h === "fb.watch" || h === "vm.tiktok.com" || h === "vt.tiktok.com" || h === "pin.it"
+    || (hostIs(h, "reddit.com") && /^\/r\/[^/]+\/s\/[A-Za-z0-9]+/.test(u.pathname));
+}
+
+/** Accept a short link's redirect target only if it stays on the same platform. */
+export function acceptShortLinkTarget(shortUrl: string, location: string): string | null {
+  const from = parseHttpUrl(shortUrl);
+  let to: URL | null = null;
+  try { to = new URL(location, shortUrl); } catch { return null; }
+  if (!from || !to || (to.protocol !== "https:" && to.protocol !== "http:") || to.username || to.password) return null;
+  const a = detectPlatform(from.hostname);
+  return a && detectPlatform(to.hostname) === a ? to.toString() : null;
 }

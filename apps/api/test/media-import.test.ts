@@ -71,20 +71,20 @@ test("the same link twice (any form) reuses the first import instead of download
 
 test("batch import: one bad link doesn't stop the others; at most 20 links", async () => {
   const { svc } = setup();
-  const r = await svc.createImports("ws", "u", ["https://x.com/a.mp4", "http://127.0.0.1/x.mp4", "https://x.com/b.jpg"]);
+  const r = await svc.createImports("ws", "u", ["https://media.example.com/a.mp4", "http://127.0.0.1/x.mp4", "https://media.example.com/b.jpg"]);
   assert.deepEqual(r.items.map((i: any) => i.ok), [true, false, true]);
-  await assert.rejects(svc.createImports("ws", "u", Array.from({ length: 21 }, (_, i) => `https://x.com/${i}.mp4`)), /At most 20/);
+  await assert.rejects(svc.createImports("ws", "u", Array.from({ length: 21 }, (_, i) => `https://media.example.com/${i}.mp4`)), /At most 20/);
 });
 
 test("quota: too many running imports → 429", async () => {
-  const rows = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, workspaceId: "ws", status: "PROCESSING", sourceUrl: `https://x.com/${i}.mp4` }));
+  const rows = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, workspaceId: "ws", status: "PROCESSING", sourceUrl: `https://media.example.com/${i}.mp4` }));
   const { svc } = setup(rows);
-  await assert.rejects(svc.createImport("ws", "u", "https://x.com/new.mp4"), (e: any) => e.getStatus?.() === 429);
+  await assert.rejects(svc.createImport("ws", "u", "https://media.example.com/new.mp4"), (e: any) => e.getStatus?.() === 429);
 });
 
 test("retry: failed imports get a fresh job id, up to 5 times; unsupported platforms can't be retried", async () => {
   const id = "00000000-0000-4000-8000-0000000000aa";
-  const rows: Row[] = [{ id, workspaceId: "ws", status: "FAILED", sourceUrl: "https://x.com/a.mp4", metadata: { retries: 0, jobId: "import_old" }, sizeBytes: 0n, objectKey: null }];
+  const rows: Row[] = [{ id, workspaceId: "ws", status: "FAILED", sourceUrl: "https://media.example.com/a.mp4", metadata: { retries: 0, jobId: "import_old" }, sizeBytes: 0n, objectKey: null }];
   const { svc, queued } = setup(rows);
   const v = await svc.retryImport("ws", "u", id);
   assert.equal(v.importStatus, "checking_access");
@@ -98,11 +98,15 @@ test("retry: failed imports get a fresh job id, up to 5 times; unsupported platf
 });
 
 test("per-link status mapping", () => {
-  assert.equal(importStatus("PROCESSING", { stage: "downloading" }), "importing");
+  assert.equal(importStatus("PROCESSING", { stage: "downloading" }), "downloading");
   assert.equal(importStatus("PROCESSING", { stage: "resolving" }), "checking_access");
   assert.equal(importStatus("PROCESSING", { stage: "thumbnail" }), "processing");
   assert.equal(importStatus("UNSUPPORTED_SOURCE", { needs: "unavailable" }), "unavailable");
-  assert.equal(importStatus("PROCESSING", { stage: "uploading" }), "processing");
+  assert.equal(importStatus("PROCESSING", { stage: "uploading" }), "uploading");
+  assert.equal(importStatus("PROCESSING", { stage: "merging" }), "processing");
+  assert.equal(importStatus("UNSUPPORTED_SOURCE", { needs: "connected_account" }), "connected_account_required");
+  assert.equal(importStatus("UNSUPPORTED_SOURCE", { needs: "public_content_access" }), "public_content_access_required");
+  assert.equal(importStatus("FAILED", { canceled: true }), "canceled");
   assert.equal(importStatus("READY", {}), "completed");
   assert.equal(importStatus("UNSUPPORTED_SOURCE", { needs: "permission" }), "permission_required");
   assert.equal(importStatus("UNSUPPORTED_SOURCE", {}), "original_required");
@@ -122,10 +126,59 @@ test("batch status only returns this workspace's imports", async () => {
 
 test("workspace isolation: another workspace's import can't be retried or reused as a duplicate", async () => {
   const theirs = "00000000-0000-4000-8000-0000000000bb";
-  const { svc, queued } = setup([{ id: theirs, workspaceId: "other", status: "FAILED", sourceUrl: "https://x.com/shared.mp4", metadata: { retries: 0 }, sizeBytes: 0n, objectKey: null }]);
+  const { svc, queued } = setup([{ id: theirs, workspaceId: "other", status: "FAILED", sourceUrl: "https://media.example.com/shared.mp4", metadata: { retries: 0 }, sizeBytes: 0n, objectKey: null }]);
   await assert.rejects(svc.retryImport("ws", "u", theirs), /not found/i);
-  const r = await svc.createImport("ws", "u", "https://x.com/shared.mp4");
+  const r = await svc.createImport("ws", "u", "https://media.example.com/shared.mp4");
   assert.equal(r.duplicate, false, "the same link in another workspace is a new import here");
   assert.notEqual(r.mediaAssetId, theirs);
   assert.equal(queued.length, 1);
+});
+
+
+test("cancel: a running import is marked canceled (retryable) and its waiting queue entry removed; finished ones can't be canceled", async () => {
+  const id = "00000000-0000-4000-8000-0000000000cc";
+  const rows: Row[] = [{ id, workspaceId: "ws", status: "PROCESSING", sourceUrl: "https://media.example.com/a.mp4", metadata: { jobId: "import_j1", stage: "downloading" }, sizeBytes: 0n, objectKey: null }];
+  const removed: string[] = [];
+  const { svc } = setup(rows);
+  (svc as any).queue.removeImportIfWaiting = async (j: string) => { removed.push(j); return true; };
+  const v = await svc.cancelImport("ws", "u", id);
+  assert.equal(v.importStatus, "canceled");
+  assert.equal(v.canRetry, true);
+  assert.deepEqual(removed, ["import_j1"]);
+  await assert.rejects(svc.cancelImport("ws", "u", id), /only running imports/);
+  await assert.rejects(svc.cancelImport("other-ws", "u", id), /not found/i);
+});
+
+test("chosen format is stored for the worker; invalid format ids are ignored", async () => {
+  const { svc, rows } = setup();
+  await svc.createImport("ws", "u", "https://media.example.com/one.mp4", "mp4-632000");
+  await svc.createImport("ws", "u", "https://media.example.com/two.mp4", "../../etc/passwd");
+  assert.equal(rows[0].metadata.formatId, "mp4-632000");
+  assert.equal(rows[1].metadata.formatId, undefined);
+});
+
+test("preview: X with a token lists formats without exposing CDN URLs; provider detection for valid/invalid/unsupported", async () => {
+  (globalThis as any).fetch = async (u: string) => {
+    assert.match(String(u), /^https:\/\/api\.x\.com\/2\/tweets\//);
+    return { ok: true, text: async () => JSON.stringify({ data: { text: "Clip" }, includes: { media: [{ type: "video", duration_ms: 4000, variants: [
+      { content_type: "video/mp4", bit_rate: 950000, url: "https://video.twimg.com/a/vid/640x360/m.mp4" }] }] } }) };
+  };
+  const { svc } = setup();
+  (svc as any).settings = { get: async (k: string) => (k === "X_BEARER_TOKEN" ? "BT" : "") };
+  const r = await svc.previewImports("ws", "u", ["https://x.com/a/status/1790000000000000001", "https://www.pinterest.com/pin/1/", "ftp://nope", "https://instagram.com/reel/AbCdEf12345/"]);
+  const [x, pin, bad, ig] = r.items as any[];
+  assert.deepEqual([x.source, x.access, x.defaultFormatId], ["x", "platform_api", "mp4-950000"]);
+  assert.equal(x.formats[0].label, "360p (SD)");
+  assert.ok(!JSON.stringify(x.formats).includes("twimg"), "no CDN URL in the response");
+  assert.deepEqual([pin.source, pin.access], ["pinterest", "original_file"]);
+  assert.equal(bad.valid, false);
+  assert.deepEqual([ig.source, ig.access], ["instagram", "connected_account"]);
+});
+
+test("path traversal: a hostile URL file name is stored as a flat display name; the storage key is server-made", async () => {
+  const { svc, rows } = setup();
+  await svc.createImport("ws", "u", "https://media.example.com/x/%2e%2e%2f%2e%2e%2fetc%2fpasswd.mp4");
+  const r = rows[0];
+  assert.ok(!r.fileName.includes("/") && !r.fileName.includes("\\"), `fileName ${r.fileName}`);
+  assert.equal(r.objectKey ?? null, null, "nothing is stored until the worker writes under workspaces/<ws>/imports/<id>");
 });

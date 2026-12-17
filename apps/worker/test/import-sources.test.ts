@@ -159,7 +159,7 @@ test("Facebook link with no Page connected → UNSUPPORTED_SOURCE explaining how
   await processImportJob(f.prisma as any, "asset1", d.deps);
   assert.equal(f.asset.status, "UNSUPPORTED_SOURCE");
   assert.match(f.asset.importError, /Page connected to this workspace/);
-  assert.equal(f.asset.metadata.needs, "permission", "connecting the Page would fix it → Permission Required + Retry");
+  assert.equal(f.asset.metadata.needs, "connected_account", "connecting the Page would fix it → Connected account required + Retry");
 });
 
 test("fb.watch short link → UNSUPPORTED_SOURCE asking for the full address", async () => {
@@ -403,4 +403,132 @@ test("probe missing (no ffprobe) → built-in MP4 duration still used; no thumbn
   assert.equal(f.asset.status, "READY");
   assert.equal(f.asset.metadata.durationSec, 3);
   assert.equal(f.asset.metadata.thumbnailKey, undefined);
+});
+
+/* ---- X / Reddit through their official APIs; format choice; audio merge; host allowlist; cancel; limits ---- */
+function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): Promise<T> {
+  const old: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; process.env[k] = v; }
+  return fn().finally(() => { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+}
+const X_API = {
+  data: { text: "Clip" },
+  includes: { media: [{ type: "video", duration_ms: 3000, variants: [
+    { content_type: "video/mp4", bit_rate: 2176000, url: "https://video.twimg.com/ext_tw_video/1/pu/vid/1280x720/hd.mp4" },
+    { content_type: "video/mp4", bit_rate: 632000, url: "https://video.twimg.com/ext_tw_video/1/pu/vid/480x270/sd.mp4" },
+  ] }], users: [{ name: "N", username: "n" }] },
+};
+
+test("X: imports the chosen format through the official API; default is the best ≤1080p MP4", () => withEnv({ X_BEARER_TOKEN: "BT" }, async () => {
+  for (const [formatId, expected] of [[undefined, "hd.mp4"], ["mp4-632000", "sd.mp4"]] as const) {
+    const f = makeFake("https://x.com/n/status/1790000000000000001");
+    if (formatId) f.asset.metadata = { formatId };
+    const d = makeDeps({ file: "sample.mp4" });
+    const headers: any[] = [];
+    const deps = { ...d.deps, fetchJson: async (_u: string, init?: any) => { headers.push(init?.headers); return X_API; } };
+    await processImportJob(f.prisma as any, "asset1", deps);
+    assert.equal(f.asset.status, "READY", f.asset.importError);
+    assert.ok(d.calls.downloads[0]!.endsWith(expected), d.calls.downloads[0]);
+    assert.equal(headers[0].Authorization, "Bearer BT");
+    assert.equal(f.asset.metadata.authorizedVia, "x_api");
+  }
+}));
+
+test("host allowlist: a platform API pointing at another host is refused before downloading", () => withEnv({ X_BEARER_TOKEN: "BT" }, async () => {
+  const f = makeFake("https://x.com/n/status/1790000000000000001");
+  const d = makeDeps({ file: "sample.mp4" });
+  const evil = structuredClone(X_API);
+  evil.includes.media[0]!.variants = [{ content_type: "video/mp4", bit_rate: 1, url: "https://attacker.example/vid/1280x720/x.mp4" }];
+  await processImportJob(f.prisma as any, "asset1", { ...d.deps, fetchJson: async () => evil });
+  assert.equal(f.asset.status, "FAILED");
+  assert.match(f.asset.importError, /unexpected host/);
+  assert.equal(d.calls.downloads.length, 0);
+}));
+
+test("host allowlist: a redirect that ends off the CDN is refused", () => withEnv({ X_BEARER_TOKEN: "BT" }, async () => {
+  const f = makeFake("https://x.com/n/status/1790000000000000001");
+  const d = makeDeps({ file: "sample.mp4" });
+  const deps = { ...d.deps, fetchJson: async () => X_API, download: async (url: string, path: string) => { await d.deps.download(url, path); return { contentType: "video/mp4", finalUrl: "https://elsewhere.example/x.mp4" }; } };
+  await processImportJob(f.prisma as any, "asset1", deps);
+  assert.equal(f.asset.status, "FAILED");
+  assert.match(f.asset.importError, /unexpected host/);
+}));
+
+const MPD = `<MPD><Period><AdaptationSet contentType="video"><Representation bandwidth="2400000" width="320" height="240"><BaseURL>DASH_240.mp4</BaseURL></Representation></AdaptationSet>
+<AdaptationSet contentType="audio"><Representation bandwidth="128000"><BaseURL>DASH_AUDIO_128.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>`;
+
+test("Reddit: app token → API post → DASH video + audio downloaded separately and merged with real ffmpeg", { skip: !HAVE_FFMPEG && "ffmpeg not installed" }, () =>
+  withEnv({ REDDIT_CLIENT_ID: "cid", REDDIT_CLIENT_SECRET: "sec" }, async () => {
+    const { execFileSync: run } = await import("node:child_process");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir: td } = await import("node:os");
+    const dir = mkdtempSync(join(td(), "rdt-"));
+    const audio = join(dir, "a.mp4");
+    run("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "aac", audio]);
+    const f = makeFake("https://www.reddit.com/r/aww/comments/abc123/cat/");
+    const d = makeDeps({ file: "sample.mp4" });
+    const posts: any[] = [];
+    const deps = {
+      ...d.deps,
+      probe: probeMedia,
+      postForm: async (u: string, body: string, h: any) => { posts.push({ u, body, h }); return { access_token: "RT", expires_in: 3600 }; },
+      fetchJson: async (_u: string, init?: any) => {
+        assert.equal(init.headers.Authorization, "Bearer RT");
+        assert.match(init.headers["User-Agent"], /adstools/);
+        return { data: { children: [{ data: { title: "Cat", subreddit_name_prefixed: "r/aww", secure_media: { reddit_video: { fallback_url: "https://v.redd.it/abc123/DASH_240.mp4", dash_url: "https://v.redd.it/abc123/DASHPlaylist.mpd", has_audio: true, height: 240, duration: 2 } } } }] } };
+      },
+      fetchText: async () => MPD,
+      download: async (url: string, path: string) => {
+        d.calls.downloads.push(url);
+        await copyFile(url.includes("AUDIO") ? audio : join(FIX, "sample.mp4"), path);
+        return { contentType: "video/mp4", finalUrl: url };
+      },
+      merge: (await import("../src/media-probe")).mergeAudioVideo,
+    };
+    await processImportJob(f.prisma as any, "asset1", deps as any);
+    assert.equal(f.asset.status, "READY", f.asset.importError);
+    assert.deepEqual(d.calls.downloads, ["https://v.redd.it/abc123/DASH_240.mp4", "https://v.redd.it/abc123/DASH_AUDIO_128.mp4"]);
+    assert.equal(posts[0].u, "https://www.reddit.com/api/v1/access_token");
+    assert.equal(posts[0].body, "grant_type=client_credentials");
+    assert.equal(f.asset.metadata.audioMerged, true);
+    assert.equal(f.asset.metadata.audioCodec, "aac", "the stored file really has the audio track");
+  }));
+
+test("cancel: a canceled import stops at the next check and writes nothing over the cancel", async () => {
+  const f = makeFake("https://cdn.example.com/clip.mp4");
+  const d = makeDeps({ file: "sample.mp4" });
+  const deps = { ...d.deps, download: async (url: string, path: string, onProgress?: any) => {
+    await d.deps.download(url, path);
+    f.asset.status = "FAILED"; f.asset.importError = "Canceled"; f.asset.metadata = { ...f.asset.metadata, canceled: true };
+    return { contentType: "video/mp4" };
+  } };
+  const r = await processImportJob(f.prisma as any, "asset1", deps);
+  assert.equal(r.status, "canceled");
+  assert.equal(f.asset.status, "FAILED");
+  assert.equal(f.asset.importError, "Canceled");
+  assert.equal(d.calls.uploads.length, 0, "nothing stored after cancel");
+});
+
+test("duration limit: a known over-long video is refused before downloading", () => withEnv({ X_BEARER_TOKEN: "BT", MAX_IMPORT_DURATION_SEC: "10800" }, async () => {
+  const f = makeFake("https://x.com/n/status/1790000000000000001");
+  const d = makeDeps({ file: "sample.mp4" });
+  const long = structuredClone(X_API);
+  long.includes.media[0]!.duration_ms = 4 * 3600 * 1000;
+  await processImportJob(f.prisma as any, "asset1", { ...d.deps, fetchJson: async () => long });
+  assert.equal(f.asset.status, "FAILED");
+  assert.match(f.asset.importError, /limited to 180 minutes/);
+  assert.equal(d.calls.downloads.length, 0);
+}));
+
+test("metadata persistence failure after storing is retried (same object key, no duplicate asset)", async () => {
+  const f = makeFake("https://cdn.example.com/clip.mp4");
+  const d = makeDeps({ file: "sample.mp4" });
+  const update = f.prisma.mediaAsset.update;
+  f.prisma.mediaAsset.update = async (a: any) => { if (a.data.status === "READY") throw new Error("db down"); return update(a); };
+  await assert.rejects(processImportJob(f.prisma as any, "asset1", d.deps, { attemptsMade: 0, maxAttempts: 3 }), /db down/);
+  assert.equal(f.asset.status, "PROCESSING");
+  f.prisma.mediaAsset.update = update;
+  await processImportJob(f.prisma as any, "asset1", d.deps);
+  assert.equal(f.asset.status, "READY");
+  assert.deepEqual([...new Set(d.calls.uploads.map((u) => u.key))], ["workspaces/ws1/imports/asset1.mp4"], "the retry overwrites the same key");
 });

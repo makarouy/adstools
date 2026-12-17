@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, auth, ApiError, type ImportPreview, type ImportView } from "../lib/api";
+import { api, auth, ApiError, type ImportPreview, type ImportView, type PreviewFormat } from "../lib/api";
 
 /**
  * Where a media item is in its life:
@@ -9,8 +9,10 @@ import { api, auth, ApiError, type ImportPreview, type ImportView } from "../lib
  * or original_required / permission_required / failed.
  */
 export type MediaStatus =
-  | "uploading" | "detecting" | "preview_ready" | "checking_access" | "importing" | "processing" | "ready"
-  | "original_required" | "permission_required" | "unavailable" | "failed";
+  | "uploading" // from this device
+  | "detecting" | "preview_ready" | "checking_access" | "downloading" | "processing" | "uploading_storage" | "ready"
+  | "permission_required" | "connected_account_required" | "public_content_access_required"
+  | "original_required" | "unavailable" | "canceled" | "failed";
 
 /** One media item being added to a post. The parent owns the list. */
 export type MediaItem = {
@@ -34,6 +36,10 @@ export type MediaItem = {
   width?: number | null;
   height?: number | null;
   definition?: string | null; // "hd" / "sd" when only that is known (YouTube Data API)
+  access?: string; // how the original file can be obtained (from the preview)
+  formats?: PreviewFormat[]; // retrievable formats, when the platform lists them
+  formatId?: string; // chosen format
+  canCancel?: boolean;
 };
 
 type Accept = "video" | "image" | "both";
@@ -45,19 +51,32 @@ const IMAGE_EXT = /\.(jpe?g|png|webp|gif)(\?|$)/i;
 
 const PLATFORM_NAME: Record<string, string> = {
   facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", threads: "Threads", capcut: "CapCut",
+  x: "X", reddit: "Reddit", pinterest: "Pinterest",
   google_drive: "Google Drive", dropbox: "Dropbox", onedrive: "OneDrive", s3: "S3", cloudinary: "Cloudinary", direct: "Direct link", generic: "Link",
 };
 const STATUS_LABEL: Record<MediaStatus, string> = {
-  uploading: "Uploading", detecting: "Detecting", preview_ready: "Preview ready", checking_access: "Checking access",
-  importing: "Importing", processing: "Processing", ready: "Completed", original_required: "Requires original file",
-  permission_required: "Permission required", unavailable: "Unavailable", failed: "Failed",
+  uploading: "Uploading", detecting: "Fetching metadata", preview_ready: "Preview ready", checking_access: "Checking access",
+  downloading: "Downloading", processing: "Processing", uploading_storage: "Uploading to storage", ready: "Completed",
+  permission_required: "Permission required", connected_account_required: "Connected account required",
+  public_content_access_required: "Public content access required", original_required: "Original file unavailable",
+  unavailable: "Unavailable", canceled: "Canceled", failed: "Failed",
 };
+const WARN = "#ffcf6b", BUSY = "#8da2ff", MUTED = "#9cabc7";
 const STATUS_COLOR: Record<MediaStatus, string> = {
-  uploading: "#9cabc7", detecting: "#9cabc7", preview_ready: "#8da2ff", checking_access: "#8da2ff", importing: "#8da2ff", processing: "#8da2ff",
-  ready: "#7ee0a8", original_required: "#ffcf6b", permission_required: "#ffcf6b", unavailable: "#9cabc7", failed: "#ff8097",
+  uploading: MUTED, detecting: MUTED, preview_ready: BUSY, checking_access: BUSY, downloading: BUSY, processing: BUSY, uploading_storage: BUSY,
+  ready: "#7ee0a8", permission_required: WARN, connected_account_required: WARN, public_content_access_required: WARN, original_required: WARN,
+  unavailable: MUTED, canceled: MUTED, failed: "#ff8097",
 };
+/** "Preview ready" as the user should read it: whether the file can actually be fetched, and whether a format must be picked. */
+function statusLabel(it: MediaItem): string {
+  if (it.status !== "preview_ready") return STATUS_LABEL[it.status];
+  if ((it.formats?.length ?? 0) > 1) return "Waiting for format selection";
+  return it.access === "download" || it.access === "platform_api" ? "Original file available" : "Preview ready";
+}
 /** Waiting on the server (polled). preview_ready waits for the user's "Import". */
-const PENDING: MediaStatus[] = ["detecting", "checking_access", "importing", "processing"];
+const PENDING: MediaStatus[] = ["detecting", "checking_access", "downloading", "processing", "uploading_storage"];
+/** States where a person must act (upload the original, connect an account, get access). */
+const NEEDS_FILE: MediaStatus[] = ["original_required", "permission_required", "connected_account_required", "public_content_access_required", "unavailable", "failed", "canceled"];
 
 function fmtSize(b?: number) {
   if (!b) return "";
@@ -95,13 +114,24 @@ export function mediaBusy(items: MediaItem[]): boolean {
 export function importSummary(items: MediaItem[]): string {
   const n = (st: MediaStatus[]) => items.filter((i) => st.includes(i.status)).length;
   return [
-    [n(["ready"]), "completed"], [n(["detecting", "checking_access", "importing", "processing", "uploading"]), "in progress"],
+    [n(["ready"]), "completed"], [n(["detecting", "checking_access", "downloading", "processing", "uploading_storage", "uploading"]), "in progress"],
     [n(["preview_ready"]), "ready to import"], [n(["original_required"]), "need the original file"],
-    [n(["permission_required"]), "need a connected account"], [n(["unavailable"]), "unavailable"], [n(["failed"]), "failed"],
+    [n(["permission_required", "connected_account_required", "public_content_access_required"]), "need access"],
+    [n(["unavailable"]), "unavailable"], [n(["canceled"]), "canceled"], [n(["failed"]), "failed"],
   ].filter(([c]) => (c as number) > 0).map(([c, w]) => `${c} ${w}`).join(" · ");
 }
 export function readyIds(items: MediaItem[]): string[] {
   return items.filter((i) => i.status === "ready" && i.assetId).map((i) => i.assetId!);
+}
+
+/** Failed or canceled imports Retry can restart. */
+const retryableFailed = (i: MediaItem) =>
+  (i.status === "failed" || i.status === "canceled") && !!(i.canRetry || (!i.assetId && i.sourceUrl && i.canRetry !== false));
+
+/** "1080p (Full HD) · MP4 · ~45 MB" */
+function formatOption(f: PreviewFormat): string {
+  const size = f.sizeBytes ?? f.estimatedSizeBytes;
+  return [f.label, f.ext.toUpperCase(), f.fps ? `${Math.round(f.fps)} fps` : "", !f.hasAudio && f.hasVideo ? "no audio" : "", size ? `${f.sizeBytes ? "" : "~"}${fmtSize(size)}` : ""].filter(Boolean).join(" · ");
 }
 
 /** Merge the server's view of an import into the item. */
@@ -118,22 +148,31 @@ function applyImportView(x: MediaItem, v: ImportView): MediaItem {
       return {
         ...x, ...common, status: "ready", type: isImage ? "image" : "video", label: v.title || v.fileName || x.label,
         previewUrl: v.thumbnail ?? (isImage ? v.url ?? undefined : x.previewUrl), progress: 100,
-        sizeBytes: v.sizeBytes, format: v.format, source: via, error: undefined, canRetry: false,
-        note: v.duplicateOf ? `Same file as “${v.duplicateOf.fileName}” already in your library` : x.note,
+        sizeBytes: v.sizeBytes, format: v.format, source: via, error: undefined, canRetry: false, canCancel: false,
+        note: v.duplicateOf ? `Same file as “${v.duplicateOf.fileName}” already in your library` : v.formatLabel ? `${v.formatLabel}${v.audioMerged ? " · audio merged" : ""}` : x.note,
       };
     }
     case "checking_access":
-      return { ...x, ...common, status: "checking_access", progress: undefined, error: undefined };
-    case "importing":
+    case "downloading":
     case "processing":
+    case "uploading": {
       // Percent only when the server knows the total size; otherwise an indeterminate bar (never a made-up number).
-      return { ...x, ...common, status: v.importStatus, progress: v.progress?.percent ?? undefined, sizeBytes: v.progress?.total ?? x.sizeBytes, error: undefined };
-    case "original_required":
+      const status: MediaStatus = v.importStatus === "uploading" ? "uploading_storage" : v.importStatus;
+      return {
+        ...x, ...common, status, canCancel: v.canCancel, error: undefined,
+        progress: v.importStatus === "downloading" ? v.progress?.percent ?? undefined : undefined,
+        sizeBytes: v.progress?.total ?? x.sizeBytes,
+      };
+    }
     case "permission_required":
+    case "connected_account_required":
+    case "public_content_access_required":
+    case "original_required":
     case "unavailable":
-      return { ...x, ...common, status: v.importStatus, error: v.error ?? undefined, canRetry: v.canRetry, source: name };
+    case "canceled":
+      return { ...x, ...common, status: v.importStatus, error: v.error ?? undefined, canRetry: v.canRetry, canCancel: false, source: name };
     default:
-      return { ...x, ...common, status: "failed", error: v.error ?? "Import failed", canRetry: v.canRetry };
+      return { ...x, ...common, status: "failed", error: v.error ?? "Import failed", canRetry: v.canRetry, canCancel: false };
   }
 }
 
@@ -225,7 +264,9 @@ export function AddMedia(props: {
       const base: Partial<MediaItem> = {
         label: p.title || p.label, previewUrl: p.thumbnail ?? undefined, platform, sourceUrl: p.normalizedUrl,
         source: p.sourceLabel ?? PLATFORM_NAME[platform] ?? p.label, type: p.mediaType === "image" ? "image" : "video",
-        author: p.author, durationSec: p.durationSec, definition: p.definition,
+        author: p.author, durationSec: p.durationSec, definition: p.definition, access: p.access,
+        formats: p.formats?.length ? p.formats : undefined, formatId: p.defaultFormatId ?? undefined,
+        ...(p.resolvedFrom ? { note: "Short link resolved to the full post" } : {}),
       };
       if (p.existing) {
         update(en.key, { ...base, status: "processing", assetId: p.existing.mediaAssetId, note: "Already imported — reusing it" });
@@ -235,7 +276,7 @@ export function AddMedia(props: {
         // No file API on this platform: show the preview and ask for the original — nothing is downloaded.
         update(en.key, { ...base, status: "original_required", error: p.reason ?? "This platform doesn't provide the file. Upload the original." });
       } else {
-        update(en.key, { ...base, status: "preview_ready", note: p.reason ?? undefined });
+        update(en.key, { ...base, status: "preview_ready", note: p.reason ?? base.note });
       }
     }
   }
@@ -246,7 +287,8 @@ export function AddMedia(props: {
     if (!todo.length) return;
     for (const t of todo) update(t.key, { status: "checking_access", note: undefined });
     try {
-      const r = await api.createImports(ws, [...new Set(todo.map((t) => t.sourceUrl!))]);
+      const formats = Object.fromEntries(todo.filter((t) => t.formatId).map((t) => [t.sourceUrl!, t.formatId!]));
+      const r = await api.createImports(ws, [...new Set(todo.map((t) => t.sourceUrl!))], formats);
       const res = new Map(r.items.map((i) => [i.input, i]));
       for (const t of todo) {
         const it = res.get(t.sourceUrl!);
@@ -255,6 +297,16 @@ export function AddMedia(props: {
       }
     } catch (e) {
       for (const t of todo) update(t.key, { status: "failed", error: e instanceof ApiError ? e.message : "Import didn't start", canRetry: true });
+    }
+  }
+
+  async function cancel(it: MediaItem) {
+    if (!it.assetId) return;
+    try {
+      const v = await api.cancelImport(ws, it.assetId);
+      setItems((xs) => xs.map((x) => (x.key === it.key ? applyImportView(x, v) : x)));
+    } catch (e) {
+      update(it.key, { note: e instanceof ApiError ? e.message : "Couldn't cancel" });
     }
   }
 
@@ -343,8 +395,9 @@ export function AddMedia(props: {
             </label>
             <p className="mini" style={{ margin: "8px 0 14px" }}>
               Imported as real files: direct MP4, MOV, WebM and image links; Google Drive and Dropbox links shared as “anyone with the link”;
-              videos from a Facebook Page or Instagram account connected to this workspace. YouTube, TikTok, Threads and CapCut don't
-              provide their video files through an API — those links show a preview and ask you to upload the original file. Up to 20 links at once;
+              videos from a Facebook Page or Instagram account connected to this workspace; X and Reddit videos through their official APIs
+              (when an admin has added the API keys), with a choice of quality. YouTube, TikTok, Threads, Pinterest and CapCut don't provide
+              their video files through an API — those links show a preview and ask you to upload the original file. Up to 20 links at once;
               each is checked and previewed first, then imported when you choose Import. Only import media you have the right to use — being public
               doesn't grant permission to republish.
             </p>
@@ -400,8 +453,8 @@ export function AddMedia(props: {
                   Import all ({items.filter((i) => i.status === "preview_ready").length})
                 </button>
               )}
-              {items.some((i) => i.status === "failed" && (i.canRetry || (!i.assetId && i.sourceUrl && i.canRetry !== false))) && (
-                <button type="button" className="mini-btn" onClick={() => { for (const i of items) if (i.status === "failed" && (i.canRetry || (!i.assetId && i.sourceUrl && i.canRetry !== false))) void retry(i); }}>Retry failed</button>
+              {items.some(retryableFailed) && (
+                <button type="button" className="mini-btn" onClick={() => { for (const i of items) if (retryableFailed(i)) void retry(i); }}>Retry failed</button>
               )}
               {props.allowClearCompleted && items.some((i) => i.status === "ready") && (
                 <button type="button" className="mini-btn" onClick={() => setItems((xs) => xs.filter((x) => x.status !== "ready"))}>Clear completed</button>
@@ -418,7 +471,9 @@ export function AddMedia(props: {
                 onRemove={() => setItems((xs) => xs.filter((x) => x.key !== it.key))}
                 onUploadOriginal={(f) => void startUpload(f, ws, setItems, it.key)}
                 onRetry={() => void retry(it)}
-                onImport={() => void startImports([it])} />
+                onImport={() => void startImports([it])}
+                onCancel={() => void cancel(it)}
+                onFormat={(formatId) => update(it.key, { formatId })} />
             ))}
           </div>
         )}
@@ -473,13 +528,14 @@ export function PlatformBadge({ platform }: { platform?: string | null }) {
 /** One added item: thumbnail, name, status/progress, details, and actions. */
 export function MediaRow(props: {
   item: MediaItem; index: number; count: number; onUp: () => void; onDown: () => void; onRemove: () => void;
-  onUploadOriginal?: (f: File) => void; onRetry?: () => void; onImport?: () => void; dragProps?: React.HTMLAttributes<HTMLDivElement>;
+  onUploadOriginal?: (f: File) => void; onRetry?: () => void; onImport?: () => void; onCancel?: () => void;
+  onFormat?: (formatId: string) => void; dragProps?: React.HTMLAttributes<HTMLDivElement>;
 }) {
   const { item: it, index: i, count } = props;
   const fromLink = it.platform !== undefined || it.sourceUrl !== undefined;
-  const working = it.status === "importing" || it.status === "processing" || it.status === "detecting" || it.status === "checking_access";
+  const working = PENDING.includes(it.status);
   const indeterminate = working && it.progress === undefined;
-  const needsFile = it.status === "original_required" || it.status === "permission_required" || it.status === "failed" || it.status === "unavailable";
+  const needsFile = NEEDS_FILE.includes(it.status);
   const res = it.width && it.height ? `${it.width}×${it.height}` : it.definition ? it.definition.toUpperCase() : "";
   return (
     <div {...props.dragProps} data-status={`media-${it.status}`} className="media-row">
@@ -494,8 +550,8 @@ export function MediaRow(props: {
         </div>
         <div className="mini" style={{ display: "grid", gap: 2, marginTop: 2 }}>
           <span>
-            <span style={{ color: STATUS_COLOR[it.status], fontWeight: 600 }}>{STATUS_LABEL[it.status]}</span>
-            {(it.status === "uploading" || it.status === "importing") && it.progress !== undefined ? ` ${it.progress}%` : ""}
+            <span style={{ color: STATUS_COLOR[it.status], fontWeight: 600 }}>{statusLabel(it)}</span>
+            {(it.status === "uploading" || it.status === "downloading") && it.progress !== undefined ? ` ${it.progress}%` : ""}
             {it.status === "ready" && mediaDetails(it) ? ` · ${mediaDetails(it)}` : ""}
             {it.status !== "ready" && res ? ` · ${res}` : ""}
             {it.status !== "ready" && it.sizeBytes ? ` · ${fmtSize(it.sizeBytes)}` : ""}
@@ -503,14 +559,27 @@ export function MediaRow(props: {
           </span>
           {it.author && <span style={{ color: "#c9d4ea" }}>{it.author}</span>}
           {(it.status === "uploading" || working) && <Bar value={it.progress ?? 0} indeterminate={indeterminate} />}
-          {it.error && it.status !== "ready" && <span style={{ color: it.status === "failed" ? "#ff8097" : "#ffcf6b" }}>{it.error}</span>}
-          {it.status === "permission_required" && <a href="/dashboard/accounts" style={{ color: "#8da2ff" }}>Connect an account →</a>}
+          {it.error && it.status !== "ready" && <span style={{ color: it.status === "failed" ? "#ff8097" : it.status === "canceled" || it.status === "unavailable" ? MUTED : WARN }}>{it.error}</span>}
+          {(it.status === "permission_required" || it.status === "connected_account_required" || it.status === "public_content_access_required") && (
+            <a href="/dashboard/accounts" style={{ color: "#8da2ff" }}>Connect an account →</a>
+          )}
+          {it.status === "preview_ready" && it.formats && it.formats.length > 1 && props.onFormat && (
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <span>Format</span>
+              <select value={it.formatId ?? ""} onChange={(e) => props.onFormat!(e.target.value)} style={{ width: "auto", padding: "3px 6px" }}>
+                {it.formats.map((f) => <option key={f.id} value={f.id}>{formatOption(f)}</option>)}
+              </select>
+            </label>
+          )}
           {it.note && <span style={{ color: "#9cabc7" }}>{it.note}</span>}
         </div>
       </div>
       <div className="mr-actions">
         {props.onImport && it.status === "preview_ready" && (
           <button type="button" className="mini-btn" onClick={props.onImport}>Import</button>
+        )}
+        {props.onCancel && it.assetId && it.canCancel && working && (
+          <button type="button" className="mini-btn" onClick={props.onCancel}>Cancel</button>
         )}
         {props.onRetry && (it.canRetry || (it.status === "failed" && !it.assetId && it.sourceUrl && it.canRetry !== false)) && (
           <button type="button" className="mini-btn" onClick={props.onRetry}>Retry</button>

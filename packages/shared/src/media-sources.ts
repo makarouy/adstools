@@ -21,17 +21,21 @@ import {
   classifyUrl,
   facebookVideoId,
   instagramShortcode,
+  acceptShortLinkTarget,
+  isShortLink,
   normalizeImportUrl,
   oembedEndpoint,
   parseHttpUrl,
   parseOembed,
+  redditPostId,
   tiktokVideoId,
+  xPostId,
   youtubeVideoId,
   type Classification,
 } from "./url-import";
 
 export type SourceId =
-  | "youtube" | "tiktok" | "facebook" | "instagram" | "threads" | "capcut"
+  | "youtube" | "tiktok" | "facebook" | "instagram" | "threads" | "capcut" | "x" | "reddit" | "pinterest"
   | "google_drive" | "dropbox" | "onedrive" | "s3" | "cloudinary" | "direct" | "generic";
 
 /** How the original file can be obtained, as the platform actually allows. */
@@ -39,7 +43,28 @@ export type OriginalFileAccess =
   | "direct" // the URL is the file (direct link, public cloud share)
   | "connected_account" // official API, for content owned by an account connected to this workspace
   | "page_public_content_access" // Graph API for public Page videos, only with Meta's PPCA feature approved
+  | "platform_api" // the platform's official API returns media URLs with an app credential (X, Reddit)
   | "none"; // no official API provides the file
+
+/** One retrievable rendition, as the platform's API lists it. Only formats that can actually be fetched are listed. */
+export interface MediaFormat {
+  id: string;
+  label: string; // e.g. "1080p (Full HD)"
+  ext: string;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  bitrate: number | null;
+  sizeBytes: number | null; // exact, when the API states it
+  estimatedSizeBytes: number | null; // bitrate × duration, when only those are known
+  hasVideo: boolean;
+  hasAudio: boolean;
+  /** Internal: where the worker fetches it (never sent to browsers). */
+  url?: string;
+  /** Internal: separate audio stream to merge (Reddit DASH). */
+  audioUrl?: string;
+}
 
 export interface SourceCapabilities {
   /** Where metadata comes from: public oEmbed, an official data API (needs a key), or nothing. */
@@ -58,18 +83,31 @@ export interface SourceMetadata {
   sourceMediaId: string | null;
   /** false = the platform says it's gone or not public; null = unknown. */
   available: boolean | null;
-  via: "oembed" | "data_api" | "graph_oembed" | "url" | null;
+  via: "oembed" | "data_api" | "graph_oembed" | "platform_api" | "url" | null;
+  /** Retrievable formats when the platform's API lists them (X variants, Reddit DASH); null = not listed. */
+  formats?: MediaFormat[] | null;
+  /** Internal: a Reddit DASH manifest URL from the API, read by getAvailableFormats. */
+  dashUrl?: string | null;
+  hasAudio?: boolean | null;
 }
 
 export type AccessDecision =
   | { access: "download"; reason: null }
-  | { access: "connected_account" | "page_public_content_access"; reason: string | null }
+  | { access: "connected_account" | "page_public_content_access" | "platform_api"; reason: string | null }
   | { access: "original_file"; reason: string }
   | { access: "unavailable"; reason: string }
   | { access: "none"; reason: string };
 
 export interface SourceContext {
-  fetchJson(url: string): Promise<unknown>;
+  fetchJson(url: string, init?: { headers?: Record<string, string> }): Promise<unknown>;
+  /** Text responses (Reddit's DASH manifest). Optional: without it formats fall back to the API's fallback URL. */
+  fetchText?(url: string, init?: { headers?: Record<string, string> }): Promise<string>;
+  /** Read ONE redirect Location of a short link (no body fetched). Optional. */
+  resolveRedirect?(url: string): Promise<string | null>;
+  /** X API v2 app bearer token. */
+  xBearerToken?: string;
+  /** Reddit app-only OAuth token (client credentials), obtained by the caller. */
+  redditAccessToken?: () => Promise<string | null>;
   youtubeApiKey?: string;
   /** "APP_ID|APP_SECRET"; Meta oEmbed also needs the app's oEmbed Read feature. */
   metaAppToken?: string;
@@ -84,9 +122,62 @@ export interface MediaSourceAdapter {
   detectSource(c: Classification): boolean;
   extractMetadata(url: string, ctx: SourceContext): Promise<SourceMetadata>;
   checkAccess(url: string, meta: SourceMetadata | null, ctx: Omit<SourceContext, "fetchJson">): AccessDecision;
+  /** Retrievable formats. Default: none listed (one original file, or none at all). */
+  getAvailableFormats?(url: string, meta: SourceMetadata, ctx: SourceContext): Promise<MediaFormat[]>;
 }
 
-const EMPTY: SourceMetadata = { title: null, author: null, thumbnail: null, durationSec: null, definition: null, sourceMediaId: null, available: null, via: null };
+const EMPTY: SourceMetadata = { title: null, author: null, thumbnail: null, durationSec: null, definition: null, sourceMediaId: null, available: null, via: null, formats: null };
+
+/** "1080p (Full HD)", "720p (HD)", "480p (SD)". */
+export function qualityLabel(height: number | null): string {
+  if (!height) return "Original";
+  return `${height}p (${height >= 1080 ? "Full HD" : height >= 720 ? "HD" : "SD"})`;
+}
+
+/** Pick the format to use when the user doesn't choose: the best MP4 with video, up to 1080p (what publishing targets accept). */
+export function bestFormat(formats: MediaFormat[]): MediaFormat | null {
+  const ok = formats.filter((f) => f.hasVideo && f.mimeType === "video/mp4");
+  const pool = ok.length ? ok : formats.filter((f) => f.hasVideo);
+  const capped = pool.filter((f) => !f.height || f.height <= 1080);
+  const list = capped.length ? capped : pool;
+  return [...list].sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.bitrate ?? 0) - (a.bitrate ?? 0))[0] ?? null;
+}
+
+/**
+ * Representations of an MPEG-DASH manifest (Reddit's dash_url). Video and
+ * audio are separate; BaseURL is resolved against the manifest URL.
+ */
+export function parseDashManifest(xml: string, manifestUrl: string): { video: MediaFormat[]; audio: { url: string; bitrate: number | null }[] } {
+  const video: MediaFormat[] = [];
+  const audio: { url: string; bitrate: number | null }[] = [];
+  const sets = xml.split(/<AdaptationSet\b/i).slice(1);
+  for (const set of sets) {
+    const setHead = set.slice(0, set.indexOf(">") + 1);
+    const setType = /contentType="(\w+)"/i.exec(setHead)?.[1] ?? /mimeType="(\w+)\//i.exec(setHead)?.[1] ?? "";
+    for (const rep of set.split(/<Representation\b/i).slice(1)) {
+      const head = rep.slice(0, rep.indexOf(">") + 1);
+      const attr = (n: string) => new RegExp(`\\b${n}="([^"]*)"`, "i").exec(head)?.[1] ?? null;
+      const base = /<BaseURL>([^<]+)<\/BaseURL>/i.exec(rep)?.[1]?.trim();
+      if (!base) continue;
+      let url: string;
+      try { url = new URL(base, manifestUrl).toString(); } catch { continue; }
+      if (!url.startsWith("https://")) continue;
+      const mime = attr("mimeType") ?? "";
+      const isAudio = setType.toLowerCase() === "audio" || mime.startsWith("audio/") || attr("audioSamplingRate") !== null && !attr("height");
+      const bitrate = attr("bandwidth") ? Number(attr("bandwidth")) : null;
+      if (isAudio) { audio.push({ url, bitrate }); continue; }
+      const height = attr("height") ? Number(attr("height")) : null;
+      const fpsRaw = attr("frameRate");
+      const fps = fpsRaw ? (fpsRaw.includes("/") ? Number(fpsRaw.split("/")[0]) / Number(fpsRaw.split("/")[1]) : Number(fpsRaw)) : null;
+      video.push({
+        id: `dash-${height ?? "v"}-${bitrate ?? 0}`, label: qualityLabel(height), ext: "mp4", mimeType: "video/mp4",
+        width: attr("width") ? Number(attr("width")) : null, height, fps: fps && Number.isFinite(fps) ? Math.round(fps * 100) / 100 : null,
+        bitrate, sizeBytes: null, estimatedSizeBytes: null, hasVideo: true, hasAudio: false, url,
+      });
+    }
+  }
+  return { video, audio };
+}
 
 /** Error carrying an HTTP status, so "not found" can be told apart from "couldn't check". */
 export class SourceHttpError extends Error {
@@ -203,6 +294,153 @@ export const SOURCE_ADAPTERS: MediaSourceAdapter[] = [
       return { access: "connected_account", reason: "Imported only if the post belongs to an Instagram professional account connected to this workspace." };
     },
   },
+  {
+    id: "x",
+    label: "X",
+    capabilities: { metadata: ["data_api"], originalFile: ["platform_api"], noFileReason: "Needs an X API bearer token (Admin → Integrations)." },
+    detectSource: (c) => c.platform === "x",
+    async extractMetadata(url, ctx) {
+      const id = xPostId(url);
+      if (!id || !ctx.xBearerToken) return { ...EMPTY, sourceMediaId: id };
+      const u = `https://api.x.com/2/tweets/${id}?expansions=attachments.media_keys,author_id&media.fields=type,url,variants,duration_ms,width,height,preview_image_url&user.fields=name,username&tweet.fields=text`;
+      try {
+        const body = (await ctx.fetchJson(u, { headers: { Authorization: `Bearer ${ctx.xBearerToken}` } })) as {
+          data?: { text?: string };
+          includes?: {
+            media?: { type?: string; url?: string; width?: number; height?: number; duration_ms?: number; preview_image_url?: string; variants?: { bit_rate?: number; content_type?: string; url?: string }[] }[];
+            users?: { name?: string; username?: string }[];
+          };
+          errors?: { type?: string; title?: string }[];
+        };
+        if (!body.data) return { ...EMPTY, sourceMediaId: id, available: false, via: "platform_api" };
+        const m = body.includes?.media?.[0];
+        const user = body.includes?.users?.[0];
+        const durationSec = m?.duration_ms ? Math.round(m.duration_ms / 100) / 10 : null;
+        let formats: MediaFormat[] = [];
+        if (m?.type === "photo" && m.url?.startsWith("https://")) {
+          formats = [{ id: "photo", label: "Original image", ext: (m.url.split(".").pop() ?? "jpg").slice(0, 4), mimeType: m.url.endsWith(".png") ? "image/png" : "image/jpeg", width: m.width ?? null, height: m.height ?? null, fps: null, bitrate: null, sizeBytes: null, estimatedSizeBytes: null, hasVideo: false, hasAudio: false, url: m.url }];
+        } else if (m?.variants) {
+          formats = m.variants
+            .filter((v) => v.content_type === "video/mp4" && v.url?.startsWith("https://"))
+            .map((v) => {
+              // X puts the rendition size in the path (…/vid/1280x720/…); variants carry no width/height fields.
+              const dim = /\/(\d{2,5})x(\d{2,5})\//.exec(v.url!);
+              const width = dim ? Number(dim[1]) : null, height = dim ? Number(dim[2]) : null;
+              return {
+                id: `mp4-${v.bit_rate ?? 0}`, label: qualityLabel(height && width ? Math.min(width, height) : height), ext: "mp4", mimeType: "video/mp4",
+                width, height, fps: null, bitrate: v.bit_rate ?? null, sizeBytes: null,
+                estimatedSizeBytes: v.bit_rate && durationSec ? Math.round((v.bit_rate * durationSec) / 8) : null,
+                hasVideo: true, hasAudio: m.type === "video", url: v.url,
+              };
+            });
+        }
+        return {
+          ...EMPTY,
+          title: body.data.text?.split("\n")[0]?.slice(0, 120) || null,
+          author: user ? `${user.name ?? ""} (@${user.username ?? ""})`.trim() : null,
+          thumbnail: (m?.preview_image_url ?? (m?.type === "photo" ? m.url : null)) ?? null,
+          durationSec, sourceMediaId: id, available: true, via: "platform_api", formats,
+          definition: null,
+        };
+      } catch (err) {
+        const e = err as { status?: number; httpStatus?: number };
+        const status = e?.status ?? e?.httpStatus;
+        return { ...EMPTY, sourceMediaId: id, available: status === 404 ? false : null };
+      }
+    },
+    checkAccess(url, meta, ctx) {
+      if (!xPostId(url)) return { access: "original_file", reason: "Couldn't find a post id. Copy the post link (x.com/<user>/status/<id>)." };
+      if (!ctx.xBearerToken) return { access: "original_file", reason: "Reading X posts needs an X API bearer token (Admin → Integrations). Without it, upload the original file." };
+      if (meta?.available === false) return { access: "unavailable", reason: "X says this post doesn't exist or isn't visible to the app." };
+      if (meta?.formats && meta.formats.length === 0) return { access: "original_file", reason: "This post has no video or image the X API returns as a file." };
+      return { access: "platform_api", reason: null };
+    },
+    getAvailableFormats: async (_url, meta) => meta.formats ?? [],
+  },
+  {
+    id: "reddit",
+    label: "Reddit",
+    capabilities: { metadata: ["data_api"], originalFile: ["platform_api"], noFileReason: "Needs a Reddit app (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET)." },
+    detectSource: (c) => c.platform === "reddit",
+    async extractMetadata(url, ctx) {
+      const id = redditPostId(url);
+      const token = id && ctx.redditAccessToken ? await ctx.redditAccessToken().catch(() => null) : null;
+      if (!id || !token) return { ...EMPTY, sourceMediaId: id };
+      try {
+        const body = (await ctx.fetchJson(`https://oauth.reddit.com/by_id/t3_${id}?raw_json=1`, { headers: { Authorization: `Bearer ${token}` } })) as {
+          data?: { children?: { data?: {
+            title?: string; subreddit_name_prefixed?: string; author?: string; is_video?: boolean; is_gallery?: boolean; url?: string; post_hint?: string;
+            removed_by_category?: string | null; preview?: { images?: { source?: { url?: string } }[] };
+            secure_media?: { reddit_video?: { fallback_url?: string; dash_url?: string; has_audio?: boolean; width?: number; height?: number; duration?: number } } | null;
+          } }[] };
+        };
+        const d = body.data?.children?.[0]?.data;
+        if (!d || d.removed_by_category) return { ...EMPTY, sourceMediaId: id, available: false, via: "platform_api" };
+        const rv = d.secure_media?.reddit_video;
+        const thumb = d.preview?.images?.[0]?.source?.url;
+        let formats: MediaFormat[] = [];
+        if (rv?.fallback_url?.startsWith("https://")) {
+          formats = [{
+            id: "fallback", label: qualityLabel(rv.height ?? null), ext: "mp4", mimeType: "video/mp4", width: rv.width ?? null, height: rv.height ?? null,
+            fps: null, bitrate: null, sizeBytes: null, estimatedSizeBytes: null, hasVideo: true, hasAudio: false, url: rv.fallback_url,
+          }];
+        } else if (!d.is_gallery && d.post_hint === "image" && d.url && /^https:\/\/i\.redd\.it\//.test(d.url)) {
+          formats = [{ id: "image", label: "Original image", ext: (d.url.split(".").pop() ?? "jpg").slice(0, 4), mimeType: /\.png$/i.test(d.url) ? "image/png" : /\.gif$/i.test(d.url) ? "image/gif" : "image/jpeg", width: null, height: null, fps: null, bitrate: null, sizeBytes: null, estimatedSizeBytes: null, hasVideo: false, hasAudio: false, url: d.url }];
+        }
+        return {
+          ...EMPTY,
+          title: d.title?.slice(0, 200) ?? null,
+          author: d.subreddit_name_prefixed ?? (d.author ? `u/${d.author}` : null),
+          thumbnail: thumb && thumb.startsWith("https://") ? thumb : null,
+          durationSec: rv?.duration ?? null, sourceMediaId: id, available: true, via: "platform_api", formats,
+          dashUrl: rv?.dash_url?.startsWith("https://") ? rv.dash_url : null, hasAudio: rv?.has_audio ?? null,
+        };
+      } catch (err) {
+        const e = err as { status?: number; httpStatus?: number };
+        const status = e?.status ?? e?.httpStatus;
+        return { ...EMPTY, sourceMediaId: id, available: status === 404 ? false : null };
+      }
+    },
+    checkAccess(url, meta, ctx) {
+      if (!redditPostId(url)) return { access: "original_file", reason: "Couldn't find a post id. Copy the post link (reddit.com/r/<sub>/comments/<id>/…)." };
+      if (!ctx.redditAccessToken) return { access: "original_file", reason: "Reading Reddit posts needs a Reddit app (Admin → Integrations). Without it, upload the original file." };
+      if (meta?.available === false) return { access: "unavailable", reason: "Reddit says this post doesn't exist or was removed." };
+      if (meta?.available && !(meta.formats?.length)) return { access: "original_file", reason: "This post has no Reddit-hosted video or image (it may link elsewhere or be a gallery)." };
+      return { access: "platform_api", reason: null };
+    },
+    /**
+     * Video renditions from the API-provided DASH manifest; the best audio track is
+     * attached to each (merged by the worker with ffmpeg). Falls back to the API's
+     * fallback_url (video only) if the manifest can't be read.
+     */
+    async getAvailableFormats(_url, meta, ctx) {
+      const fallback = meta.formats ?? [];
+      if (!meta.dashUrl || !ctx.fetchText) return fallback;
+      try {
+        const { video, audio } = parseDashManifest(await ctx.fetchText(meta.dashUrl), meta.dashUrl);
+        if (!video.length) return fallback;
+        const bestAudio = [...audio].sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
+        return video
+          .map((f) => ({
+            ...f,
+            hasAudio: !!bestAudio,
+            ...(bestAudio ? { audioUrl: bestAudio.url } : {}),
+            estimatedSizeBytes: f.bitrate && meta.durationSec ? Math.round(((f.bitrate + (bestAudio?.bitrate ?? 0)) * meta.durationSec) / 8) : null,
+          }))
+          .sort((a, b) => (b.height ?? 0) - (a.height ?? 0));
+      } catch {
+        return fallback;
+      }
+    },
+  },
+  {
+    id: "pinterest",
+    label: "Pinterest",
+    capabilities: { metadata: [], originalFile: ["none"], noFileReason: "Pinterest's API returns pins of a connected Pinterest account only; adstools can't connect Pinterest yet." },
+    detectSource: (c) => c.platform === "pinterest",
+    extractMetadata: async () => ({ ...EMPTY }),
+    checkAccess: () => ({ access: "original_file", reason: "Pinterest's API only returns pins of a connected Pinterest account, which adstools can't connect yet. Upload the original file instead." }),
+  },
   ...(["threads", "capcut"] as const).map((id): MediaSourceAdapter => ({
     id,
     label: id === "threads" ? "Threads" : "CapCut",
@@ -248,31 +486,46 @@ export function adapterFor(c: Classification): MediaSourceAdapter | null {
 
 export interface SourceReport {
   normalizedUrl: string;
+  /** Set when a short link was resolved to the platform's full URL. */
+  resolvedFrom: string | null;
   classification: Classification;
   source: SourceId;
   sourceLabel: string;
   capabilities: SourceCapabilities;
   metadata: SourceMetadata;
   access: AccessDecision;
+  formats: MediaFormat[];
 }
 
-/** detectSource → extractMetadata → checkAccess for one link. Throws only for an invalid link. */
+/**
+ * detectSource → (short link → full URL) → extractMetadata → checkAccess →
+ * getAvailableFormats for one link. Each adapter runs in isolation: its
+ * failures become "unknown" metadata, never an exception. Throws only for an
+ * invalid link.
+ */
 export async function inspectSource(rawUrl: string, ctx: SourceContext): Promise<SourceReport> {
-  const normalizedUrl = normalizeImportUrl(rawUrl);
+  let normalizedUrl = normalizeImportUrl(rawUrl);
   if (!normalizedUrl) throw new Error("Not a valid http(s) link.");
+  let resolvedFrom: string | null = null;
+  if (isShortLink(normalizedUrl) && ctx.resolveRedirect) {
+    const loc = await ctx.resolveRedirect(normalizedUrl).catch(() => null);
+    const target = loc ? acceptShortLinkTarget(normalizedUrl, loc) : null;
+    const n = target ? normalizeImportUrl(target) : null;
+    if (n && !isShortLink(n)) { resolvedFrom = normalizedUrl; normalizedUrl = n; }
+  }
   const c = classifyUrl(normalizedUrl);
   const adapter = adapterFor(c);
   if (!adapter) throw new Error("Not a valid http(s) link.");
   const metadata = await adapter.extractMetadata(normalizedUrl, ctx).catch(() => ({ ...EMPTY }));
-  return {
-    normalizedUrl,
-    classification: c,
-    source: adapter.id,
-    sourceLabel: adapter.label,
-    capabilities: adapter.capabilities,
-    metadata,
-    access: adapter.checkAccess(normalizedUrl, metadata, ctx),
-  };
+  const access: AccessDecision = c.access === "none" && c.reason ? { access: "none", reason: c.reason } : adapter.checkAccess(normalizedUrl, metadata, ctx);
+  const canFetch = access.access === "download" || access.access === "platform_api" || access.access === "connected_account" || access.access === "page_public_content_access";
+  const formats = canFetch && adapter.getAvailableFormats ? await adapter.getAvailableFormats(normalizedUrl, metadata, ctx).catch(() => []) : [];
+  return { normalizedUrl, resolvedFrom, classification: c, source: adapter.id, sourceLabel: adapter.label, capabilities: adapter.capabilities, metadata, access, formats };
+}
+
+/** Formats as shown to browsers: no internal fetch URLs. */
+export function publicFormats(formats: MediaFormat[]): Omit<MediaFormat, "url" | "audioUrl">[] {
+  return formats.map(({ url: _u, audioUrl: _a, ...rest }) => rest);
 }
 
 /** Every adapter's declared capabilities (for docs / an admin view). */
@@ -280,3 +533,43 @@ export function sourceCapabilityTable() {
   return SOURCE_ADAPTERS.map((a) => ({ source: a.id, label: a.label, ...a.capabilities }));
 }
 
+
+/* ------------------------- platform credentials ------------------------- */
+
+const redditTokens = new Map<string, { token: string; expiresAt: number }>();
+
+/**
+ * Reddit app-only OAuth token (client_credentials grant) for reading public
+ * posts through oauth.reddit.com. Cached until a minute before expiry. `post`
+ * performs the request to Reddit's fixed token endpoint.
+ */
+export async function redditAppToken(
+  clientId: string,
+  clientSecret: string,
+  post: (url: string, body: string, headers: Record<string, string>) => Promise<{ access_token?: string; expires_in?: number }>,
+  now = Date.now(),
+): Promise<string | null> {
+  if (!clientId || !clientSecret) return null;
+  const cached = redditTokens.get(clientId);
+  if (cached && cached.expiresAt > now + 60_000) return cached.token;
+  const basic = typeof Buffer !== "undefined" ? Buffer.from(`${clientId}:${clientSecret}`).toString("base64") : btoa(`${clientId}:${clientSecret}`);
+  const r = await post("https://www.reddit.com/api/v1/access_token", "grant_type=client_credentials", {
+    Authorization: `Basic ${basic}`,
+    "Content-Type": "application/x-www-form-urlencoded",
+    "User-Agent": REDDIT_USER_AGENT,
+  });
+  if (!r.access_token) return null;
+  redditTokens.set(clientId, { token: r.access_token, expiresAt: now + (r.expires_in ?? 3600) * 1000 });
+  return r.access_token;
+}
+
+/** Reddit requires a descriptive User-Agent on every API request. */
+export const REDDIT_USER_AGENT = "web:adstools-importer:1.0 (by adstools)";
+
+/** CDN hosts each platform's API hands out for media; downloads must stay on them (redirects included). */
+export const MEDIA_CDN_HOSTS: Partial<Record<SourceId, string[]>> = {
+  facebook: ["fbcdn.net", "facebook.com"],
+  instagram: ["cdninstagram.com", "fbcdn.net"],
+  x: ["video.twimg.com", "pbs.twimg.com"],
+  reddit: ["v.redd.it", "i.redd.it"],
+};

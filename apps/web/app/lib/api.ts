@@ -31,7 +31,14 @@ export const auth = {
 
 /** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
 export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string; blocking?: boolean };
-export type ImportStatus = "checking_access" | "importing" | "processing" | "completed" | "original_required" | "permission_required" | "unavailable" | "failed";
+export type ImportStatus =
+  | "checking_access" | "downloading" | "processing" | "uploading" | "completed"
+  | "permission_required" | "connected_account_required" | "public_content_access_required"
+  | "original_required" | "unavailable" | "canceled" | "failed";
+export type PreviewFormat = {
+  id: string; label: string; ext: string; mimeType: string; width: number | null; height: number | null; fps: number | null;
+  bitrate: number | null; sizeBytes: number | null; estimatedSizeBytes: number | null; hasVideo: boolean; hasAudio: boolean;
+};
 export type ImportView = {
   id: string; status: string; importStatus: ImportStatus; stage: string | null;
   progress: { bytes: number; total: number | null; percent: number | null } | null;
@@ -39,7 +46,8 @@ export type ImportView = {
   title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
   sourceUrl: string | null; durationSec: number | null; format: string | null; authorizedVia: string | null;
   width: number | null; height: number | null; definition: string | null;
-  needs: "permission" | "original_file" | "unavailable" | null; retries: number; canRetry: boolean;
+  needs: "permission" | "connected_account" | "public_content_access" | "original_file" | "unavailable" | null; retries: number; canRetry: boolean;
+  canCancel: boolean; formatLabel: string | null; audioMerged: boolean; source: string | null;
   duplicateOf: { id: string; fileName: string } | null; url: string | null;
 };
 export type ImportPreview =
@@ -47,8 +55,9 @@ export type ImportPreview =
   | {
     input: string; valid: true; normalizedUrl: string; kind: string; platform: string | null; cloud: string | null;
     mediaType: "video" | "image" | "unknown";
-    access: "download" | "connected_account" | "page_public_content_access" | "original_file" | "unavailable" | "none";
+    access: "download" | "connected_account" | "page_public_content_access" | "platform_api" | "original_file" | "unavailable" | "none";
     source: string; sourceLabel: string; durationSec: number | null; definition: "hd" | "sd" | null; available: boolean | null;
+    formats: PreviewFormat[]; defaultFormatId: string | null; resolvedFrom: string | null;
     label: string; reason: string | null; title: string | null; thumbnail: string | null; author: string | null;
     existing: { mediaAssetId: string; status: string } | null;
   };
@@ -238,9 +247,11 @@ export const api = {
     request<ImportView>(`/workspaces/${ws}/media/imports/${id}`),
   previewImports: (ws: string, urls: string[]) =>
     request<{ items: ImportPreview[] }>(`/workspaces/${ws}/media/imports/preview`, { method: "POST", body: JSON.stringify({ urls }) }),
-  createImports: (ws: string, urls: string[]) =>
+  createImports: (ws: string, urls: string[], formats: Record<string, string> = {}) =>
     request<{ items: ({ input: string; ok: true; mediaAssetId: string; duplicate: boolean } | { input: string; ok: false; error: string })[] }>(
-      `/workspaces/${ws}/media/imports/batch`, { method: "POST", body: JSON.stringify({ urls }) }),
+      `/workspaces/${ws}/media/imports/batch`, { method: "POST", body: JSON.stringify({ urls, formats }) }),
+  cancelImport: (ws: string, id: string) =>
+    request<ImportView>(`/workspaces/${ws}/media/imports/${id}/cancel`, { method: "POST" }),
   getImports: (ws: string, ids: string[]) =>
     request<{ items: ImportView[] }>(`/workspaces/${ws}/media/imports?ids=${ids.map(encodeURIComponent).join(",")}`),
   retryImport: (ws: string, id: string) =>

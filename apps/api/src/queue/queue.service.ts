@@ -62,6 +62,18 @@ export class QueueService implements OnModuleDestroy {
     });
   }
 
+  /** Remove a queued import that hasn't started (cancel). Running jobs stop cooperatively in the worker. */
+  async removeImportIfWaiting(jobId: string): Promise<boolean> {
+    const job = await this.imports.getJob(jobId);
+    if (!job) return false;
+    const state = await job.getState();
+    if (state === "waiting" || state === "delayed" || state === "prioritized") {
+      await job.remove();
+      return true;
+    }
+    return false;
+  }
+
   /** Redis round trip (readiness). */
   async ping(): Promise<boolean> {
     return (await this.connection.ping()) === "PONG";

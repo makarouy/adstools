@@ -179,26 +179,30 @@ export async function safeDownload(
   throw new DownloadError("Too many redirects");
 }
 
-/** SSRF-safe JSON GET (for oEmbed metadata). Caps the body at 1 MB. */
-export async function safeFetchJson(rawUrl: string): Promise<unknown> {
+/**
+ * SSRF-safe GET of a small text body (oEmbed JSON, platform API JSON, DASH
+ * manifests). Same DNS pinning as downloads; no redirects followed; 1 MB cap.
+ * Header values are never logged.
+ */
+export async function safeFetchText(rawUrl: string, headers: Record<string, string> = {}, accept = "application/json"): Promise<string> {
   const u = parseHttpUrl(rawUrl);
   if (!u) throw new UnsafeUrlError(`Invalid URL: ${rawUrl}`);
   const pinnedIp = await resolveAndValidate(u.hostname);
   const lib = u.protocol === "https:" ? https : http;
-  const body = await new Promise<string>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const req = lib.request(
       u,
       {
         method: "GET",
         lookup: pinnedLookup(pinnedIp) as never,
         servername: u.protocol === "https:" ? u.hostname : undefined,
-        headers: { "User-Agent": "adstools-Importer/1.0", Accept: "application/json" },
+        headers: { "User-Agent": "adstools-Importer/1.0 (+https://tools.adsadviser.com)", Accept: accept, ...headers },
         signal: AbortSignal.timeout(20_000),
       },
       (res) => {
         if ((res.statusCode ?? 0) !== 200) {
           res.resume();
-          reject(new DownloadError(`oEmbed returned HTTP ${res.statusCode}`, res.statusCode));
+          reject(new DownloadError(`Remote returned HTTP ${res.statusCode}`, res.statusCode));
           return;
         }
         let data = "";
@@ -207,7 +211,7 @@ export async function safeFetchJson(rawUrl: string): Promise<unknown> {
           size += c.length;
           if (size > 1_000_000) {
             req.destroy();
-            reject(new DownloadError("oEmbed response too large"));
+            reject(new DownloadError("Response too large"));
             return;
           }
           data += c.toString("utf8");
@@ -219,5 +223,32 @@ export async function safeFetchJson(rawUrl: string): Promise<unknown> {
     req.on("error", reject);
     req.end();
   });
-  return JSON.parse(body);
+}
+
+/** SSRF-safe JSON GET (oEmbed, platform APIs). */
+export async function safeFetchJson(rawUrl: string, headers: Record<string, string> = {}): Promise<unknown> {
+  return JSON.parse(await safeFetchText(rawUrl, headers));
+}
+
+/** Read ONE redirect Location from a (short) link without following it or reading a body. */
+export async function safeRedirectLocation(rawUrl: string): Promise<string | null> {
+  const u = parseHttpUrl(rawUrl);
+  if (!u) throw new UnsafeUrlError(`Invalid URL: ${rawUrl}`);
+  const pinnedIp = await resolveAndValidate(u.hostname);
+  const lib = u.protocol === "https:" ? https : http;
+  return new Promise<string | null>((resolve, reject) => {
+    const req = lib.request(u, {
+      method: "GET",
+      lookup: pinnedLookup(pinnedIp) as never,
+      servername: u.protocol === "https:" ? u.hostname : undefined,
+      headers: { "User-Agent": "adstools-Importer/1.0 (+https://tools.adsadviser.com)" },
+      signal: AbortSignal.timeout(10_000),
+    }, (res) => {
+      res.resume();
+      const loc = res.headers.location;
+      resolve((res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400 && loc ? new URL(loc, u).toString() : null);
+    });
+    req.on("error", reject);
+    req.end();
+  });
 }

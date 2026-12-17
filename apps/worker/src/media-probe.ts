@@ -113,3 +113,14 @@ export async function makeThumbnail(path: string, outPath: string, durationSec: 
     return false;
   }
 }
+
+/**
+ * Combine a video-only and an audio-only file into one MP4 without re-encoding
+ * (stream copy). Inputs are local files we downloaded; ffmpeg gets no URLs, so
+ * it can't be pointed at the network. Arguments are an array (no shell).
+ */
+export async function mergeAudioVideo(videoPath: string, audioPath: string, outPath: string): Promise<void> {
+  await run(process.env.FFMPEG_PATH ?? "ffmpeg", [
+    "-v", "error", "-y", "-i", videoPath, "-i", audioPath, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", outPath,
+  ], 10 * 60_000);
+}

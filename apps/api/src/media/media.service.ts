@@ -2,7 +2,8 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundExc
 import type { MediaAsset, Prisma } from "@socialflow/database";
 import {
   randomToken, classifyUrl, parseHttpUrl, isForbiddenHostname, mediaPublicUrl,
-  normalizeImportUrl, inspectSource, SourceHttpError, type SourceContext,
+  normalizeImportUrl, inspectSource, SourceHttpError, publicFormats, bestFormat, isShortLink, redditAppToken, REDDIT_USER_AGENT,
+  type SourceContext,
 } from "@socialflow/shared";
 import { SettingsService } from "../settings/settings.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -44,11 +45,12 @@ export class MediaService {
           return { input, valid: false, error: "Not a valid http(s) link." };
         }
         const c = r.classification;
-        const existing = await this.findExisting(workspaceId, normalizedUrl, input);
+        const existing = await this.findExisting(workspaceId, r.normalizedUrl, input);
         return {
           input,
           valid: true,
-          normalizedUrl,
+          normalizedUrl: r.normalizedUrl,
+          resolvedFrom: r.resolvedFrom,
           kind: c.kind,
           platform: c.platform ?? null,
           cloud: c.cloud ?? null,
@@ -66,6 +68,8 @@ export class MediaService {
           metadataVia: r.metadata.via,
           available: r.metadata.available,
           capabilities: r.capabilities,
+          formats: publicFormats(r.formats),
+          defaultFormatId: bestFormat(r.formats)?.id ?? null,
           existing: existing ? { mediaAssetId: existing.id, status: existing.status } : null,
         };
       })),
@@ -73,13 +77,13 @@ export class MediaService {
   }
 
   /** Import several links; each succeeds or fails on its own. */
-  async createImports(workspaceId: string, userId: string, rawUrls: string[]) {
+  async createImports(workspaceId: string, userId: string, rawUrls: string[], formats: Record<string, string> = {}) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const urls = this.limitBatch(rawUrls);
     const items = [];
     for (const input of urls) {
       try {
-        items.push({ input, ok: true as const, ...(await this.createImport(workspaceId, userId, input)) });
+        items.push({ input, ok: true as const, ...(await this.createImport(workspaceId, userId, input, formats[input])) });
       } catch (err) {
         items.push({ input, ok: false as const, error: err instanceof Error ? err.message : "Import failed" });
       }
@@ -88,7 +92,7 @@ export class MediaService {
   }
 
   /** Start importing a video or image from a URL (direct, cloud, or social). */
-  async createImport(workspaceId: string, userId: string, rawUrl: string) {
+  async createImport(workspaceId: string, userId: string, rawUrl: string, formatId?: string) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const normalized = normalizeImportUrl(String(rawUrl ?? ""));
     const u = normalized ? parseHttpUrl(normalized) : null;
@@ -124,7 +128,11 @@ export class MediaService {
         status: "PROCESSING",
         source: sourceMap[c.kind],
         sourceUrl: normalized,
-        metadata: { stage: "queued", jobId, retries: 0, ...(normalized !== rawUrl ? { inputUrl: String(rawUrl).slice(0, 2048) } : {}) },
+        metadata: {
+          stage: "queued", jobId, retries: 0,
+          ...(normalized !== rawUrl ? { inputUrl: String(rawUrl).slice(0, 2048) } : {}),
+          ...(formatId && /^[\w.-]{1,64}$/.test(formatId) ? { formatId } : {}),
+        },
       },
     });
     await this.enqueue(asset.id, jobId);
@@ -137,7 +145,7 @@ export class MediaService {
     const a = await this.prisma.mediaAsset.findFirst({ where: { id: mediaAssetId, workspaceId } });
     if (!a || !a.sourceUrl) throw new NotFoundException("Import not found");
     const meta = asMeta(a.metadata);
-    const retryable = a.status === "FAILED" || (a.status === "UNSUPPORTED_SOURCE" && meta.needs === "permission");
+    const retryable = a.status === "FAILED" || (a.status === "UNSUPPORTED_SOURCE" && RETRYABLE_NEEDS.has(String(meta.needs)));
     if (!retryable) {
       throw new BadRequestException(a.status === "UNSUPPORTED_SOURCE"
         ? "This platform doesn't provide the file. Upload the original file instead."
@@ -152,11 +160,31 @@ export class MediaService {
       data: {
         status: "PROCESSING",
         importError: null,
-        metadata: { ...meta, stage: "queued", jobId, retries: retries + 1, needs: null, progress: null } as Prisma.InputJsonValue,
+        metadata: { ...meta, stage: "queued", jobId, retries: retries + 1, needs: null, progress: null, canceled: null } as Prisma.InputJsonValue,
       },
     });
     if (claimed.count !== 1) throw new BadRequestException("This import changed; refresh and try again.");
     await this.enqueue(a.id, jobId);
+    return this.getImport(workspaceId, userId, a.id);
+  }
+
+  /**
+   * Cancel a running import. Waiting queue entries are removed; a download in
+   * progress stops at the worker's next check (within ~2 s). The row is marked
+   * FAILED with canceled=true, so Retry can start it again.
+   */
+  async cancelImport(workspaceId: string, userId: string, mediaAssetId: string) {
+    await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
+    const a = await this.prisma.mediaAsset.findFirst({ where: { id: mediaAssetId, workspaceId } });
+    if (!a || !a.sourceUrl) throw new NotFoundException("Import not found");
+    if (a.status !== "PROCESSING") throw new BadRequestException(`This import is ${a.status.toLowerCase()}; only running imports can be canceled.`);
+    const meta = asMeta(a.metadata);
+    const r = await this.prisma.mediaAsset.updateMany({
+      where: { id: a.id, workspaceId, status: "PROCESSING" },
+      data: { status: "FAILED", importError: "Canceled.", metadata: { ...meta, canceled: true, stage: "done", progress: null } as Prisma.InputJsonValue },
+    });
+    if (r.count !== 1) throw new BadRequestException("This import already finished; refresh to see its result.");
+    if (typeof meta.jobId === "string") await this.queue.removeImportIfWaiting?.(meta.jobId).catch(() => undefined);
     return this.getImport(workspaceId, userId, a.id);
   }
 
@@ -232,21 +260,43 @@ export class MediaService {
    * a parameter, so no user-supplied host is contacted from the API.
    */
   private async sourceContext(): Promise<SourceContext> {
-    const get = async (k: string) => (this.settings ? (await this.settings.get(k)) ?? "" : "");
-    const [id, secret, ytKey, ppca] = await Promise.all([get("META_APP_ID"), get("META_APP_SECRET"), get("YOUTUBE_API_KEY"), get("META_PAGE_PUBLIC_CONTENT_ACCESS")]);
+    const get = async (k: string): Promise<string> => (this.settings ? (await this.settings.get(k)) ?? "" : "");
+    const [id, secret, ytKey, ppca, xToken, rId, rSecret] = await Promise.all(
+      ["META_APP_ID", "META_APP_SECRET", "YOUTUBE_API_KEY", "META_PAGE_PUBLIC_CONTENT_ACCESS", "X_BEARER_TOKEN", "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"].map(get),
+    );
+    const call = async (url: string, headers: Record<string, string> = {}) => {
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(8000), redirect: "error",
+        headers: { Accept: "*/*", ...(headers.Authorization?.startsWith("Bearer ") && url.startsWith("https://oauth.reddit.com/") ? { "User-Agent": REDDIT_USER_AGENT } : {}), ...headers },
+      });
+      if (!res.ok) throw new SourceHttpError(`HTTP ${res.status}`, res.status);
+      const text = await res.text();
+      if (text.length > 1_000_000) throw new Error("response too large");
+      return text;
+    };
     return {
       metaAppToken: id && secret ? `${id}|${secret}` : undefined,
       youtubeApiKey: ytKey || undefined,
-      metaPageContentAccess: /^(yes|true|1)$/i.test(ppca),
-      fetchJson: async (url: string) => {
-        const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { Accept: "application/json" }, redirect: "error" });
-        if (!res.ok) throw new SourceHttpError(`HTTP ${res.status}`, res.status);
-        const text = await res.text();
-        if (text.length > 500_000) throw new Error("response too large");
-        return JSON.parse(text);
+      metaPageContentAccess: /^(yes|true|1)$/i.test(ppca ?? ""),
+      xBearerToken: xToken || undefined,
+      fetchJson: async (url, init) => JSON.parse(await call(url, init?.headers)),
+      fetchText: (url, init) => call(url, init?.headers),
+      // Short links only (fb.watch, vm/vt.tiktok.com, pin.it, reddit /s/): one hop, Location read, no body.
+      resolveRedirect: async (url) => {
+        if (!isShortLink(url)) return null;
+        const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(6000) });
+        return res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
       },
+      ...(rId && rSecret ? {
+        redditAccessToken: () => redditAppToken(rId, rSecret, async (url, body, headers) => {
+          const res = await fetch(url, { method: "POST", body, headers, signal: AbortSignal.timeout(8000), redirect: "error" });
+          if (!res.ok) throw new SourceHttpError(`HTTP ${res.status}`, res.status);
+          return (await res.json()) as { access_token?: string; expires_in?: number };
+        }),
+      } : {}),
     };
   }
+
 
 
   /** The media library: everything in the workspace, newest first. */
@@ -418,26 +468,43 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 type ImportMeta = {
   title?: string; thumbnail?: string; author?: string; platform?: string; kind?: string; durationSec?: number;
   format?: string; authorizedVia?: string; stage?: string; progress?: { bytes: number; total: number | null } | null;
-  needs?: "permission" | "original_file" | "unavailable" | null; retries?: number; jobId?: string; duplicateOf?: { id: string; fileName: string } | null;
+  needs?: "permission" | "connected_account" | "public_content_access" | "original_file" | "unavailable" | null;
+  canceled?: boolean | null; formatId?: string; formatLabel?: string; audioMerged?: boolean; resolvedFrom?: string; source?: string; retries?: number; jobId?: string; duplicateOf?: { id: string; fileName: string } | null;
   width?: number; height?: number; definition?: string; thumbnailKey?: string; publicPageId?: string;
 };
 const asMeta = (m: unknown): ImportMeta & Record<string, unknown> => (m && typeof m === "object" && !Array.isArray(m) ? m as ImportMeta & Record<string, unknown> : {});
 
+/** "Needs" values that a user action (connecting an account, getting access) can resolve, so Retry is offered. */
+const RETRYABLE_NEEDS = new Set(["permission", "connected_account", "public_content_access"]);
+
+export type ImportStatus =
+  | "checking_access" | "downloading" | "processing" | "uploading" | "completed"
+  | "permission_required" | "connected_account_required" | "public_content_access_required"
+  | "original_required" | "unavailable" | "canceled" | "failed";
+
 /**
- * The UI's per-link state:
- * checking_access (resolving the source) → importing (fetching bytes) →
- * processing (verifying, probing, storing) → completed; or original_required /
- * permission_required / unavailable / failed.
+ * The UI's per-link state, derived from the row and the worker's stage:
+ * checking_access → downloading (bytes) → processing (merge/verify/probe/
+ * thumbnail) → uploading (to storage) → completed; or why it can't.
  */
-export function importStatus(status: string, meta: ImportMeta): "checking_access" | "importing" | "processing" | "completed" | "original_required" | "permission_required" | "unavailable" | "failed" {
+export function importStatus(status: string, meta: ImportMeta): ImportStatus {
   if (status === "READY") return "completed";
   if (status === "UNSUPPORTED_SOURCE" || status === "PREVIEW_ONLY") {
-    return meta.needs === "permission" ? "permission_required" : meta.needs === "unavailable" ? "unavailable" : "original_required";
+    switch (meta.needs) {
+      case "permission": return "permission_required";
+      case "connected_account": return "connected_account_required";
+      case "public_content_access": return "public_content_access_required";
+      case "unavailable": return "unavailable";
+      default: return "original_required";
+    }
   }
   if (status === "PROCESSING" || status === "UPLOADING") {
-    if (meta.stage === "resolving" || meta.stage === "queued") return "checking_access";
-    return meta.stage === "verifying" || meta.stage === "uploading" || meta.stage === "thumbnail" ? "processing" : "importing";
+    if (meta.stage === "resolving" || meta.stage === "queued" || !meta.stage) return "checking_access";
+    if (meta.stage === "downloading" || meta.stage === "waiting_retry") return "downloading";
+    if (meta.stage === "uploading") return "uploading";
+    return "processing";
   }
+  if (status === "FAILED" && meta.canceled === true) return "canceled";
   return "failed";
 }
 
@@ -468,7 +535,11 @@ function importView(a: MediaAsset) {
     authorizedVia: meta.authorizedVia ?? null,
     needs: meta.needs ?? null,
     retries: Number(meta.retries ?? 0),
-    canRetry: (a.status === "FAILED" || (a.status === "UNSUPPORTED_SOURCE" && meta.needs === "permission")) && Number(meta.retries ?? 0) < MAX_RETRIES,
+    canRetry: (a.status === "FAILED" || (a.status === "UNSUPPORTED_SOURCE" && RETRYABLE_NEEDS.has(String(meta.needs)))) && Number(meta.retries ?? 0) < MAX_RETRIES,
+    canCancel: a.status === "PROCESSING",
+    formatLabel: meta.formatLabel ?? null,
+    audioMerged: meta.audioMerged === true,
+    source: meta.source ?? meta.platform ?? null,
     duplicateOf: meta.duplicateOf ?? null,
     url: a.status === "READY" && a.objectKey ? publicMediaUrl(a.objectKey) : null,
   };

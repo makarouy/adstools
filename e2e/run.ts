@@ -257,7 +257,7 @@ async function main() {
         if (st.status === "UNSUPPORTED_SOURCE") {
           expect(reason.test(st.error ?? ""), `reason: ${st.error}`);
           expect(st.url === null, "an unsupported source must not have a stored file");
-          const want = name.startsWith("Facebook") ? "permission_required" : "original_required";
+          const want = name.startsWith("Facebook") ? "connected_account_required" : "original_required";
           expect(st.importStatus === want, `importStatus ${st.importStatus}, expected ${want}`);
           return;
         }

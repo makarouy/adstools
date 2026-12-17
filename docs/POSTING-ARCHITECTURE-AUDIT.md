@@ -351,6 +351,83 @@ Meta's Video reference documents `source` as a URL to the raw, playable video fi
 
 **No migration**: the new metadata (width, height, codecs, thumbnailKey, definition, publicPageId) lives in `MediaAsset.metadata`.
 
+### Phase 12 — Universal media extraction engine
+
+**yt-dlp and gallery-dl: evaluated, not integrated.** Both are mature, actively maintained extractors (yt-dlp is Unlicense, gallery-dl is GPL-2.0). They work by reading platform web pages and private player endpoints, not documented APIs, and they include code whose purpose is getting around platform measures. Examples are YouTube signature and "n" challenge solving, and cookie import for logged-in content.
+
+YouTube's Terms of Service prohibit downloading content unless YouTube expressly authorizes it, and prohibit circumventing features that prevent or restrict copying. The Meta, TikTok, Instagram and Pinterest terms prohibit automated collection without permission.
+
+Shipping either tool in a hosted, multi-tenant SaaS would mean the operator automates that collection for every user, so neither is installed. Because neither is integrated, the docs record no version.
+
+The reference repos were reviewed:
+- **Fb_Downloder**: user-agent spoofing and HTML scraping; its README and LICENSE disagree (GPL-3.0 vs MIT).
+- **MediaPort**: the page doesn't state its tooling or license.
+
+No code was reused from either. Each source here uses an official API, an explicit public file link, or the original file.
+
+**Adapter interface.** Each adapter in `packages/shared/src/media-sources.ts` implements:
+- `detect`
+- `extractMetadata` (getMetadata)
+- `getAvailableFormats`, where the platform lists renditions
+- `checkAccess`
+
+The worker's `resolveAuthorizedMedia → importMedia → validateMedia → probe/thumbnail → storeMedia` performs the import. Formats carry `id, label (240p…4K), ext, mimeType, width, height, fps, bitrate, sizeBytes/estimatedSizeBytes, hasVideo, hasAudio`. Provider URLs are internal and are stripped from API responses (`publicFormats`).
+
+**Capability matrix.** "Live-verified" means tested against the real provider from this environment. The sandbox's network allowlist blocks the provider hosts, so nothing in this phase is live-verified. Every row below is covered by unit tests with mocked provider responses.
+
+| Source | Detection | Metadata | Original file | Category |
+| --- | --- | --- | --- | --- |
+| Direct MP4/MOV/WebM/image | ✓ | file name, ffprobe | download (SSRF-safe, signature check) | implemented and tested (e2e downloads real local fixtures) |
+| Google Drive file (public) | ✓ | file name | download via `uc?export=download` | implemented, not live-verified |
+| Dropbox file (public share) | ✓ (`/s/`, `/scl/fi/` with `rlkey` kept) | file name | download with `dl=1` | implemented, not live-verified |
+| Google Drive / Dropbox **folders** | ✓ | — | no: "share the file itself" | unsupported (by design) |
+| X / Twitter | ✓ (x.com, twitter.com) | X API v2 | MP4 variants via API, format choice | implemented, not live-verified; **requires `X_BEARER_TOKEN`** and an X API plan with read access |
+| Reddit (v.redd.it, i.redd.it) | ✓ (incl. redd.it, `/s/` short links) | Reddit API (app-only OAuth) | fallback MP4 or DASH video + audio merged by ffmpeg | implemented, not live-verified; **requires `REDDIT_CLIENT_ID/SECRET`** and compliance with Reddit's Data API terms |
+| Facebook, connected Page | ✓ (incl. fb.watch) | Graph | Video `source` | implemented, not live-verified |
+| Facebook, public Page | ✓ | oEmbed | only with Meta-approved PPCA | requires permission |
+| Instagram, connected professional account | ✓ | Graph | `media_url` | implemented, not live-verified; others: requires permission (connected account) |
+| YouTube | ✓ | Data API / oEmbed | — | manual upload (metadata only) |
+| TikTok | ✓ (incl. vm/vt short links) | oEmbed | — | manual upload |
+| Threads, Pinterest, CapCut | ✓ | — / oEmbed | — | manual upload |
+
+**Short links.** fb.watch, vm/vt.tiktok.com, pin.it and Reddit `/s/` links are resolved one hop by reading `Location`. The target is accepted only if it is the same platform, http(s), and carries no credentials.
+
+**Pipeline.** BullMQ `media-import` queue (concurrency `IMPORT_CONCURRENCY`, retries with backoff, stuck-job recovery).
+
+Stages, as the UI shows them:
+1. Checking access
+2. Downloading (real percentage only when the size is known)
+3. Processing (merge, verify, probe, thumbnail)
+4. Uploading to storage
+5. Completed
+
+An import is only *Completed* after the object exists in S3, its stored size matches (HEAD), and the DB row is READY with key, MIME type, size, and duration/resolution when ffprobe gives them.
+
+**Cancel.** `POST media/imports/:id/cancel` removes a waiting job. A running worker checks `metadata.canceled` before each stage and on every progress tick, stops, and cleans up temp files. Canceled imports can be retried.
+
+**Limits.**
+- `MAX_IMPORT_DURATION_SEC` (default 3 h): checked before download when the source reports a duration, and again after probe.
+- Size cap `MAX_IMPORT_BYTES`.
+- Per-workspace daily quota.
+- A batch holds at most 20 links.
+
+**Security.**
+- Every outbound request uses the SSRF-safe client (DNS-pinned, private, loopback and metadata ranges blocked, every redirect re-validated).
+- Provider media must come from that platform's CDN hosts, checked before download and again on the final URL.
+- ffmpeg and ffprobe run through `execFile` with argument arrays. A test proves that file names containing `$(…)`, `;`, backticks, `|` and `&` don't execute.
+- Storage keys are `workspaces/<ws>/imports/<id>.<ext>`. URL-derived names are display-only and flattened. A test covers `%2e%2e%2f`.
+- Tokens are never logged. Format ids are validated (`[\w.-]{1,64}`).
+- Workspace isolation is enforced on cancel and retry, and tested.
+
+**About the reported "Dropbox 403".** The 403 in the earlier screenshot came from the mocked UI demo data used for the browser check, not from a real import. Dropbox can't be reached from the sandbox, so no real Dropbox request was made.
+
+The import does have three real Dropbox fixes:
+- it keeps `rlkey` (new `/scl/fi/` links need it);
+- it forces `dl=1` and drops `raw`;
+- it rejects folder links with a clear message.
+
+A private link, or a link whose owner turned off downloads, still returns 403 from Dropbox and is shown as *Failed* with that status.
+
 ## Verification status
 
 What was actually executed on this branch, with results:

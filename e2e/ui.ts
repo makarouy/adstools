@@ -140,7 +140,7 @@ async function main() {
     await page.getByLabel(/Paste links/).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
     await page.getByRole("button", { name: /Check links/ }).click();
     // YouTube is previewed but never downloaded: the row asks for the original file.
-    await page.getByText("Requires original file", { exact: true }).waitFor({ timeout: 30_000 });
+    await page.getByText("Original file unavailable", { exact: true }).waitFor({ timeout: 30_000 });
     await page.locator("label", { hasText: "Upload original file" }).locator('input[type="file"]').setInputFiles({ name: "original.png", mimeType: "image/png", buffer: PNG });
     if (await waitReady(4, "upload original for an unsupported link")) console.log("  ok   Add media: unsupported link → upload original file works");
     await page.getByRole("tab", { name: /Recent/ }).click();

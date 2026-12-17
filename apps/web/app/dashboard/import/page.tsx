@@ -20,7 +20,7 @@ export default function ImportPage() {
   }, [router]);
 
   const ready = readyIds(items);
-  const waiting = items.filter((i) => i.status === "original_required" || i.status === "permission_required").length;
+  const waiting = items.filter((i) => ["original_required", "permission_required", "connected_account_required", "public_content_access_required"].includes(i.status)).length;
 
   return (
     <Shell active="import">

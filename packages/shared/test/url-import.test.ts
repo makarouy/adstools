@@ -176,9 +176,9 @@ test("TikTok video id", () => {
 });
 
 test("classify: images, cloud labels, access model", () => {
-  assert.deepEqual([classifyUrl("https://x.com/a.JPG").kind, classifyUrl("https://x.com/a.JPG").mediaType], ["direct", "image"]);
-  assert.equal(classifyUrl("https://x.com/a.webm").mediaType, "video");
-  assert.equal(classifyUrl("https://x.com/a.mov").label, "Direct video file");
+  assert.deepEqual([classifyUrl("https://media.example.com/a.JPG").kind, classifyUrl("https://media.example.com/a.JPG").mediaType], ["direct", "image"]);
+  assert.equal(classifyUrl("https://media.example.com/a.webm").mediaType, "video");
+  assert.equal(classifyUrl("https://media.example.com/a.mov").label, "Direct video file");
   assert.equal(classifyUrl("https://www.dropbox.com/s/abc/v.mp4?dl=0").label, "Dropbox file");
   assert.match(classifyUrl("https://drive.google.com/file/d/FILEID123/view").fetchUrl, /^https:\/\/drive\.usercontent\.google\.com\/download\?id=FILEID123&export=download&confirm=t$/);
   assert.equal(classifyUrl("https://www.instagram.com/reel/AbCdEf12345/").access, "connected_account");
@@ -189,10 +189,10 @@ test("classify: images, cloud labels, access model", () => {
 });
 
 test("extractUrls: splits pasted text, dedupes by canonical form, reports non-links and the cap", () => {
-  const r = extractUrls("https://youtu.be/dQw4w9WgXcQ, https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhello https://x.com/a.mp4", 20);
-  assert.deepEqual(r.urls, ["https://youtu.be/dQw4w9WgXcQ", "https://x.com/a.mp4"]);
+  const r = extractUrls("https://youtu.be/dQw4w9WgXcQ, https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhello https://media.example.com/a.mp4", 20);
+  assert.deepEqual(r.urls, ["https://youtu.be/dQw4w9WgXcQ", "https://media.example.com/a.mp4"]);
   assert.deepEqual(r.rejected, ["hello"]);
-  const many = extractUrls(Array.from({ length: 25 }, (_, i) => `https://x.com/${i}.mp4`).join("\n"), 20);
+  const many = extractUrls(Array.from({ length: 25 }, (_, i) => `https://media.example.com/${i}.mp4`).join("\n"), 20);
   assert.equal(many.urls.length, 20);
   assert.equal(many.truncated, true);
 });

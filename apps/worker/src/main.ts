@@ -33,7 +33,7 @@ const importWorker = new Worker<ImportJobData>(
       attemptsMade: job.attemptsMade,
       maxAttempts: Math.max(1, job.opts.attempts ?? 1),
     }),
-  { connection, concurrency: 3 },
+  { connection, concurrency: Math.min(20, Math.max(1, Number(process.env.IMPORT_CONCURRENCY ?? 3) || 3)) },
 );
 importWorker.on("failed", (job, error) => console.error("Import job failed", job?.id, error.message));
 

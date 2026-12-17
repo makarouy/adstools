@@ -14,6 +14,9 @@ export const SETTING_KEYS = [
   { key: "YOUTUBE_API_KEY", group: "YouTube", secret: true },
   { key: "TIKTOK_CLIENT_KEY", group: "TikTok", secret: false },
   { key: "TIKTOK_CLIENT_SECRET", group: "TikTok", secret: true },
+  { key: "X_BEARER_TOKEN", group: "X (Twitter)", secret: true },
+  { key: "REDDIT_CLIENT_ID", group: "Reddit", secret: false },
+  { key: "REDDIT_CLIENT_SECRET", group: "Reddit", secret: true },
   { key: "TIKTOK_APP_AUDITED", group: "TikTok", secret: false },
   { key: "STRIPE_SECRET_KEY", group: "Billing — Stripe", secret: true },
   { key: "STRIPE_WEBHOOK_SECRET", group: "Billing — Stripe", secret: true },
@@ -83,6 +86,12 @@ export class SettingsService {
     };
     if (key === "META_OPTIONAL_SCOPES") return scopeHint("META");
     if (key === "TIKTOK_OPTIONAL_SCOPES") return scopeHint("TIKTOK");
+    if (key === "X_BEARER_TOKEN") {
+      return "Optional. An X API app bearer token (developer.x.com). Lets link imports read public posts through the X API v2, which returns the video's MP4 renditions. Your X API plan's read limits apply.";
+    }
+    if (key === "REDDIT_CLIENT_ID" || key === "REDDIT_CLIENT_SECRET") {
+      return "Optional. A Reddit app (reddit.com/prefs/apps). Lets link imports read public posts through Reddit's API (app-only OAuth); Reddit-hosted video and audio are merged with ffmpeg. Follow Reddit's Data API Terms; commercial use needs Reddit's approval.";
+    }
     if (key === "YOUTUBE_API_KEY") {
       return "Optional. A YouTube Data API v3 key (Google Cloud → APIs & Services → Credentials) adds duration, channel and HD/SD to link previews and detects removed or private videos. The API provides metadata only — never the video file.";
     }

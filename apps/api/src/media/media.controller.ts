@@ -48,7 +48,8 @@ export class MediaController {
     @Param("workspaceId") workspaceId: string,
     @Body() dto: ImportUrlsDto,
   ) {
-    return this.media.createImports(workspaceId, user.userId, dto.urls);
+    const formats = Object.fromEntries(Object.entries(dto.formats ?? {}).filter(([k, v]) => typeof k === "string" && typeof v === "string" && /^[\w.-]{1,64}$/.test(v)));
+    return this.media.createImports(workspaceId, user.userId, dto.urls, formats);
   }
 
   /** Status of several imports: ?ids=a,b,c (max 50). */
@@ -59,6 +60,16 @@ export class MediaController {
     @Query("ids") ids?: string,
   ) {
     return this.media.getImports(workspaceId, user.userId, String(ids ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  }
+
+  @Post("imports/:mediaAssetId/cancel")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  cancelImport(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Param("mediaAssetId") mediaAssetId: string,
+  ) {
+    return this.media.cancelImport(workspaceId, user.userId, mediaAssetId);
   }
 
   @Post("imports/:mediaAssetId/retry")
@@ -78,7 +89,7 @@ export class MediaController {
     @Param("workspaceId") workspaceId: string,
     @Body() dto: ImportUrlDto,
   ) {
-    return this.media.createImport(workspaceId, user.userId, dto.url);
+    return this.media.createImport(workspaceId, user.userId, dto.url, dto.formatId);
   }
 
   @Get("imports/:mediaAssetId")

@@ -18,12 +18,17 @@ import {
   sniffMediaType,
   SOCIAL_REASON,
   inspectSource,
+  bestFormat,
+  hostIs,
+  redditAppToken,
+  MEDIA_CDN_HOSTS,
+  REDDIT_USER_AGENT,
   type Classification,
   type SourceContext,
 } from "@socialflow/shared";
 import { setting } from "../settings";
-import { DownloadError, UnsafeUrlError, safeDownload, safeFetchJson } from "../net/safe-fetch";
-import { makeThumbnail, mp4DurationSec, probeMedia, type MediaProbe } from "../media-probe";
+import { DownloadError, UnsafeUrlError, safeDownload, safeFetchJson, safeFetchText, safeRedirectLocation } from "../net/safe-fetch";
+import { makeThumbnail, mergeAudioVideo, mp4DurationSec, probeMedia, type MediaProbe } from "../media-probe";
 
 /**
  * Import one media URL into the workspace's media library as a real MediaAsset
@@ -69,6 +74,21 @@ export class UnsupportedSourceError extends Error {
 /** A failure retrying won't fix (link not shared, not found, not media): FAILED at once. */
 export class PermanentImportError extends Error {}
 
+/** The user canceled the import; the API already recorded it, so the worker writes nothing. */
+export class CancelledImportError extends Error {}
+
+const MAX_DURATION_SEC = Number(process.env.MAX_IMPORT_DURATION_SEC ?? 3 * 3600);
+
+/** A media URL (and every redirect hop) must stay on the platform's own CDN. */
+function assertAllowedHost(url: string | undefined, hosts: string[] | undefined, what: string): void {
+  if (!url || !hosts?.length) return;
+  let h = "";
+  try { h = new URL(url).hostname; } catch { /* invalid */ }
+  if (!hosts.some((d) => hostIs(h, d))) {
+    throw new PermanentImportError(`The ${what} came from an unexpected host (${h || "invalid"}), so it wasn't imported.`);
+  }
+}
+
 const CLOUD_NAME: Record<string, string> = { google_drive: "Google Drive", dropbox: "Dropbox", onedrive: "OneDrive", s3: "S3", cloudinary: "Cloudinary" };
 
 /** Turn a download failure into a clear, final message where the cause is certain. */
@@ -91,13 +111,21 @@ const MAX_BYTES = Number(process.env.MAX_IMPORT_BYTES ?? 2_000_000_000);
 /** Side effects, injectable for tests. */
 export interface ImportDeps {
   /** Download `url` to `path`; returns the server's content type. */
-  download(url: string, path: string, onProgress?: (bytes: number, total: number | null) => void): Promise<{ contentType: string }>;
+  download(url: string, path: string, onProgress?: (bytes: number, total: number | null) => void): Promise<{ contentType: string; finalUrl?: string }>;
   /** Upload the file at `path` to object storage under `objectKey`. */
   upload(objectKey: string, path: string, size: number, contentType: string): Promise<void>;
   /** GET a Graph API path with a token. */
   graph(path: string, params: Record<string, string>, token: string): Promise<unknown>;
-  /** Public JSON (oEmbed metadata). */
-  fetchJson(url: string): Promise<unknown>;
+  /** Public JSON (oEmbed, platform APIs). Headers carry API credentials; never logged. */
+  fetchJson(url: string, init?: { headers?: Record<string, string> }): Promise<unknown>;
+  /** Small text bodies (DASH manifests). */
+  fetchText?(url: string, init?: { headers?: Record<string, string> }): Promise<string>;
+  /** One redirect Location of a short link. */
+  resolveRedirect?(url: string): Promise<string | null>;
+  /** POST to a platform's fixed token endpoint (Reddit app token). */
+  postForm?(url: string, body: string, headers: Record<string, string>): Promise<{ access_token?: string; expires_in?: number }>;
+  /** Merge a video-only and an audio-only file into one MP4 (ffmpeg, stream copy). */
+  merge?(videoPath: string, audioPath: string, outPath: string): Promise<void>;
   /** Duration/resolution/codecs (ffprobe). Optional: absent → built-in MP4 parser only. */
   probe?(path: string): Promise<MediaProbe | null>;
   /** Write a JPEG poster frame (ffmpeg). Optional: absent → no generated thumbnail. */
@@ -109,7 +137,7 @@ export interface ImportDeps {
 export const defaultImportDeps: ImportDeps = {
   async download(url, path, onProgress) {
     const r = await safeDownload(url, createWriteStream(path), { allowedTypePrefixes: ALLOWED_PREFIXES, onProgress });
-    return { contentType: r.contentType };
+    return { contentType: r.contentType, finalUrl: r.finalUrl };
   },
   async upload(objectKey, path, size, contentType) {
     await putFile(new URL(presign(s3ConfigFromEnv(), "PUT", objectKey, 900)), path, size, contentType);
@@ -124,7 +152,15 @@ export const defaultImportDeps: ImportDeps = {
     }
     return body;
   },
-  fetchJson: (url) => safeFetchJson(url),
+  fetchJson: (url, init) => safeFetchJson(url, init?.headers),
+  fetchText: (url, init) => safeFetchText(url, init?.headers, "*/*"),
+  resolveRedirect: (url) => safeRedirectLocation(url),
+  async postForm(url, body, headers) {
+    const res = await fetch(url, { method: "POST", body, headers, signal: AbortSignal.timeout(15_000), redirect: "error" });
+    if (!res.ok) throw new Error(`Token endpoint HTTP ${res.status}`);
+    return (await res.json()) as { access_token?: string; expires_in?: number };
+  },
+  merge: (v, a, out) => mergeAudioVideo(v, a, out),
   probe: (path) => probeMedia(path),
   thumbnail: (path, out, d) => makeThumbnail(path, out, d),
   async verifyStored(objectKey, size) {
@@ -151,6 +187,10 @@ export function validateMedia(head: Uint8Array, claimedContentType: string, expe
 type ResolvedSource = {
   fetchUrl: string;
   meta: Record<string, unknown>;
+  /** Separate audio stream to merge into the video (Reddit DASH). */
+  audioUrl?: string;
+  /** Hosts the media (and its redirects) must come from. */
+  allowedHosts?: string[];
 };
 
 export async function processImportJob(
@@ -173,13 +213,25 @@ export async function processImportJob(
   const keep: Record<string, unknown> = {};
   for (const k of ["jobId", "retries", "inputUrl", "recoveries"]) if (prev[k] !== undefined) keep[k] = prev[k];
   let stageMeta: Record<string, unknown> = { ...keep };
+  // Cancellation is cooperative: the API marks the row; we check before every
+  // write and every progress tick, and a running download is aborted.
+  let canceled = false;
+  const checkCanceled = async () => {
+    const row = await prisma.mediaAsset.findUnique({ where: { id: asset.id } }).catch(() => null);
+    const m = (row?.metadata ?? {}) as Record<string, unknown>;
+    if (m.canceled === true) canceled = true;
+    if (canceled) throw new CancelledImportError("Import canceled");
+  };
   const setStage = async (stage: string, extra: Record<string, unknown> = {}) => {
+    await checkCanceled();
     stageMeta = { ...stageMeta, ...extra, stage };
     await prisma.mediaAsset.update({ where: { id: asset.id }, data: { status: "PROCESSING", metadata: stageMeta as Prisma.InputJsonValue } });
   };
 
   let tmp: string | null = null;
   let thumbTmp: string | null = null;
+  let audioTmp: string | null = null;
+  let mergedTmp: string | null = null;
   try {
     await setStage("resolving");
     if (c.kind === "invalid") throw new PermanentImportError("The link is not a valid http(s) URL.");
@@ -187,7 +239,7 @@ export async function processImportJob(
     // Where to fetch the bytes from, and what we learned about the source.
     let resolved: ResolvedSource;
     if (c.kind === "social" && c.platform) {
-      resolved = await resolveSocial(prisma, asset.workspaceId, c, sourceUrl, deps);
+      resolved = await resolveSocial(prisma, asset.workspaceId, c, sourceUrl, deps, prev);
     } else {
       resolved = { fetchUrl: c.fetchUrl, meta: { kind: c.kind, ...(c.cloud ? { cloud: c.cloud } : {}) } };
     }
@@ -195,17 +247,48 @@ export async function processImportJob(
     stageMeta = { ...stageMeta, ...pickDisplay(resolved.meta) };
 
     // Download to a temp file (progress saved at most every 2 s), then verify what it really is.
+    const knownDuration = Number(resolved.meta.durationSec);
+    if (Number.isFinite(knownDuration) && knownDuration > MAX_DURATION_SEC) {
+      throw new PermanentImportError(`The video is ${Math.round(knownDuration / 60)} minutes long; imports are limited to ${Math.round(MAX_DURATION_SEC / 60)} minutes.`);
+    }
+    assertAllowedHost(resolved.fetchUrl, resolved.allowedHosts, "media file");
     tmp = join(tmpdir(), `sfimport-${randomUUID()}`);
     await setStage("downloading", { progress: { bytes: 0, total: null } });
     let lastSaved = 0;
     let pending: Promise<unknown> = Promise.resolve();
-    const dl = await deps.download(resolved.fetchUrl, tmp, (bytes, total) => {
+    const onProgress = (bytes: number, total: number | null) => {
+      if (canceled) throw new CancelledImportError("Import canceled"); // aborts the stream
       const now = Date.now();
       if (now - lastSaved < 2000) return;
       lastSaved = now;
       pending = pending.then(() => setStage("downloading", { progress: { bytes, total } })).catch(() => undefined);
-    }).catch((err) => { throw explainDownloadError(err, c); });
+    };
+    const dl = await deps.download(resolved.fetchUrl, tmp, onProgress).catch((err) => {
+      if (err instanceof CancelledImportError || canceled) throw new CancelledImportError("Import canceled");
+      throw explainDownloadError(err, c);
+    });
     await pending;
+    assertAllowedHost(dl.finalUrl, resolved.allowedHosts, "media file");
+    if (resolved.audioUrl) {
+      // Reddit-style DASH: audio is a separate file. Fetch it the same safe way, then merge locally.
+      assertAllowedHost(resolved.audioUrl, resolved.allowedHosts, "audio track");
+      audioTmp = `${tmp}.audio`;
+      const adl = await deps.download(resolved.audioUrl, audioTmp, onProgress).catch((err) => {
+        if (err instanceof CancelledImportError || canceled) throw new CancelledImportError("Import canceled");
+        throw explainDownloadError(err, c);
+      });
+      assertAllowedHost(adl.finalUrl, resolved.allowedHosts, "audio track");
+      if (!deps.merge) throw new PermanentImportError("ffmpeg is needed to combine this video with its audio, and it isn't available.");
+      await setStage("merging");
+      mergedTmp = `${tmp}.merged.mp4`;
+      await deps.merge(tmp, audioTmp, mergedTmp).catch((err) => {
+        throw new PermanentImportError(`Couldn't combine the video and audio tracks (${err instanceof Error ? err.message.slice(0, 200) : "ffmpeg failed"}).`);
+      });
+      await rm(tmp, { force: true });
+      tmp = mergedTmp;
+      mergedTmp = null;
+      dl.contentType = "video/mp4";
+    }
     const size = (await stat(tmp)).size;
     if (size === 0) throw new PermanentImportError("The link returned an empty file.");
     await setStage("verifying", { progress: { bytes: size, total: size } });
@@ -214,6 +297,9 @@ export async function processImportJob(
     const durationSec =
       probed?.durationSec ??
       (sniffed === "video/mp4" || sniffed === "video/quicktime" ? await mp4DurationSec(tmp).catch(() => null) : null);
+    if (durationSec && durationSec > MAX_DURATION_SEC) {
+      throw new PermanentImportError(`The video is ${Math.round(durationSec / 60)} minutes long; imports are limited to ${Math.round(MAX_DURATION_SEC / 60)} minutes.`);
+    }
     const sha256 = await hashFile(tmp);
     const duplicateOf = await findSameFile(prisma, asset.workspaceId, asset.id, sha256);
 
@@ -240,6 +326,7 @@ export async function processImportJob(
     console.log(`Import ${asset.id}: stored as ${objectKey}`);
 
     const baseName = asset.fileName.replace(/\.[a-z0-9]{2,4}$/i, "");
+    await checkCanceled();
     await prisma.mediaAsset.update({
       where: { id: asset.id },
       data: {
@@ -267,6 +354,9 @@ export async function processImportJob(
     });
     return { status: "ready" };
   } catch (err) {
+    if (err instanceof CancelledImportError || canceled) {
+      return { status: "canceled" }; // the API already marked it; don't overwrite
+    }
     if (err instanceof UnsupportedSourceError) {
       await prisma.mediaAsset.update({
         where: { id: asset.id },
@@ -298,8 +388,7 @@ export async function processImportJob(
     return { status: "failed" };
   } finally {
     // Never leave partial downloads or thumbnails behind, whatever happened.
-    if (tmp) await rm(tmp, { force: true });
-    if (thumbTmp) await rm(thumbTmp, { force: true });
+    for (const f of [tmp, thumbTmp, audioTmp, mergedTmp]) if (f) await rm(f, { force: true });
   }
 }
 
@@ -349,6 +438,7 @@ async function resolveSocial(
   _c: Classification,
   url: string,
   deps: ImportDeps,
+  prev: Record<string, unknown> = {},
 ): Promise<ResolvedSource> {
   const ctx = await workerSourceContext(prisma, deps);
   const report = await inspectSource(url, ctx);
@@ -356,24 +446,46 @@ async function resolveSocial(
   const display: Record<string, unknown> = {
     title: m.title, thumbnail: m.thumbnail, author: m.author, sourceMediaId: m.sourceMediaId,
     ...(m.durationSec != null ? { durationSec: m.durationSec } : {}), ...(m.definition ? { definition: m.definition } : {}),
-    metadataVia: m.via,
+    metadataVia: m.via, source: report.source, ...(report.resolvedFrom ? { resolvedFrom: report.resolvedFrom } : {}),
   };
   const a = report.access;
   if (a.access === "unavailable") throw new UnsupportedSourceError(a.reason, { ...display, needs: "unavailable" });
   if (a.access === "original_file" || a.access === "none") throw new UnsupportedSourceError(a.reason ?? SOCIAL_REASON.youtube, { ...display, needs: "original_file" });
-  if (report.source === "facebook") return resolveFacebook(prisma, workspaceId, url, deps, a.access === "page_public_content_access", display);
-  if (report.source === "instagram") return resolveInstagram(prisma, workspaceId, url, deps);
+  if (report.source === "facebook") return { ...(await resolveFacebook(prisma, workspaceId, report.normalizedUrl, deps, a.access === "page_public_content_access", display)), allowedHosts: MEDIA_CDN_HOSTS.facebook };
+  if (report.source === "instagram") return { ...(await resolveInstagram(prisma, workspaceId, report.normalizedUrl, deps)), allowedHosts: MEDIA_CDN_HOSTS.instagram };
+  if (a.access === "platform_api") {
+    // X / Reddit: the platform's API listed the files; use the user's chosen format, else the best one.
+    const wanted = typeof prev.formatId === "string" ? report.formats.find((f) => f.id === prev.formatId) : null;
+    const f = wanted ?? bestFormat(report.formats) ?? report.formats[0];
+    if (!f?.url) throw new UnsupportedSourceError("The platform listed no file for this post. Upload the original file instead.", { ...display, needs: "original_file" });
+    return {
+      fetchUrl: f.url,
+      ...(f.audioUrl ? { audioUrl: f.audioUrl } : {}),
+      allowedHosts: MEDIA_CDN_HOSTS[report.source],
+      meta: {
+        ...display, kind: "social", platform: report.source, authorizedVia: `${report.source}_api`,
+        formatId: f.id, formatLabel: f.label, ...(f.audioUrl ? { audioMerged: true } : {}),
+      },
+    };
+  }
   throw new UnsupportedSourceError("This source doesn't provide the file. Upload the original file instead.", { ...display, needs: "original_file" });
 }
 
 /** Adapter context in the worker: settings from Admin → Integrations, SSRF-safe JSON fetch. */
 async function workerSourceContext(prisma: PrismaClient, deps: ImportDeps): Promise<SourceContext> {
-  const [id, secret, ytKey, ppca] = await Promise.all(["META_APP_ID", "META_APP_SECRET", "YOUTUBE_API_KEY", "META_PAGE_PUBLIC_CONTENT_ACCESS"].map((k) => setting(prisma, k)));
+  const [id, secret, ytKey, ppca, xToken, rId, rSecret] = await Promise.all(
+    ["META_APP_ID", "META_APP_SECRET", "YOUTUBE_API_KEY", "META_PAGE_PUBLIC_CONTENT_ACCESS", "X_BEARER_TOKEN", "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"].map((k) => setting(prisma, k)),
+  );
+  const redditHeaders = (h?: Record<string, string>) => (h?.Authorization?.startsWith("Bearer ") ? { "User-Agent": REDDIT_USER_AGENT, ...h } : h ?? {});
   return {
-    fetchJson: deps.fetchJson,
+    fetchJson: (u, init) => deps.fetchJson(u, { headers: redditHeaders(init?.headers) }),
+    ...(deps.fetchText ? { fetchText: (u: string, init?: { headers?: Record<string, string> }) => deps.fetchText!(u, { headers: redditHeaders(init?.headers) }) } : {}),
+    ...(deps.resolveRedirect ? { resolveRedirect: deps.resolveRedirect } : {}),
     metaAppToken: id && secret ? `${id}|${secret}` : undefined,
     youtubeApiKey: ytKey || undefined,
     metaPageContentAccess: /^(yes|true|1)$/i.test(ppca ?? ""),
+    xBearerToken: xToken || undefined,
+    ...(rId && rSecret && deps.postForm ? { redditAccessToken: () => redditAppToken(rId, rSecret, deps.postForm!) } : {}),
   };
 }
 
@@ -431,9 +543,9 @@ async function resolveFacebook(
   }
   throw new UnsupportedSourceError(
     pages.length
-      ? "This video isn't on a Facebook Page connected to this workspace, so it can't be fetched. Upload the original file instead."
+      ? "This video isn't on a Facebook Page connected to this workspace. Videos of other public Pages need Meta's Page Public Content Access for the app (META_PAGE_PUBLIC_CONTENT_ACCESS). Otherwise, upload the original file."
       : "Facebook videos can be imported only from a Page connected to this workspace. Connect the Page that owns this video (Accounts → Connect Facebook), then retry — or upload the original file.",
-    { ...display, sourceVideoId: videoId, needs: pages.length ? "original_file" : "permission" },
+    { ...display, sourceVideoId: videoId, needs: pages.length ? "public_content_access" : "connected_account" },
   );
 }
 
@@ -459,7 +571,7 @@ async function resolveFacebookPublicPage(
   if (!tokens.length) {
     throw new UnsupportedSourceError(
       "Public Page videos are read with a connected Facebook account's permission. Connect Facebook in Accounts, then retry — or upload the original file.",
-      { ...display, sourceVideoId: videoId, needs: "permission" },
+      { ...display, sourceVideoId: videoId, needs: "connected_account" },
     );
   }
   const errors: { code?: number; subcode?: number; message?: string }[] = [];
@@ -545,7 +657,7 @@ async function resolveInstagram(prisma: PrismaClient, workspaceId: string, url: 
     accounts.length
       ? "This post isn't from an Instagram account connected to this workspace (only its own recent media can be fetched). Upload the original file instead."
       : "Instagram videos can be imported only from an Instagram account connected to this workspace. Connect the professional account that posted this (Accounts → Connect Facebook, with its linked Instagram account), then retry — or upload the original file.",
-    { shortcode, needs: accounts.length ? "original_file" : "permission" },
+    { shortcode, needs: accounts.length ? "original_file" : "connected_account" },
   );
 }
 
