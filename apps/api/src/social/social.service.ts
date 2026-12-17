@@ -704,7 +704,7 @@ export class SocialService {
       where: { id: accountId, workspaceId },
       select: {
         id: true, provider: true, status: true, providerUserId: true,
-        tokenCiphertext: true, providerScopes: true, scopesCheckedAt: true,
+        tokenCiphertext: true, refreshCiphertext: true, providerScopes: true, scopesCheckedAt: true,
         profiles: { select: { id: true, name: true, providerProfileId: true, profileType: true, metadata: true } },
       },
     });
