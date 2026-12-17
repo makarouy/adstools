@@ -276,6 +276,22 @@ async function main() {
     return `${accts.length} accounts listed`;
   });
 
+  // --- account diagnostics & publishing eligibility ---------------------------------
+  await step("diagnostics: Instagram/Facebook eligibility explains why it can't publish", async () => {
+    const accts = await api.listAccounts(ws);
+    for (const prov of ["INSTAGRAM", "FACEBOOK"]) {
+      const a = accts.find((x) => x.provider === prov)!;
+      const d = await api.accountDiagnostics(ws, a.id);
+      const e = d.profiles[0]?.eligibility;
+      expect(e, `${prov}: no eligibility returned`);
+      expect(e!.canPublish === false, `${prov}: canPublish ${e!.canPublish} for an account without tokens`);
+      expect(e!.checks.some((c) => c.status === "fail" && c.fix), `${prov}: no failing check with a fix`);
+    }
+    const after = (await api.listAccounts(ws)).find((x) => x.provider === "INSTAGRAM")!;
+    expect(after.profiles[0]?.eligibility?.canPublish === false, "eligibility snapshot not stored on the profile");
+    return "both report can't publish, with reasons and fixes; snapshot stored";
+  });
+
   // --- bad input is a client error, never a 500 ---------------------------------------
   await step("malformed ids are rejected with 400, not 500", async () => {
     try {

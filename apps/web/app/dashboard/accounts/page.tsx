@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { EligibilityBadge, EligibilityChecks } from "../eligibility";
 
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
 
@@ -148,7 +149,7 @@ export default function AccountsPage() {
               </p>
               <div style={{ marginTop: 12 }}>
                 <button className="ghost" style={{ width: "auto" }} disabled={checking === a.id} onClick={() => void inspectPermissions(a.id)}>
-                  {checking === a.id ? "Checking permissions…" : "Check permissions"}
+                  {checking === a.id ? "Checking…" : "Check permissions and publishing eligibility"}
                 </button>
                 {diagnostics[a.id] && (
                   <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: "rgba(120,140,180,.08)" }}>
@@ -166,6 +167,17 @@ export default function AccountsPage() {
                     <p className="mini" style={{ marginTop: 6 }}>Granted: {diagnostics[a.id]!.grantedScopes.length ? diagnostics[a.id]!.grantedScopes.join(", ") : "No scope list returned"}.</p>
                     {diagnostics[a.id]!.diagnosticError && <p className="mini" style={{ color: "#ffcf6b" }}>{diagnostics[a.id]!.diagnosticError}</p>}
                     <p className="mini" style={{ marginTop: 6 }}>{diagnostics[a.id]!.note}</p>
+                    {diagnostics[a.id]!.profiles.some((profile) => profile.eligibility) && (
+                      <div style={{ marginTop: 10 }}>
+                        <strong className="mini">Publishing eligibility</strong>
+                        {diagnostics[a.id]!.profiles.map((profile) => profile.eligibility && (
+                          <div key={profile.id} style={{ marginTop: 8 }}>
+                            <div className="mini">{profile.name}: <EligibilityBadge canPublish={profile.eligibility.canPublish} /></div>
+                            <EligibilityChecks e={profile.eligibility} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {(diagnostics[a.id]!.granularScopes.length > 0 || diagnostics[a.id]!.profiles.some((profile) => profile.pageTasks !== null)) && (
                       <div style={{ marginTop: 8 }}>
                         <strong className="mini">Meta Page permissions and publishing tasks</strong>
@@ -183,7 +195,16 @@ export default function AccountsPage() {
               </div>
               <ul style={{ color: "#aab7d2", marginTop: 10 }}>
                 {a.profiles.map((p) => (
-                  <li key={p.id}>{p.name}</li>
+                  <li key={p.id}>
+                    {p.name}
+                    {p.eligibility && (
+                      <span className="mini">
+                        {" · "}<EligibilityBadge canPublish={p.eligibility.canPublish} />
+                        {p.eligibility.canPublish !== true && p.eligibility.problems[0] ? ` — ${p.eligibility.problems[0]}` : ""}
+                        {p.eligibility.checkedAt ? ` (checked ${new Date(p.eligibility.checkedAt).toLocaleString()})` : ""}
+                      </span>
+                    )}
+                  </li>
                 ))}
               </ul>
               {a.status !== "ACTIVE" && <p className="mini" style={{ color: "#ffcf6b" }}>This connection is inactive. Reconnect to restore publishing access. Existing post history is retained.</p>}

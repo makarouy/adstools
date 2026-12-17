@@ -66,6 +66,34 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 targetKinds is persisted through the existing PostTarget.providerOptions JSON. No schema migration is needed for these composer changes.
 
+## Production-readiness phases (continued)
+
+### Phase 1 — Instagram professional-account eligibility (done)
+
+`apps/api/src/social/eligibility.ts` adds provider-neutral eligibility checks
+(`pass` / `warn` / `fail` / `unknown`, each with a reason and a fix) returned per
+profile by `GET /v1/social/workspaces/:ws/accounts/:id/diagnostics`.
+
+Instagram (all live Graph calls with the stored Page token):
+
+| Check | Source |
+|---|---|
+| Linked Facebook Page still links this IG account | `GET /{page-id}?fields=instagram_business_account{id,username}` (new `facebook.getPageInstagramAccount`) |
+| Professional (Business/Creator) account | implied by the above: only professional accounts appear in `instagram_business_account`. No separate account-type field is read (the Facebook-Login IG API doesn't expose one). |
+| Permissions incl. per-account targets | `debug_token` scopes + `granular_scopes.target_ids` (existing) |
+| Page task CREATE_CONTENT | `/me/accounts` tasks snapshot (existing) |
+| Publishing API + daily quota | `GET /{ig-user-id}/content_publishing_limit` (existing, previously unused `instagram.getPublishingLimit`); full quota → fail, ≥80 % → warn. Permission errors point to `ads_read`/`ads_management`, which Meta requires when Page access comes through Business Manager. |
+
+Facebook Pages get the same structure (Page token accepted via `facebook.getPage`,
+scopes incl. targets, CREATE_CONTENT). A transient provider error is `unknown`
+and makes `canPublish` null, never a guessed pass. The latest result is merged
+into `SocialProfile.metadata.eligibility` (tokens untouched) and returned by the
+account list. UI: Accounts → "Check permissions and publishing eligibility".
+No migration (JSON metadata).
+
+Tests: `apps/api/test/eligibility.test.ts` (13, mocked Graph); e2e step in
+`e2e/run.ts` (real API + DB, accounts without tokens).
+
 ## Verification status
 
 The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.

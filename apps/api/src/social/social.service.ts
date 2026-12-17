@@ -4,12 +4,13 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { facebook, youtube, tiktok, encryptSecret, decryptSecret, randomToken } from "@socialflow/shared";
+import { facebook, instagram, youtube, tiktok, encryptSecret, decryptSecret, randomToken } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
 import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
+import { facebookPageEligibility, instagramEligibility, type Eligibility, type MetaScopeView } from "./eligibility";
 
 /**
  * OAuth state is a random browser-visible token. Only its SHA-256 hash is
@@ -623,23 +624,39 @@ export class SocialService {
 
     const required = requiredByProvider[account.provider] ?? [];
     const missing = required.filter((scope) => !granted.includes(scope));
-    return {
-      accountId: account.id,
-      provider: account.provider,
-      connectionStatus: account.status,
-      tokenValidity: validity,
-      grantedScopes: granted,
-      requiredScopes: required,
-      missingScopes: missing,
-      scopesCheckedAt: checkedAt?.toISOString() ?? null,
-      profiles: account.profiles.map((profile) => {
-        const metadata = profile.metadata && typeof profile.metadata === "object" && !Array.isArray(profile.metadata)
-          ? profile.metadata as Record<string, unknown>
-          : {};
-        const pageTasks = Array.isArray(metadata.pageTasks)
-          ? metadata.pageTasks.filter((task): task is string => typeof task === "string")
-          : null;
-        return {
+    const scopeView: MetaScopeView = { granted, granular: granularScopes, live: validity !== "unknown" && !diagnosticError };
+    const key = loadConfig().tokenEncryptionKey;
+
+    const profiles = await Promise.all(account.profiles.map(async (profile) => {
+      const metadata = profile.metadata && typeof profile.metadata === "object" && !Array.isArray(profile.metadata)
+        ? profile.metadata as Record<string, unknown>
+        : {};
+      const pageTasks = Array.isArray(metadata.pageTasks)
+        ? metadata.pageTasks.filter((task): task is string => typeof task === "string")
+        : null;
+      let pageToken: string | null = null;
+      if (typeof metadata.tokenCiphertext === "string") {
+        try { pageToken = decryptSecret(metadata.tokenCiphertext, key); } catch { pageToken = null; }
+      }
+      const accountActive = account.status === "ACTIVE";
+      let eligibility: Eligibility | null = null;
+      if (account.provider === "INSTAGRAM") {
+        eligibility = await instagramEligibility(
+          {
+            igUserId: profile.providerProfileId, igName: profile.name,
+            pageId: typeof metadata.pageId === "string" ? metadata.pageId : null,
+            pageToken, pageTasks, accountActive, scopes: scopeView,
+          },
+          { getPageInstagramAccount: facebook.getPageInstagramAccount, getPublishingLimit: instagram.getPublishingLimit },
+        );
+      } else if (account.provider === "FACEBOOK") {
+        eligibility = await facebookPageEligibility(
+          { pageId: profile.providerProfileId, pageName: profile.name, pageToken, pageTasks, accountActive, scopes: scopeView },
+          { getPage: facebook.getPage },
+        );
+      }
+      if (eligibility) await this.storeEligibilitySnapshot(profile.id, eligibility);
+      return {
         id: profile.id,
         name: profile.name,
         type: profile.profileType,
@@ -651,14 +668,51 @@ export class SocialService {
         metaScopesApplyingToAllTargets: granularScopes
           .filter((item) => !item.targetIds?.length)
           .map((item) => item.scope),
-        };
-      }),
+        eligibility,
+      };
+    }));
+
+    return {
+      accountId: account.id,
+      provider: account.provider,
+      connectionStatus: account.status,
+      tokenValidity: validity,
+      grantedScopes: granted,
+      requiredScopes: required,
+      missingScopes: missing,
+      scopesCheckedAt: checkedAt?.toISOString() ?? null,
+      profiles,
       granularScopes,
       diagnosticError,
       note: account.provider === "FACEBOOK" || account.provider === "INSTAGRAM"
-        ? "Meta scopes are inspected live through debug_token. This does not independently confirm every Page task or Instagram account eligibility."
+        ? "Meta scopes are inspected live through debug_token. Each profile's eligibility is checked live: Page token, linked Instagram professional account, per-account permission targets, and Instagram's content_publishing_limit endpoint. Page tasks come from the last connection's /me/accounts snapshot."
         : "Scopes are the list returned by the OAuth token exchange and are not a live provider-side revalidation.",
     };
+  }
+
+  /**
+   * Keep the latest eligibility result on the profile (merged into metadata,
+   * never replacing tokens) so lists and the composer can warn without a
+   * live provider call.
+   */
+  private async storeEligibilitySnapshot(profileId: string, e: Eligibility): Promise<void> {
+    const current = await this.prisma.socialProfile.findUnique({ where: { id: profileId }, select: { metadata: true } });
+    const meta = current?.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
+      ? (current.metadata as Record<string, unknown>)
+      : {};
+    await this.prisma.socialProfile.update({
+      where: { id: profileId },
+      data: {
+        metadata: {
+          ...meta,
+          eligibility: {
+            canPublish: e.canPublish,
+            checkedAt: e.checkedAt,
+            problems: e.checks.filter((c) => c.status === "fail" || c.status === "unknown").map((c) => `${c.label}: ${c.detail}`),
+          },
+        } as never,
+      },
+    });
   }
 
   async listProfiles(workspaceId: string, userId: string) {
@@ -689,11 +743,16 @@ export class SocialService {
         status: a.status,
         health,
         tokenExpiresAt: a.tokenExpiresAt?.toISOString() ?? null,
-        profiles: a.profiles.map((p) => ({
-          id: p.id,
-          name: p.name,
-          type: p.profileType,
-        })),
+        profiles: a.profiles.map((p) => {
+          const meta = p.metadata && typeof p.metadata === "object" && !Array.isArray(p.metadata) ? (p.metadata as Record<string, unknown>) : {};
+          const e = meta.eligibility as { canPublish?: boolean | null; checkedAt?: string; problems?: string[] } | undefined;
+          return {
+            id: p.id,
+            name: p.name,
+            type: p.profileType,
+            eligibility: e ? { canPublish: e.canPublish ?? null, checkedAt: e.checkedAt ?? null, problems: e.problems ?? [] } : null,
+          };
+        }),
       };
     });
   }

@@ -215,6 +215,32 @@ export interface FacebookPage {
   instagram?: { id: string; username: string };
 }
 
+/** Basic Page read with a Page token — proves the token still works for that Page. */
+export async function getPage(pageId: string, pageToken: string, version?: string): Promise<{ id: string; name: string }> {
+  const v = version ?? DEFAULT_VERSION;
+  return graph<{ id: string; name: string }>("GET", `${GRAPH(v)}/${pageId}`, { fields: "id,name" }, pageToken);
+}
+
+/**
+ * The Instagram professional account currently linked to a Page (Graph only
+ * returns Business/Creator accounts in `instagram_business_account`), or null.
+ */
+export async function getPageInstagramAccount(
+  pageId: string,
+  pageToken: string,
+  version?: string,
+): Promise<{ id: string; username: string | null } | null> {
+  const v = version ?? DEFAULT_VERSION;
+  const r = await graph<{ instagram_business_account?: { id: string; username?: string } }>(
+    "GET",
+    `${GRAPH(v)}/${pageId}`,
+    { fields: "instagram_business_account{id,username}" },
+    pageToken,
+  );
+  const ig = r.instagram_business_account;
+  return ig ? { id: ig.id, username: ig.username ?? null } : null;
+}
+
 /** List accessible Pages with their Page-level tasks. Publishing eligibility is decided from CREATE_CONTENT, not by hiding other accessible Pages. */
 export async function getPages(userToken: string, version?: string): Promise<FacebookPage[]> {
   const v = version ?? DEFAULT_VERSION;

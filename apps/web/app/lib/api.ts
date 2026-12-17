@@ -29,6 +29,10 @@ export const auth = {
   },
 };
 
+/** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
+export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string };
+export type Eligibility = { canPublish: boolean | null; checks: EligibilityCheck[]; checkedAt: string };
+
 export class ApiError extends Error {}
 
 // Access tokens live 15 minutes. When one expires, trade the refresh token for
@@ -136,7 +140,7 @@ export const api = {
     }),
   listAccounts: (ws: string) =>
     request<
-      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "access_expired_refreshable" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null }[] }[]
+      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "access_expired_refreshable" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null; eligibility: { canPublish: boolean | null; checkedAt: string | null; problems: string[] } | null }[] }[]
     >(`/social/workspaces/${ws}/accounts`),
   connectFacebook: (ws: string) =>
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/facebook/connect`, {
@@ -157,7 +161,7 @@ export const api = {
       grantedScopes: string[]; requiredScopes: string[]; missingScopes: string[];
       scopesCheckedAt: string | null; diagnosticError: string | null; note: string;
       granularScopes: { scope: string; targetIds: string[] | null }[];
-      profiles: { id: string; name: string; type: string; pageTasks: string[] | null; canCreateContent: boolean | null; metaTargetedScopes: string[]; metaScopesApplyingToAllTargets: string[] }[];
+      profiles: { id: string; name: string; type: string; pageTasks: string[] | null; canCreateContent: boolean | null; metaTargetedScopes: string[]; metaScopesApplyingToAllTargets: string[]; eligibility: Eligibility | null }[];
     }>(`/social/workspaces/${ws}/accounts/${accountId}/diagnostics`),
   disconnectAccount: (ws: string, accountId: string) =>
     request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
