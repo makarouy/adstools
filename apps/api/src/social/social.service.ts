@@ -287,6 +287,76 @@ export class SocialService {
     return { success: true };
   }
 
+  async handleMetaDataDeletion(signedRequest: string): Promise<{ url: string; confirmation_code: string }> {
+    const [encodedSignature, encodedPayload] = (signedRequest ?? "").split(".");
+    if (!encodedSignature || !encodedPayload) throw new BadRequestException("Invalid Meta data-deletion signature");
+    const appSecret = await this.settings.get("META_APP_SECRET");
+    if (!appSecret) throw new BadRequestException("Meta integration is not configured");
+    const signature = Buffer.from(encodedSignature, "base64url");
+    const expected = createHmac("sha256", appSecret).update(encodedPayload).digest();
+    if (signature.length !== expected.length || !timingSafeEqual(signature, expected)) {
+      throw new BadRequestException("Invalid Meta data-deletion signature");
+    }
+    let payload: { algorithm?: string; user_id?: string };
+    try {
+      payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as typeof payload;
+    } catch {
+      throw new BadRequestException("Invalid Meta data-deletion payload");
+    }
+    if (payload.algorithm !== "HMAC-SHA256" || !payload.user_id) {
+      throw new BadRequestException("Unsupported Meta data-deletion payload");
+    }
+
+    const accounts = await this.prisma.socialAccount.findMany({
+      where: { provider: { in: ["FACEBOOK", "INSTAGRAM"] }, providerUserId: payload.user_id },
+      select: { id: true },
+    });
+    const accountIds = accounts.map((account) => account.id);
+    const profiles = accountIds.length
+      ? await this.prisma.socialProfile.findMany({ where: { socialAccountId: { in: accountIds } }, select: { id: true } })
+      : [];
+    const profileIds = profiles.map((profile) => profile.id);
+    const confirmationCode = randomToken(18);
+    await this.prisma.$transaction(async (tx) => {
+      if (profileIds.length) {
+        // Remove provider-derived automation/comment records while retaining
+        // SocialProfile rows referenced by historical PostTargets.
+        await tx.autoReplyRule.deleteMany({ where: { socialProfileId: { in: profileIds } } });
+        await tx.handledComment.deleteMany({ where: { socialProfileId: { in: profileIds } } });
+        for (const profileId of profileIds) {
+          await tx.socialProfile.update({
+            where: { id: profileId },
+            data: { name: "Deleted social profile", providerProfileId: `deleted_${randomToken(12)}`, metadata: {} },
+          });
+        }
+      }
+      for (const account of accounts) {
+        await tx.socialAccount.update({
+          where: { id: account.id },
+          data: {
+            providerUserId: `deleted_${randomToken(18)}`,
+            displayName: "Deleted social account",
+            status: "REVOKED",
+            tokenCiphertext: null,
+            refreshCiphertext: null,
+            tokenExpiresAt: null,
+          },
+        });
+      }
+      await tx.socialDataDeletionRequest.create({ data: { confirmationCode } });
+    });
+    const statusUrl = `${loadConfig().apiUrl}/v1/social/meta/data-deletion/status?code=${encodeURIComponent(confirmationCode)}`;
+    return { url: statusUrl, confirmation_code: confirmationCode };
+  }
+
+  async getMetaDataDeletionStatus(code: string): Promise<{ status: "completed" | "not_found"; completed_at?: string }> {
+    if (!code) throw new BadRequestException("Confirmation code is required");
+    const request = await this.prisma.socialDataDeletionRequest.findUnique({ where: { confirmationCode: code } });
+    return request
+      ? { status: "completed", completed_at: request.completedAt.toISOString() }
+      : { status: "not_found" };
+  }
+
   /* ------------------------ YouTube (Google OAuth) ------------------------ */
 
   async startYouTubeConnect(workspaceId: string, userId: string): Promise<string> {
