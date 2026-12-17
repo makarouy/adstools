@@ -321,12 +321,17 @@ model PublishJob {
   // Recovery state so an ambiguous provider response is never blindly retried.
   phase          String? // container_building | container_ready | publish_started | confirmed | ambiguous
   providerContainerId String? @map("provider_container_id")
+  // When `phase` last changed; bounds how long an unclear publish waits for the provider.
+  phaseAt        DateTime? @map("phase_at")
   lastError      String? @db.Text @map("last_error")
   createdAt      DateTime @default(now()) @map("created_at")
+  // Bumped on every write; a PROCESSING job that stops changing is stuck.
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
   postTarget     PostTarget @relation(fields: [postTargetId], references: [id], onDelete: Cascade)
   attemptsLog    PublishAttempt[]
   result         PublishingResult?
   @@index([status, scheduledAt])
+  @@index([status, updatedAt])
   @@map("publish_jobs")
 }
 

@@ -2,6 +2,10 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { decryptSecret, facebook, instagram } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { QueueService } from "../queue/queue.service";
+
+/** Phases whose status check runs in the worker (shared with automatic reconciliation). */
+const WORKER_CHECKED_PHASES = new Set(["fb_post_started", "yt_upload_started", "tt_publish_started"]);
 
 type RecheckResult = {
   jobId: string;
@@ -23,7 +27,8 @@ const JOB_INCLUDE = {
 
 /**
  * Admin workflow for jobs parked in NEEDS_RECONCILIATION (ambiguous Instagram
- * publishes). An authorized admin re-checks the provider's status; only if Meta
+ * publishes and Facebook native videos here; Facebook feed posts, YouTube and
+ * TikTok via a queued worker status check). An authorized admin re-checks the provider's status; only if Meta
  * confirms PUBLISHED is a recovered state recorded. It NEVER calls media_publish
  * (no "publish again" path), never returns access tokens, and never fabricates a
  * publication timestamp. The recovery transition is idempotent and
@@ -37,6 +42,7 @@ export class ReconciliationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly workspaces: WorkspacesService,
+    private readonly queue?: QueueService,
   ) {}
 
   /* ---------------- workspace-admin scoped ---------------- */
@@ -85,6 +91,13 @@ export class ReconciliationService {
     }
     const containerId = job.providerContainerId;
     const profile = job.postTarget.socialProfile;
+    if (WORKER_CHECKED_PHASES.has(job.phase)) {
+      // Facebook feed posts, YouTube uploads and TikTok publishes are checked by
+      // the worker's phase-aware processor; queue that check now.
+      if (!this.queue) throw new BadRequestException("The publishing queue is unavailable.");
+      await this.queue.enqueueReconcile(job.id);
+      return { jobId: job.id, reconciled: false, providerStatus: "CHECK_QUEUED", status: "NEEDS_RECONCILIATION" };
+    }
     if (profile.socialAccount.provider === "FACEBOOK") return this.recheckFacebookVideo(job, actorId);
     if (profile.socialAccount.provider !== "INSTAGRAM" || !containerId) {
       throw new BadRequestException("This job has no Instagram container to reconcile.");

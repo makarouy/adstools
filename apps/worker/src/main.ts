@@ -5,7 +5,7 @@ import { processPublishJob } from "./processors/publishing.processor";
 import { runAutoReplyPass } from "./processors/auto-reply.processor";
 import { processImportJob } from "./processors/import.processor";
 import { runAnalyticsRefreshPass } from "./processors/analytics-refresh";
-import { enqueueReconciliationPass } from "./processors/reconciliation-scheduler";
+import { enqueueReconciliationPass, recoverStuckJobs } from "./processors/reconciliation-scheduler";
 
 interface PublishJobData {
   publishJobId: string;
@@ -79,6 +79,25 @@ async function runReconciliationScheduler(): Promise<void> {
   }
 }
 void runReconciliationScheduler();
+
+// Recover jobs nothing will pick up again (worker died mid-job, or the queue
+// entry was lost). Started publishes are parked for a status check; others are
+// re-enqueued. See recoverStuckJobs.
+const STUCK_JOB_MS = Math.max(5 * 60_000, Number(process.env.PUBLISH_STUCK_MS ?? 30 * 60_000));
+let stuckSweepRunning = false;
+async function runStuckJobSweep(): Promise<void> {
+  if (stuckSweepRunning) return;
+  stuckSweepRunning = true;
+  try {
+    const r = await recoverStuckJobs(prisma, publishingQueue, { stuckMs: STUCK_JOB_MS });
+    if (r.parked || r.requeued || r.failed) console.warn("Recovered stuck publish jobs", r);
+  } catch (err) {
+    console.error("Stuck publish job sweep failed", err);
+  } finally {
+    stuckSweepRunning = false;
+  }
+}
+const stuckSweepTimer = setInterval(() => void runStuckJobSweep(), Math.max(60_000, Number(process.env.PUBLISH_STUCK_SWEEP_MS ?? 5 * 60_000)));
 const reconciliationTimer = setInterval(
   () => void runReconciliationScheduler(),
   RECONCILIATION_INTERVAL_MS,
@@ -122,6 +141,7 @@ async function shutdown(): Promise<void> {
   clearInterval(autoReplyTimer);
   if (analyticsTimer) clearInterval(analyticsTimer);
   clearInterval(reconciliationTimer);
+  clearInterval(stuckSweepTimer);
   await worker.close();
   await importWorker.close();
   await prisma.$disconnect();

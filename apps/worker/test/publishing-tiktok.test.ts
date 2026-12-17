@@ -81,12 +81,74 @@ test("TikTok: refresh → upload → poll complete → PUBLISHED with publish_id
   assert.ok(f.accountUpdates.length >= 1, "token persisted");
 });
 
-test("TikTok upload failure (PUT 500) → FAILED, not retried, no result", async () => {
+test("TikTok upload failure after init (PUT 500) → parked with publish_id, uploaded once, no result", async () => {
   const f = makeFake(null);
   const calls = graph((_u, m) => (m === "PUT" ? { status: 500, json: {} } : undefined));
   const r = await processPublishJob(f.prisma as any, "job1");
-  assert.equal(r.status, "failed");
+  assert.equal(r.status, "needs_reconciliation");
   assert.equal(f.results.length, 0);
-  assert.equal(f.job.status, "FAILED");
+  assert.equal(f.job.status, "NEEDS_RECONCILIATION");
+  assert.equal(f.job.phase, "tt_publish_started");
+  assert.equal(f.job.providerContainerId, "PUB1");
   assert.equal(calls.filter((c) => c.startsWith("PUT ")).length, 1, "uploaded once, not retried");
+});
+
+function parked(f: ReturnType<typeof makeFake>, ageMs = 60_000) {
+  Object.assign(f.job, { status: "NEEDS_RECONCILIATION", phase: "tt_publish_started", providerContainerId: "PUB1", phaseAt: new Date(Date.now() - ageMs), createdAt: new Date() });
+}
+
+test("TikTok re-run with a publish_id checks status only and records success", async () => {
+  const f = makeFake(null);
+  parked(f);
+  const calls = graph((u) => (u.endsWith("/status/fetch/") ? { json: { data: { status: "PUBLISH_COMPLETE", publicaly_available_post_id: [7123] }, error: { code: "ok" } } } : undefined));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "succeeded");
+  assert.equal(f.results[0].providerPostId, "PUB1");
+  assert.equal(f.results[0].responseMetadata.tiktokPostId, "7123");
+  assert.equal(calls.filter((c) => c.endsWith("/video/init/") || c.startsWith("PUT ")).length, 0, "never posts again");
+});
+
+test("TikTok re-run: still processing → stays parked", async () => {
+  const f = makeFake(null);
+  parked(f);
+  graph((u) => (u.endsWith("/status/fetch/") ? { json: { data: { status: "PROCESSING_DOWNLOAD" }, error: { code: "ok" } } } : undefined));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "needs_reconciliation");
+  assert.equal(f.job.providerContainerId, "PUB1");
+});
+
+test("TikTok re-run: TikTok reports FAILED → job FAILED, phase cleared", async () => {
+  const f = makeFake(null);
+  parked(f);
+  graph((u) => (u.endsWith("/status/fetch/") ? { json: { data: { status: "FAILED", fail_reason: "file_format_check_failed" }, error: { code: "ok" } } } : undefined));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "failed");
+  assert.match(r.error ?? "", /file_format_check_failed/);
+  assert.equal(f.job.phase, null);
+});
+
+test("TikTok re-run: bytes never arrived (PROCESSING_UPLOAD past the grace window) → FAILED as safe to publish again", async () => {
+  const f = makeFake(null);
+  parked(f, 3 * 3600_000);
+  graph((u) => (u.endsWith("/status/fetch/") ? { json: { data: { status: "PROCESSING_UPLOAD" }, error: { code: "ok" } } } : undefined));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "failed");
+  assert.match(r.error ?? "", /safe/);
+});
+
+test("TikTok status check failing on a parked job keeps it parked (not FAILED)", async () => {
+  const f = makeFake(null);
+  parked(f);
+  graph((u) => (u.endsWith("/status/fetch/") ? { status: 500, json: { error: { code: "internal_error", message: "boom" } } } : undefined));
+  const r = await processPublishJob(f.prisma as any, "job1");
+  assert.equal(r.status, "needs_reconciliation");
+});
+
+test("TikTok init failure (before any publish_id) is an ordinary failure, nothing parked", async () => {
+  const f = makeFake(null);
+  graph((u) => (u.endsWith("/video/init/") ? { status: 200, json: { error: { code: "spam_risk_too_many_posts", message: "x" } } } : undefined));
+  await processPublishJob(f.prisma as any, "job1").catch(() => undefined);
+  assert.equal(f.job.status, "FAILED");
+  assert.equal(f.job.phase, null);
+  assert.match(f.job.lastError, /spam_risk_too_many_posts/);
 });

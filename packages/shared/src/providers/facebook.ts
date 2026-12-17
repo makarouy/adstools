@@ -737,6 +737,32 @@ export async function findRecentPageVideo(
   return hit ? { id: hit.id } : null;
 }
 
+/**
+ * Find a Page post created after `sinceUnix` whose message equals `message`
+ * (trimmed). Used to resolve an unclear publish result instead of posting
+ * again. Native-scheduled posts live in /scheduled_posts, not the feed. An empty
+ * message can't be matched safely, so it always returns null.
+ */
+export async function findRecentPagePost(
+  pageId: string,
+  pageToken: string,
+  opts: { sinceUnix: number; message?: string; scheduled?: boolean },
+  version?: string,
+): Promise<{ id: string; permalink?: string; createdTime?: string } | null> {
+  const want = (opts.message ?? "").trim();
+  if (!want) return null;
+  const v = version ?? DEFAULT_VERSION;
+  const r = await graph<{ data?: { id: string; message?: string; created_time?: string; permalink_url?: string }[] }>(
+    "GET",
+    `${GRAPH(v)}/${pageId}/${opts.scheduled ? "scheduled_posts" : "published_posts"}`,
+    { fields: "id,message,created_time,permalink_url", since: opts.scheduled ? undefined : opts.sinceUnix, limit: 50 },
+    pageToken,
+  );
+  const hit = (r.data ?? []).find((x) => (x.message ?? "").trim() === want &&
+    (!x.created_time || Date.parse(x.created_time) / 1000 >= opts.sinceUnix));
+  return hit ? { id: hit.id, permalink: hit.permalink_url, createdTime: hit.created_time } : null;
+}
+
 /* ----------------------------- Insights ----------------------------- */
 
 /** Normalized engagement metrics for a published object. */

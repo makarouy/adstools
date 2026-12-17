@@ -168,6 +168,42 @@ Publishing is unchanged and still always `SELF_ONLY`; no restriction is bypassed
 
 Tests: `apps/api/test/tiktok-eligibility.test.ts` (7), `packages/shared/test/tiktok.test.ts` +2 (creator_info mapping, code-bearing errors), and the e2e step now covers TikTok too.
 
+### Phase 5 — Publishing reliability (done)
+
+Review of every adapter's failure paths:
+
+| Path | Before | Now |
+| --- | --- | --- |
+| Instagram (container → media_publish) | phase-aware, reconciles (pre-existing) | unchanged |
+| Facebook native video/reel | phase-aware, lookup + reconcile (pre-existing) | unchanged |
+| **Facebook feed post** (text, link, photos, carousel) | 5xx/network error after the request → BullMQ retry → **possible duplicate post** | `fb_post_started` stored before the request; an unclear result searches `/{page}/published_posts` (or `/scheduled_posts`) for the same message since the attempt; found → recorded, not posted again; else parked. Only a definitive 4xx resets the phase so a retry may post |
+| **YouTube** resumable upload | unclear byte upload → permanent FAILED ("check before retrying"); a manual retry could duplicate | `yt_upload_started` stored when the session opens (before bytes); unclear result → uploads playlist (`channels` contentDetails → `playlistItems`, 1 unit each) searched for the same title added since the attempt; found → recorded; else parked |
+| **TikTok** init → upload → poll | upload/poll errors and timeouts → permanent FAILED | `publish_id` stored as soon as init returns (`tt_publish_started`); any later error parks the job; re-runs only call `status/fetch` for that id (`PUBLISH_COMPLETE`/`SEND_TO_USER_INBOX` → recorded, `FAILED` → failed) |
+
+**Bounded waits.** "Not found" right after an unclear result can mean "not visible yet". A parked job becomes FAILED ("wasn't published; publishing again is safe") only after `FB_POST_RECONCILE_GRACE_MS` (15 min), `YT_RECONCILE_GRACE_MS` (2 h) or `TT_RECONCILE_GRACE_MS` (2 h, and only while TikTok still reports `PROCESSING_UPLOAD`). These are measured from the new `phase_at` column. A Facebook post with an empty message can't be matched, so it stays parked for a person to check.
+
+**Reconciliation.** The periodic reconciler now re-queues parked jobs for all four providers; it previously covered only Facebook and Instagram. Admin → Recheck on a Facebook post, YouTube or TikTok job queues the same worker status check (`CHECK_QUEUED`), so the API duplicates no provider logic. Errors during a parked job's status check (e.g. a token refresh failure) keep it parked instead of marking it FAILED.
+
+**Expired tokens.** Google and TikTok `invalid_grant` now mark the account EXPIRED, as Meta 190 already did. A new job for an EXPIRED/REVOKED account fails at once with "Reconnect", without calling the provider. A job whose publish may already have started still gets its status check.
+
+**Stuck jobs.** `recoverStuckJobs` runs every `PUBLISH_STUCK_SWEEP_MS` (5 min). It picks up PROCESSING/QUEUED jobs that haven't changed for `PUBLISH_STUCK_MS` (30 min, new `updated_at` column) and have no waiting, delayed or active BullMQ entry: a worker crash after BullMQ gave up on the stalled job, an API stop between saving and enqueueing, or Redis data loss.
+- If the publish may have started, the job is parked (`NEEDS_RECONCILIATION`) and gets a status check only.
+- Otherwise it is re-queued (`recover_<id>`) with its remaining delay.
+
+Every transition is conditional on the row being unchanged, so a worker that wakes up at the same time wins.
+
+Trade-off: a Facebook post recovered by lookup skips the first comment, since an earlier run may already have posted it.
+
+Migration `20261219090000_publish_job_recovery` is additive and idempotent: `phase_at` nullable; `updated_at NOT NULL DEFAULT CURRENT_TIMESTAMP`, so existing rows are backfilled; index `(status, updated_at)`. No existing data is changed.
+
+Tests (mocked providers, in-memory Prisma):
+- `apps/worker/test/publishing-facebook-post.test.ts`: 7.
+- YouTube worker tests: +6.
+- TikTok worker tests: +6.
+- `recoverStuckJobs`: +5.
+- API recheck routing: +1.
+- Two existing tests were updated: an interrupted YouTube/TikTok upload is now parked rather than permanently failed.
+
 ## Verification status
 
 The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.

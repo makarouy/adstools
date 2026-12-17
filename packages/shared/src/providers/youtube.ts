@@ -217,6 +217,9 @@ export async function getVideoStatuses(accessToken: string, videoIds: string[]):
 export type YouTubePrivacy = "public" | "unlisted" | "private";
 
 export interface YouTubeUploadInput {
+  /** Called after YouTube opens the upload session, right before bytes are sent.
+   * From this point a failure may still have created the video. */
+  onSessionStarted?: () => Promise<void>;
   accessToken: string;
   title: string;
   description?: string;
@@ -284,6 +287,7 @@ export async function publishVideo(input: YouTubeUploadInput): Promise<YouTubeUp
   }
   const sessionUrl = startRes.headers.get("location") || startRes.headers.get("Location");
   if (!sessionUrl) throw new YouTubeError("YouTube did not return a resumable upload URL.", startRes.status);
+  await input.onSessionStarted?.();
 
   // Step 2 — upload the bytes. A failure here is NOT auto-retried: the upload
   // may have partially/fully registered and YouTube has no container-style
@@ -317,6 +321,48 @@ export async function publishVideo(input: YouTubeUploadInput): Promise<YouTubeUp
     throw e;
   }
   return { providerPostId: putBody.id, permalink: `https://www.youtube.com/watch?v=${putBody.id}` };
+}
+
+/** True when an upload error leaves it unclear whether the video was created. */
+export function isAmbiguousUploadError(err: unknown): boolean {
+  if (!(err instanceof YouTubeError)) return true; // network/abort around the upload
+  return err.reason === "uploadInterrupted" || err.httpStatus === undefined || err.httpStatus >= 500;
+}
+
+/**
+ * Find a video in the channel's uploads playlist added after `since` with this
+ * exact title — resolves an unclear upload instead of uploading again.
+ * playlistItems.list costs 1 quota unit (search.list would cost 100).
+ */
+export async function findRecentUpload(
+  accessToken: string,
+  opts: { since: Date; title: string },
+): Promise<{ id: string } | null> {
+  const ch = new URL(`${API}/channels`);
+  ch.searchParams.set("part", "contentDetails");
+  ch.searchParams.set("mine", "true");
+  const chRes = await fetch(ch, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const chBody = (await chRes.json().catch(() => null)) as
+    | ({ items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] } & GoogleErrBody)
+    | null;
+  if (!chRes.ok || !chBody || chBody.error) throw toError(chBody as GoogleErrBody | null, chRes.status);
+  const uploads = chBody.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploads) return null;
+  const pl = new URL(`${API}/playlistItems`);
+  pl.searchParams.set("part", "snippet,contentDetails");
+  pl.searchParams.set("playlistId", uploads);
+  pl.searchParams.set("maxResults", "25");
+  const plRes = await fetch(pl, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const plBody = (await plRes.json().catch(() => null)) as
+    | ({ items?: { snippet?: { title?: string; publishedAt?: string }; contentDetails?: { videoId?: string } }[] } & GoogleErrBody)
+    | null;
+  if (!plRes.ok || !plBody || plBody.error) throw toError(plBody as GoogleErrBody | null, plRes.status);
+  const want = opts.title.trim();
+  const hit = (plBody.items ?? []).find((i) =>
+    (i.snippet?.title ?? "").trim() === want &&
+    !!i.contentDetails?.videoId &&
+    (!i.snippet?.publishedAt || Date.parse(i.snippet.publishedAt) >= opts.since.getTime()));
+  return hit?.contentDetails?.videoId ? { id: hit.contentDetails.videoId } : null;
 }
 
 /** True for a streaming body (web ReadableStream or Node stream), which Node's

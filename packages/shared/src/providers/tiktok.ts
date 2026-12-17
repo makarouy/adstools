@@ -186,6 +186,9 @@ export async function queryCreatorPostingInfo(accessToken: string): Promise<TikT
 export type TikTokPrivacy = "SELF_ONLY" | "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR";
 
 export interface TikTokPublishInput {
+  /** Called with TikTok's publish_id right after init, before bytes are sent.
+   * Persist it: from here on the post may complete even if this call fails. */
+  onInit?: (publishId: string) => Promise<void>;
   accessToken: string;
   title?: string;
   privacy?: TikTokPrivacy;
@@ -233,6 +236,7 @@ export async function publishVideo(input: TikTokPublishInput): Promise<TikTokPub
     200,
   );
   if (!init.publish_id || !init.upload_url) throw new TikTokError("TikTok did not return an upload URL.", 200, "no_upload_url");
+  await input.onInit?.(init.publish_id);
 
   // Step 2 — upload the bytes (single chunk). Non-retryable on failure.
   try {
@@ -265,17 +269,10 @@ export async function publishVideo(input: TikTokPublishInput): Promise<TikTokPub
   const interval = input.pollIntervalMs ?? 3000;
   const attempts = input.pollMaxAttempts ?? 20;
   for (let i = 0; i < attempts; i++) {
-    const st = checkError(
-      await postJson<{ status?: string; fail_reason?: string; publicaly_available_post_id?: string[] }>(
-        "/post/publish/status/fetch/", token, { publish_id: init.publish_id },
-      ),
-      200,
-    );
-    if (st.status === "PUBLISH_COMPLETE" || st.status === "SEND_TO_USER_INBOX") {
-      return { providerPostId: init.publish_id, postId: st.publicaly_available_post_id?.[0] };
-    }
-    if (st.status === "FAILED") {
-      const e = new TikTokError(`TikTok rejected the post: ${st.fail_reason ?? "unknown"}.`, 200, "publish_failed");
+    const st = await getPublishStatus(token, init.publish_id);
+    if (st.state === "complete") return { providerPostId: init.publish_id, postId: st.postId };
+    if (st.state === "failed") {
+      const e = new TikTokError(`TikTok rejected the post: ${st.failReason ?? "unknown"}.`, 200, "publish_failed");
       e.retryable = false;
       throw e;
     }
@@ -285,6 +282,32 @@ export async function publishVideo(input: TikTokPublishInput): Promise<TikTokPub
   const e = new TikTokError("TikTok is still processing the upload. Check your TikTok before retrying.", 200, "processing_timeout");
   e.retryable = false;
   throw e;
+}
+
+export interface TikTokPublishStatus {
+  /** complete = PUBLISH_COMPLETE or SEND_TO_USER_INBOX; failed = FAILED; processing = anything else. */
+  state: "complete" | "failed" | "processing";
+  raw: string;
+  failReason?: string;
+  postId?: string;
+}
+
+/** POST /v2/post/publish/status/fetch/ for one publish_id. */
+export async function getPublishStatus(accessToken: string, publishId: string): Promise<TikTokPublishStatus> {
+  const st = checkError(
+    await postJson<{ status?: string; fail_reason?: string; publicaly_available_post_id?: (string | number)[] }>(
+      "/post/publish/status/fetch/", accessToken, { publish_id: publishId },
+    ),
+    200,
+  );
+  const raw = st.status ?? "UNKNOWN";
+  const postId = st.publicaly_available_post_id?.[0];
+  return {
+    state: raw === "PUBLISH_COMPLETE" || raw === "SEND_TO_USER_INBOX" ? "complete" : raw === "FAILED" ? "failed" : "processing",
+    raw,
+    failReason: st.fail_reason,
+    postId: postId != null ? String(postId) : undefined,
+  };
 }
 
 function isStream(body: BodyInit): boolean {

@@ -47,6 +47,21 @@ export class QueueService implements OnModuleDestroy {
     await this.enqueuePublish(data, opts);
   }
 
+  /**
+   * Ask the worker to re-check a parked job. The processor resumes from the
+   * job's stored phase and only asks the provider for status — it never sends
+   * the post again. A stable id dedupes repeated clicks and the worker's own
+   * periodic pass.
+   */
+  async enqueueReconcile(publishJobId: string): Promise<void> {
+    await this.publishing.add("publish", { publishJobId }, {
+      jobId: `reconcile_${publishJobId}`,
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
+  }
+
   /** Remove a delayed/queued publish job (cancel). No-op if already gone. */
   async cancelPublish(idempotencyKey: string): Promise<void> {
     await this.publishing.remove(idempotencyKey).catch(() => {
