@@ -112,6 +112,7 @@ export default function CreatePage() {
           await api.createPost(auth.workspace!, {
             kind: "video",
             socialProfileIds: [...selected],
+            targetKinds: Object.fromEntries(selectedProfiles.filter((p) => targetKinds[p.id] && targetKinds[p.id] !== "video").map((p) => [p.id, targetKinds[p.id]])),
             caption: caption || undefined,
             title: title || undefined,
             mediaAssetIds: [m.assetId],
