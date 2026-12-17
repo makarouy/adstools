@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@socialflow/database";
+import type { Prisma, PrismaClient } from "@socialflow/database";
 import { decryptSecret, encryptSecret, facebook, instagram, youtube, tiktok, providerSchedulesNatively, successTargetStatus } from "@socialflow/shared";
 import { s3PublicUrl } from "../media-url";
 import { setting } from "../settings";
@@ -349,7 +349,7 @@ export async function processPublishJob(
           // an unknown real time, so it stays null (never fabricated); so does a
           // Facebook native-scheduled post that hasn't gone live yet.
           publishedAt: out.recovered || nativeScheduled ? null : new Date(),
-          responseMetadata: Object.keys(metadata).length ? metadata : undefined,
+          responseMetadata: Object.keys(metadata).length ? (metadata as Prisma.InputJsonValue) : undefined,
         },
       }),
       prisma.publishJob.update({

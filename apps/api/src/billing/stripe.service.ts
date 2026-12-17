@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import Stripe from "stripe";
+import type { Prisma } from "@socialflow/database";
 import { PLAN_CATALOG } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
@@ -117,7 +118,7 @@ export class StripeService {
     if (seen?.processedAt) return;
     await this.prisma.webhookEvent.upsert({
       where: { provider_eventId: { provider: "stripe", eventId: event.id } },
-      create: { provider: "stripe", eventId: event.id, eventType: event.type, payload: event as unknown as object },
+      create: { provider: "stripe", eventId: event.id, eventType: event.type, payload: event as unknown as Prisma.InputJsonValue },
       update: {},
     });
 
