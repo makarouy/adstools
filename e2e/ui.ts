@@ -12,9 +12,11 @@ const BASE = (process.env.E2E_BASE ?? "http://adstools.test").replace(/\/$/, "")
 const EMAIL = process.env.E2E_ADMIN_EMAIL ?? "e2e-admin@example.com";
 const PASSWORD = "E2e-password-123!";
 
+function expectUi(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
+
 const PAGES = [
   "/dashboard", "/dashboard/create", "/dashboard/import", "/dashboard/calendar", "/dashboard/carousel", "/dashboard/media",
-  "/dashboard/posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/accounts",
+  "/dashboard/posts", "/dashboard/scheduled", "/dashboard/page-posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/accounts",
   "/dashboard/members", "/dashboard/billing", "/dashboard/security", "/admin",
 ];
 
@@ -158,20 +160,26 @@ async function main() {
     const mp4 = readFileSync(join(__dirname, "fixtures", "sample.mp4"));
     await page.goto(`${BASE}/dashboard/create`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("radio", { name: "Video", exact: true }).click();
+    await page.getByRole("radio", { name: "Videos", exact: true }).click();
     await page.locator('input[type="file"]').setInputFiles([
       { name: "clip-one.mp4", mimeType: "video/mp4", buffer: mp4 },
       { name: "clip-two.mp4", mimeType: "video/mp4", buffer: mp4 },
     ]);
-    for (let i = 0; i < 60 && (await ready.count()) < 2; i++) await page.waitForTimeout(1000);
-    await page.getByText("Separate video posts").waitFor({ timeout: 10_000 });
-    await page.getByLabel(/E2E Page/).check();
-    await page.getByRole("button", { name: "Create 2 video posts" }).click();
+    // Each video becomes its own post block, marked Ready once uploaded.
+    const readyBlocks = page.locator(".block .pill.success");
+    for (let i = 0; i < 60 && (await readyBlocks.count()) < 2; i++) await page.waitForTimeout(1000);
+    expectUi((await readyBlocks.count()) === 2, `${await readyBlocks.count()} of 2 video blocks ready`);
+    await page.getByLabel("E2E Page", { exact: true }).check();
+    await page.getByText(/2\s*posts\s*×\s*1\s*Page/).waitFor({ timeout: 5_000 }).catch(() => undefined);
+    await page.getByRole("button", { name: "Post now" }).click();
     // E2E Page has no token, so its last permission check failed: the composer warns first,
     // and only a second, explicit click submits anyway.
     await page.getByText(/The last permission check found problems for E2E Page/).waitFor({ timeout: 10_000 });
-    await page.getByRole("button", { name: "Create 2 video posts" }).click();
-    await page.getByText("Created 2 separate video posts.").waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Post now" }).click();
+    await page.getByText(/Sent 2 posts to 1 Page/).waitFor({ timeout: 20_000 });
+    // Both posts show up in Posts with a per-Page result.
+    await page.goto(`${BASE}/dashboard/posts`);
+    await page.getByText("E2E Page").first().waitFor({ timeout: 10_000 });
     console.log("  ok   Create post: 2 videos → 2 separate video posts");
   } catch (e) {
     problems.push({ page: current, what: `multiple video posts: ${(e as Error).message.split("\n")[0]}` });

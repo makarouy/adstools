@@ -11,6 +11,7 @@ import {
   IsUrl,
   IsUUID,
   MaxLength,
+  Max,
   Min,
   ValidateNested,
 } from "class-validator";
@@ -81,6 +82,10 @@ export class CreatePostDto {
 
   @IsOptional() @IsBoolean()
   draft?: boolean;
+
+  /** Publish-now posts only: wait this many seconds before sending (spaces out a batch). Server-side delay. */
+  @IsOptional() @IsInt() @Min(0) @Max(3600)
+  startDelaySeconds?: number;
 }
 
 /** Fields that can change on a draft or a not-yet-sent scheduled post. */

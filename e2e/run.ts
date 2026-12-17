@@ -92,7 +92,7 @@ async function main() {
     return (await r.json()).status;
   });
   for (const page of ["/", "/login", "/dashboard", "/dashboard/accounts", "/dashboard/create", "/dashboard/calendar",
-    "/dashboard/media", "/dashboard/posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/members",
+    "/dashboard/media", "/dashboard/posts", "/dashboard/scheduled", "/dashboard/page-posts", "/dashboard/analytics", "/dashboard/reply", "/dashboard/members",
     "/dashboard/billing", "/dashboard/carousel", "/dashboard/security", "/admin", "/invite",
     "/verify-email", "/reset-password"]) {
     await step(`web page ${page}`, async () => {

@@ -30,7 +30,7 @@ export default function ReplyPage() {
   }, [router]);
 
   async function refresh() {
-    const accts = await api.listAccounts(auth.workspace!);
+    const accts = await api.listVisibleAccounts(auth.workspace!);
     const ps = accts.flatMap((a: Account) => a.profiles.map((p) => ({ id: p.id, name: p.name })));
     setProfiles(ps);
     if (ps[0] && !profileId) setProfileId(ps[0].id);

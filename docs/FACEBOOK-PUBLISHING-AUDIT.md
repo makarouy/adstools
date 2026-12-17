@@ -102,3 +102,20 @@ Status: **`FACEBOOK_ORGANIC_MIXED_MEDIA_CAROUSEL_UNSUPPORTED`**.
    media failed.
 4. Store API version + method on each result; media replace + server pagination.
 5. Tests for each, docs, CI.
+
+## 5. Delivered (2026-12-18)
+
+* **Flow modelled on tube2post** (the owner's reference): the Overview is a "Post to Pages" launcher; Create post is
+  Add media (URLs / Upload / Recent) → **1. Posts** (one block per video/Reel/Story, own caption and title, drag to
+  reorder) → **2. Destination Pages** (search, Select all) → bar with *posts × Pages*, delay between posts, Schedule,
+  **Post now**. Facebook-style preview of the first post.
+* **Delay between posts** is a server-side queue delay (`startDelaySeconds`, max 1 h), not a browser timer.
+* **Facebook-only navigation** (Facebook · Tools · Settings). `lib/platforms.ts` decides which platforms the screens show;
+  the API, data and tests still cover Instagram, YouTube and TikTok.
+* **Pages**: Page picture (Facebook's public `/{page-id}/picture`), Page ID, health, permissions, refresh, disconnect, remove.
+* **Posts** and **Scheduled**: search, Page / type / status / date filters, paging; each Page's result with Facebook post
+  ID and link, error, attempts; Edit (drafts and not-yet-sent scheduled posts), Publish draft, Cancel, Duplicate,
+  **Retry failed Pages** (never one whose publish may have reached Facebook). The provider-side list moved to *Page posts*.
+* Tests: shared 147, worker 136, API 136 (4 new posts-management tests, 1 batch-delay test); e2e create step updated.
+
+Still open from the spec: in-app notifications; media replace and server-side media paging; custom video thumbnails.

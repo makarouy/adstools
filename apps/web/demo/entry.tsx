@@ -21,6 +21,8 @@ import ImportLinks from "../app/dashboard/import/page";
 import Media from "../app/dashboard/media/page";
 import Members from "../app/dashboard/members/page";
 import Posts from "../app/dashboard/posts/page";
+import PagePosts from "../app/dashboard/page-posts/page";
+import Scheduled from "../app/dashboard/scheduled/page";
 import Reply from "../app/dashboard/reply/page";
 import Security from "../app/dashboard/security/page";
 import Admin from "../app/admin/page";
@@ -29,7 +31,7 @@ const PAGES: Record<string, ComponentType> = {
   "/": Home, "/login": Login, "/invite": Invite, "/reset-password": ResetPassword, "/verify-email": VerifyEmail, "/confirm-account-removal": ConfirmAccountRemoval,
   "/dashboard": Overview, "/dashboard/accounts": Accounts, "/dashboard/analytics": Analytics, "/dashboard/billing": Billing,
   "/dashboard/calendar": Calendar, "/dashboard/carousel": Carousel, "/dashboard/create": Create, "/dashboard/import": ImportLinks,
-  "/dashboard/media": Media, "/dashboard/members": Members, "/dashboard/posts": Posts, "/dashboard/reply": Reply,
+  "/dashboard/media": Media, "/dashboard/members": Members, "/dashboard/posts": Posts, "/dashboard/page-posts": PagePosts, "/dashboard/scheduled": Scheduled, "/dashboard/reply": Reply,
   "/dashboard/security": Security, "/admin": Admin,
 };
 const ROUTES = Object.keys(PAGES);

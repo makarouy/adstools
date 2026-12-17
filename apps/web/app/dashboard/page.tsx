@@ -15,11 +15,22 @@ const PLATFORM: Record<string, { bg: string; letter: string; name: string }> = {
   YOUTUBE: { bg: "#ff0033", letter: "▶", name: "YouTube" },
   TIKTOK: { bg: "#111", letter: "♪", name: "TikTok" },
 };
-const QUICK = [
-  { href: "/dashboard/create", icon: "create", color: FEATURE_COLOR.create, title: "Create a post", hint: "Text, photos, video or reel — publish now or schedule." },
-  { href: "/dashboard/import", icon: "import", color: FEATURE_COLOR.import, title: "Import from links", hint: "Paste YouTube, Facebook, Drive or Dropbox links." },
-  { href: "/dashboard/carousel", icon: "carousel", color: FEATURE_COLOR.carousel, title: "Carousel with buttons", hint: "Swipeable cards with Follow or Like Page." },
-  { href: "/dashboard/calendar", icon: "calendar", color: FEATURE_COLOR.calendar, title: "Plan the week", hint: "See what's scheduled and drag to move it." },
+/** Post types, like a launcher: each opens Create post on that type. */
+const POST_TILES = [
+  { type: "text", icon: "posts", title: "Text, Link", hint: "Words, link preview, button" },
+  { type: "photos", icon: "media", title: "Photos", hint: "1–10 photos in one post" },
+  { type: "video", icon: "carousel", title: "Videos", hint: "Each video its own post" },
+  { type: "reel", icon: "import", title: "Reels", hint: "Vertical videos" },
+  { type: "story", icon: "scheduled", title: "Stories", hint: "24-hour photo or video" },
+  { type: "photo_carousel", icon: "overview", title: "Photo Carousel", hint: "2–10 swipeable photos" },
+  { type: "link_carousel", icon: "pageposts", title: "Link Carousel", hint: "Cards with links" },
+  { href: "/dashboard/carousel", icon: "carousel", title: "Video Carousel", hint: "Video + photo, Follow button" },
+];
+const TOOLS = [
+  { href: "/dashboard/import", icon: "import", color: FEATURE_COLOR.import, title: "Import from links", hint: "YouTube, Facebook, Drive, Dropbox" },
+  { href: "/dashboard/scheduled", icon: "scheduled", color: FEATURE_COLOR.scheduled, title: "Scheduled posts", hint: "What goes live next" },
+  { href: "/dashboard/page-posts", icon: "pageposts", color: FEATURE_COLOR["page-posts"], title: "Delete posts", hint: "Remove posts from your Pages" },
+  { href: "/dashboard/reply", icon: "reply", color: FEATURE_COLOR.reply, title: "Auto reply comments", hint: "Answer comments for you" },
 ];
 
 function greeting() {
@@ -39,7 +50,7 @@ export default function Dashboard() {
     if (!auth.access || !auth.workspace) { router.push("/login"); return; }
     const ws = auth.workspace;
     const now = Math.floor(Date.now() / 1000);
-    api.listAccounts(ws).then(setAccounts).catch(() => setAccounts([]));
+    api.listVisibleAccounts(ws).then(setAccounts).catch(() => setAccounts([]));
     api.listPosts(ws).then(setPosts).catch(() => setPosts([]));
     api.calendar(ws, now, now + 14 * 86400).then((r) => setUpcoming(r.items.filter((i) => i.scheduled).sort((a, b) => a.scheduledFor - b.scheduledFor))).catch(() => setUpcoming([]));
     api.listMedia(ws).then((m) => setMediaCount(m.length)).catch(() => undefined);
@@ -71,12 +82,23 @@ export default function Dashboard() {
       <div className="hello">
         <div>
           <h1>{greeting()}{name ? `, ${name}` : ""}</h1>
-          <p>Here's what's happening across your pages today.</p>
+          <p>Pick a post type to start, or check how your Pages are doing.</p>
         </div>
       </div>
 
-      <div className="quick">
-        {QUICK.map((q) => (
+      <h2 className="section-title">Post to Pages</h2>
+      <div className="quick post-grid">
+        {POST_TILES.map((q) => (
+          <a key={q.title} href={q.href ?? `/dashboard/create?type=${q.type}`} className="post-tile">
+            <span className="q-icon"><Icon name={q.icon} size={20} /></span>
+            <strong>{q.title}</strong>
+            <span className="q-hint">{q.hint}</span>
+          </a>
+        ))}
+      </div>
+      <h2 className="section-title">More tools</h2>
+      <div className="quick tools">
+        {TOOLS.map((q) => (
           <a key={q.href} href={q.href} style={{ ["--c" as string]: q.color }}>
             <span className="q-icon"><Icon name={q.icon} size={20} /></span>
             <strong>{q.title}</strong>
@@ -122,7 +144,7 @@ export default function Dashboard() {
           </section>
 
           <section className="panel">
-            <div className="panel-head"><h2>Recent posts</h2><a href="/dashboard/posts">Manage posts →</a></div>
+            <div className="panel-head"><h2>Recent posts</h2><a href="/dashboard/posts">All posts →</a></div>
             {posts === null ? <p className="muted" style={{ padding: "14px 18px", margin: 0 }}>Loading…</p>
               : list.length === 0 ? <p className="muted" style={{ padding: "14px 18px", margin: 0 }}>No posts yet. <a href="/dashboard/create">Create your first post</a>.</p>
                 : (

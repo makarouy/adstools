@@ -223,9 +223,13 @@ export class PublishingService {
         );
         for (const target of created.targets) {
           const provider = providerByProfile.get(target.socialProfileId) ?? "";
+          // Scheduled: the provider (Facebook, YouTube) or the worker holds it. Publish now with a
+          // batch delay: the queue holds it for startDelaySeconds — never the browser.
           const delayUntil = needsWorkerDelay(provider, dto.scheduledAt)
             ? new Date(dto.scheduledAt! * 1000)
-            : null;
+            : !dto.scheduledAt && dto.startDelaySeconds
+              ? new Date(Date.now() + dto.startDelaySeconds * 1000)
+              : null;
           await tx.publishJob.create({
             data: {
               postTargetId: target.id,

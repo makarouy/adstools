@@ -1,4 +1,5 @@
 "use client";
+import { isVisibleProvider } from "./platforms";
 
 // Browser API client. Tokens live in localStorage for this foundation; move to
 // httpOnly cookies before production (noted in the README security checklist).
@@ -190,8 +191,10 @@ export const api = {
     }),
   listAccounts: (ws: string) =>
     request<
-      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "access_expired_refreshable" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null; eligibility: { canPublish: boolean | null; checkedAt: string | null; problems: string[] } | null }[] }[]
+      { id: string; provider: string; displayName: string; status: string; health: "connected" | "inactive" | "credentials_missing" | "expired" | "access_expired_refreshable" | "expiring_soon" | "expiry_unknown" | "no_profiles"; tokenExpiresAt: string | null; profiles: { id: string; name: string; type: string | null; providerProfileId?: string; eligibility: { canPublish: boolean | null; checkedAt: string | null; problems: string[] } | null }[] }[]
     >(`/social/workspaces/${ws}/accounts`),
+  /** What the screens list: only the platforms shown in this app (lib/platforms.ts). */
+  listVisibleAccounts: (ws: string) => api.listAccounts(ws).then((list) => list.filter((a) => isVisibleProvider(a.provider))),
   connectFacebook: (ws: string) =>
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/facebook/connect`, {
       method: "POST",
@@ -295,10 +298,20 @@ export const api = {
   plans: () => request<{ code: string; name: string; priceCents: number; interval: string; features: { key: string; limit: number | null }[] }[]>(`/billing/plans`),
   checkout: (ws: string, planCode: string) =>
     request<{ url: string }>(`/billing/workspaces/${ws}/checkout`, { method: "POST", body: JSON.stringify({ planCode }) }).catch((e) => { throw e; }),
-  listPosts: (ws: string) =>
-    request<{ id: string; status: string; caption: string | null; targetCount: number; createdAt: string }[]>(
-      `/workspaces/${ws}/posts`,
-    ),
+  /** Filters: q, profileId, kind, status (comma list), from/to (unix s), before (ISO), limit. */
+  listPosts: (ws: string, filter: Record<string, string | number | undefined> = {}) => {
+    const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+    return request<PostView[]>(`/workspaces/${ws}/posts${q.size ? `?${q}` : ""}`);
+  },
+  getPost: (ws: string, id: string) => request<PostView>(`/workspaces/${ws}/posts/${id}`),
+  updatePost: (ws: string, id: string, data: { caption?: string; link?: string | null; title?: string | null; firstComment?: string | null }) =>
+    request<PostView>(`/workspaces/${ws}/posts/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  publishDraft: (ws: string, id: string, scheduledAt?: number) =>
+    request<{ id: string; status: string }>(`/workspaces/${ws}/posts/${id}/publish`, { method: "POST", body: JSON.stringify(scheduledAt ? { scheduledAt } : {}) }),
+  duplicatePost: (ws: string, id: string) =>
+    request<{ id: string; status: string }>(`/workspaces/${ws}/posts/${id}/duplicate`, { method: "POST" }),
+  retryPost: (ws: string, id: string) =>
+    request<{ id: string; retried: number }>(`/workspaces/${ws}/posts/${id}/retry`, { method: "POST" }),
   // calendar
   calendar: (ws: string, from: number, to: number) =>
     request<{
@@ -421,3 +434,14 @@ export interface AdCreationView {
   adsManagerUrl: string | null; createdAt: string;
   mode: "ad" | "page_post"; postId: string | null; postUrl: string | null;
 }
+
+/** One post as the Posts list and detail show it: every Page has its own result. */
+export type PostView = {
+  id: string; status: string; caption: string | null; kind: string | null; link: string | null; title: string | null; firstComment: string | null;
+  scheduledAt: number | null; createdAt: string; updatedAt: string; targetCount: number; mediaCount: number;
+  canEdit: boolean; canCancel: boolean; canPublish: boolean; canRetry: boolean;
+  targets: {
+    id: string; profileId: string; profile: string; provider: string; status: string; jobStatus: string | null; error: string | null; attempts: number;
+    providerPostId: string | null; permalink: string | null; publishedAt: string | null; canRetry: boolean; needsReconciliation: boolean;
+  }[];
+};

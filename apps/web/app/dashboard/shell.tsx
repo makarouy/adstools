@@ -12,6 +12,9 @@ const I: Record<string, string> = {
   carousel: "M7 5h10v14H7zM3 7v10M21 7v10",
   media: "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5a1.5 1.5 0 1 0 0-.01",
   posts: "M4 6h16M4 12h16M4 18h10",
+  scheduled: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  pageposts: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h5",
+  pages: "M15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9zM15 3v6h6M7 13h10M7 17h6",
   analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   reply: "M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z",
   accounts: "M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8",
@@ -43,25 +46,28 @@ type Link = { label: string; href: string; icon: string; hint: string };
 /** Each feature has its own colour: menu icon, active item, page badge and page glow. */
 export const FEATURE_COLOR: Record<string, string> = {
   overview: "#6366f1", create: "#2563eb", import: "#059669", carousel: "#ea580c", calendar: "#7c3aed",
-  media: "#0891b2", posts: "#64748b", analytics: "#d97706", reply: "#db2777",
+  media: "#0891b2", posts: "#0f766e", scheduled: "#9333ea", "page-posts": "#64748b", analytics: "#d97706", reply: "#db2777",
   accounts: "#1877f2", members: "#0d9488", billing: "#65a30d", security: "#e11d48", admin: "#475569",
 };
+/** Facebook-only menu (owner's decision); other platforms are hidden, not deleted. */
 const SECTIONS: { label: string; links: Link[] }[] = [
-  { label: "Publish", links: [
-    { label: "Overview", href: "/dashboard", icon: "overview", hint: "Your workspace at a glance" },
-    { label: "Create post", href: "/dashboard/create", icon: "create", hint: "Write, add media, publish or schedule" },
-    { label: "Import from links", href: "/dashboard/import", icon: "import", hint: "Bring in videos from YouTube, Facebook, Drive…" },
-    { label: "Carousel", href: "/dashboard/carousel", icon: "carousel", hint: "Swipeable posts, with Follow / Like Page buttons" },
-    { label: "Calendar", href: "/dashboard/calendar", icon: "calendar", hint: "See and move scheduled posts" },
-  ] },
-  { label: "Library & insights", links: [
+  { label: "Facebook", links: [
+    { label: "Overview", href: "/dashboard", icon: "overview", hint: "Post types and your workspace at a glance" },
+    { label: "Pages", href: "/dashboard/accounts", icon: "accounts", hint: "Connect Facebook and manage your Pages" },
+    { label: "Create post", href: "/dashboard/create", icon: "create", hint: "Add media, pick Pages, post or schedule" },
     { label: "Media library", href: "/dashboard/media", icon: "media", hint: "All your photos and videos" },
-    { label: "Manage posts", href: "/dashboard/posts", icon: "posts", hint: "Posts already on your Pages" },
+    { label: "Posts", href: "/dashboard/posts", icon: "posts", hint: "Every post and each Page's result" },
+    { label: "Scheduled", href: "/dashboard/scheduled", icon: "scheduled", hint: "Posts waiting for their time" },
+    { label: "Calendar", href: "/dashboard/calendar", icon: "calendar", hint: "See and move scheduled posts" },
     { label: "Analytics", href: "/dashboard/analytics", icon: "analytics", hint: "Reach, engagement and trends" },
-    { label: "Auto-reply", href: "/dashboard/reply", icon: "reply", hint: "Answer comments automatically" },
   ] },
-  { label: "Workspace", links: [
-    { label: "Social accounts", href: "/dashboard/accounts", icon: "accounts", hint: "Connect Facebook, Instagram, YouTube, TikTok" },
+  { label: "Tools", links: [
+    { label: "Import from links", href: "/dashboard/import", icon: "import", hint: "Bring in videos from YouTube, Facebook, Drive…" },
+    { label: "Video carousel", href: "/dashboard/carousel", icon: "carousel", hint: "Video + photo cards, Follow / Like Page buttons" },
+    { label: "Auto-reply", href: "/dashboard/reply", icon: "reply", hint: "Answer comments automatically" },
+    { label: "Page posts", href: "/dashboard/page-posts", icon: "pageposts", hint: "Posts already on your Pages, from Facebook" },
+  ] },
+  { label: "Settings", links: [
     { label: "Members", href: "/dashboard/members", icon: "members", hint: "Invite your team" },
     { label: "Billing", href: "/dashboard/billing", icon: "billing", hint: "Plan and payments" },
     { label: "Account & security", href: "/dashboard/security", icon: "security", hint: "Password and two-step sign-in" },

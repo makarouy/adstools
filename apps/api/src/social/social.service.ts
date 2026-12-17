@@ -997,6 +997,8 @@ export class SocialService {
             id: p.id,
             name: p.name,
             type: p.profileType,
+            /** The Facebook Page ID (or Instagram / YouTube / TikTok id). Public; never a token. */
+            providerProfileId: p.providerProfileId,
             eligibility: e ? { canPublish: e.canPublish ?? null, checkedAt: e.checkedAt ?? null, problems: e.problems ?? [] } : null,
           };
         }),

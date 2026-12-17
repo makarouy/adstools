@@ -140,3 +140,16 @@ test("publishDraft: Instagram immediate → enqueued now, status PENDING", async
   assert.equal(h.enqueued[0]!.delayMs, 0);
   assert.equal(h.get().postStatus, "PENDING");
 });
+
+test("createPost: batch delay holds a publish-now post in the queue (server side), ignored when scheduled", async () => {
+  const h = makeService("FACEBOOK");
+  const before = Date.now();
+  await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], startDelaySeconds: 30 } as any);
+  const at = (h.createdJobs[0].scheduledAt as Date).getTime();
+  assert.ok(at >= before + 29_000 && at <= Date.now() + 31_000, "job starts ~30 s later");
+  assert.ok(h.enqueued[0]!.delayMs! > 25_000, "BullMQ delay, not a browser timer");
+
+  const s = makeService("FACEBOOK");
+  await s.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], scheduledAt: NOW() + 3600, startDelaySeconds: 30 } as any);
+  assert.equal(s.createdJobs[0].scheduledAt, null, "Facebook's native schedule wins; no extra delay");
+});

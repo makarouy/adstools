@@ -1,484 +1,412 @@
 "use client";
 
-import { useEffect, useState } from "react";
+/**
+ * Create post — one flow for every Facebook post type:
+ *   Add media → 1. Posts (one block per post) → 2. Destination Pages → Post now / Schedule.
+ * Every block becomes its own post on every selected Page; each Page gets an
+ * independent result (see Posts). Delays between posts are held by the server
+ * queue, not by this page.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
-import { Shell } from "../shell";
-import { AddMedia, mediaBusy, mediaDetails, readyIds, type MediaItem } from "../add-media";
+import { Shell, Icon } from "../shell";
+import { PageHeader, Panel, EmptyState } from "../ui";
+import { AddMedia, mediaBusy, mediaDetails, type MediaItem } from "../add-media";
 
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
-const KINDS = ["text", "photos", "video", "reel", "story", "carousel"] as const;
-type Kind = (typeof KINDS)[number];
-const KIND_LABEL: Record<Kind, string> = {
-  text: "Text / link",
-  photos: "Photos",
-  video: "Video",
-  reel: "Reel",
-  story: "Story",
-  carousel: "Carousel",
-};
-const CTAS = ["", "LEARN_MORE", "SHOP_NOW", "SIGN_UP", "CONTACT_US", "BOOK_TRAVEL", "DOWNLOAD"];
+type Page = { id: string; name: string; account: string; canPublish: boolean | null; problem?: string };
+
+const POST_TYPES = [
+  { id: "text", label: "Text, Link", hint: "Words, a link preview and an optional button" },
+  { id: "photos", label: "Photos", hint: "One post with 1–10 photos" },
+  { id: "video", label: "Videos", hint: "Each video becomes its own post" },
+  { id: "reel", label: "Reels", hint: "Vertical videos, each its own Reel" },
+  { id: "story", label: "Stories", hint: "Photo or video, published right away" },
+  { id: "photo_carousel", label: "Photo Carousel", hint: "2–10 photos in one swipeable post" },
+  { id: "link_carousel", label: "Link Carousel", hint: "Cards with image, title and link" },
+] as const;
+type TypeId = (typeof POST_TYPES)[number]["id"];
+
+const CTAS = [["", "No button"], ["LEARN_MORE", "Learn more"], ["SHOP_NOW", "Shop now"], ["SIGN_UP", "Sign up"], ["CONTACT_US", "Contact us"], ["BOOK_TRAVEL", "Book now"], ["DOWNLOAD", "Download"]] as const;
+const DELAYS = [0, 5, 10, 15, 30, 60, 120, 300];
 type Card = { link: string; picture: string; title: string };
+type Block = { key: string; media: MediaItem[]; caption: string; title: string };
+
+/** Blocks = separate posts. Video, Reel and Story: one per file; the rest: one post. */
+const perFile = (t: TypeId) => t === "video" || t === "reel" || t === "story";
+const kindOf = (t: TypeId) => (t === "photo_carousel" || t === "link_carousel" ? "carousel" : t);
+const accepts = (t: TypeId) => (t === "video" || t === "reel" ? "video" : t === "story" ? "both" : "image") as "video" | "image" | "both";
 
 export default function CreatePage() {
   const router = useRouter();
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [kind, setKind] = useState<Kind>("text");
-  const [targetKinds, setTargetKinds] = useState<Record<string, Kind>>({});
-  const [carouselMode, setCarouselMode] = useState<"media" | "link">("media");
-  const [caption, setCaption] = useState("");
-  const [title, setTitle] = useState("");
-  const [youtubePrivacy, setYoutubePrivacy] = useState<"public" | "unlisted" | "private">("public");
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [type, setType] = useState<TypeId>("video");
+  const [media, setMedia] = useState<MediaItem[]>([]);
+  const [order, setOrder] = useState<string[]>([]); // block order by media key
+  const [captions, setCaptions] = useState<Record<string, string>>({});
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [sharedCaption, setSharedCaption] = useState("");
   const [link, setLink] = useState("");
   const [cta, setCta] = useState("");
   const [firstComment, setFirstComment] = useState("");
-  const [media, setMedia] = useState<MediaItem[]>([]);
-  // Per-video publish time when several videos become separate posts ("" = use the main setting).
-  const [videoTimes, setVideoTimes] = useState<Record<string, string>>({});
-  const [cards, setCards] = useState<Card[]>([
-    { link: "", picture: "", title: "" },
-    { link: "", picture: "", title: "" },
-  ]);
+  const [cards, setCards] = useState<Card[]>([{ link: "", picture: "", title: "" }, { link: "", picture: "", title: "" }]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pageQuery, setPageQuery] = useState("");
+  const [delay, setDelay] = useState(0);
   const [schedule, setSchedule] = useState(false);
   const [when, setWhen] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Profiles the user chose to publish to despite a failed eligibility check (explicit second click).
-  const [overrideBlocked, setOverrideBlocked] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ ok: number; failed: string[] } | null>(null);
+  const [overrideKey, setOverrideKey] = useState("");
+  const dragFrom = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!auth.access || !auth.workspace) {
-      router.push("/login");
-      return;
-    }
-    api.listAccounts(auth.workspace).then(setAccounts).catch(() => undefined);
+    if (!auth.access || !auth.workspace) { router.push("/login"); return; }
+    const q = new URLSearchParams(window.location.search);
+    const t = q.get("type");
+    if (t && POST_TYPES.some((p) => p.id === t)) setType(t as TypeId);
+    api.listVisibleAccounts(auth.workspace).then(setAccounts).catch(() => setAccounts([]));
     // Arriving from "Import from links": attach those media, in that order.
-    const ids = (new URLSearchParams(window.location.search).get("media") ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
+    const ids = (q.get("media") ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
     if (ids.length) {
       api.listMedia(auth.workspace).then((all) => {
         const byId = new Map(all.filter((a) => a.status === "READY").map((a) => [a.id, a]));
         const picked: MediaItem[] = ids.flatMap((id, i) => {
           const a = byId.get(id);
           if (!a) return [];
-          const type = a.mimeType.startsWith("image") ? "image" : "video";
-          return [{ key: `pre${i}_${id}`, label: a.fileName, type, status: "ready", assetId: a.id, previewUrl: a.thumbnail ?? (type === "image" ? a.url ?? undefined : undefined), sizeBytes: a.sizeBytes, durationSec: a.durationSec } as MediaItem];
+          const kind = a.mimeType.startsWith("image") ? "image" : "video";
+          return [{ key: `pre${i}_${id}`, label: a.fileName, type: kind, status: "ready", assetId: a.id, previewUrl: a.thumbnail ?? (kind === "image" ? a.url ?? undefined : undefined), sizeBytes: a.sizeBytes, durationSec: a.durationSec } as MediaItem];
         });
         if (!picked.length) return;
-        const videos = picked.filter((m) => m.type === "video").length;
-        setKind(videos === 0 ? "photos" : videos === picked.length ? "video" : "carousel");
+        if (!t) setType(picked.every((m) => m.type === "video") ? "video" : picked.every((m) => m.type === "image") ? "photos" : "story");
         setMedia(picked);
       }).catch(() => undefined);
     }
   }, [router]);
 
-  const profiles = accounts.flatMap((a) =>
-    a.profiles.map((p) => ({ id: p.id, name: p.name, account: a.displayName, provider: a.provider, eligibility: p.eligibility })),
-  );
-  const selectedProfiles = profiles.filter((p) => selected.has(p.id));
-  const supportsKind = (provider: string, selectedKind: Kind) => {
-    if (selectedKind === "text") return provider === "FACEBOOK";
-    if (selectedKind === "carousel") return provider === "FACEBOOK" || provider === "INSTAGRAM";
-    if (selectedKind === "photos") return provider === "FACEBOOK" || provider === "INSTAGRAM";
-    if (selectedKind === "story") return provider === "FACEBOOK" || provider === "INSTAGRAM";
-    return ["FACEBOOK", "INSTAGRAM", "TIKTOK", "YOUTUBE"].includes(provider);
-  };
-  const effectiveKind = (profileId: string) => targetKinds[profileId] ?? kind;
-  const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, effectiveKind(p.id)) || (effectiveKind(p.id) === "carousel" && carouselMode === "link" && p.provider !== "FACEBOOK"));
-  const mediaCarousel = kind === "carousel" && carouselMode === "media";
-  const activeKinds = selectedProfiles.map((p) => effectiveKind(p.id));
-  const hasStoryTarget = activeKinds.includes("story");
-  const hasCaptionTarget = selectedProfiles.length ? activeKinds.some((targetKind) => targetKind !== "story") : kind !== "story";
-  const hasPhotoTarget = activeKinds.includes("photos");
-  const needsTitle = (selectedProfiles.length ? activeKinds : [kind]).some((targetKind) => targetKind === "video" || targetKind === "reel");
-  const needsMedia = (selectedProfiles.length ? activeKinds : [kind]).some((k) =>
-    k === "photos" || k === "video" || k === "reel" || k === "story" || (k === "carousel" && carouselMode === "media"),
-  );
-  const single = activeKinds.includes("reel") || hasStoryTarget || (!selectedProfiles.length && (kind === "reel" || kind === "story"));
-  const multiVideo = kind === "video" && media.length > 1;
+  const pages: Page[] = useMemo(() => (accounts ?? []).flatMap((a) => a.profiles.map((p) => ({
+    id: p.id, name: p.name, account: a.displayName, canPublish: p.eligibility?.canPublish ?? null, problem: p.eligibility?.problems[0],
+  }))), [accounts]);
+  const shownPages = pages.filter((p) => !pageQuery.trim() || p.name.toLowerCase().includes(pageQuery.trim().toLowerCase()));
 
-  function toggle(id: string) {
-    const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
-    setSelected(next);
+  // Keep block order in step with the media list (new files go to the end).
+  const keys = media.map((m) => m.key);
+  const orderedMedia = [...order.filter((k) => keys.includes(k)), ...keys.filter((k) => !order.includes(k))]
+    .map((k) => media.find((m) => m.key === k)!);
+
+  const blocks: Block[] = perFile(type)
+    ? orderedMedia.map((m) => ({ key: m.key, media: [m], caption: captions[m.key] ?? sharedCaption, title: titles[m.key] ?? "" }))
+    : type === "text" || type === "link_carousel"
+      ? [{ key: "one", media: [], caption: sharedCaption, title: "" }]
+      : media.length ? [{ key: "one", media: orderedMedia, caption: sharedCaption, title: "" }] : [];
+  const postCount = blocks.length;
+  const pageCount = selected.size;
+
+  function switchType(t: TypeId) {
+    setType(t);
+    setError(null);
+    setDone(null);
+    // Keep files that still fit the new type.
+    setMedia((m) => m.filter((x) => accepts(t) === "both" || x.type === accepts(t)));
+    if (t === "story" || t === "text" || t === "link_carousel") setSchedule((s) => (t === "story" ? false : s));
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setResult(null);
-    if (selected.size === 0) return setError("Choose at least one Page.");
-    // The last eligibility check (Social accounts → Check permissions) found a blocking problem: say so before submitting.
-    const blocked = selectedProfiles.filter((p) => p.eligibility?.canPublish === false);
-    const blockedKey = blocked.map((p) => p.id).sort().join(",");
-    if (blocked.length && overrideBlocked !== blockedKey) {
-      setOverrideBlocked(blockedKey);
-      return setError(`The last permission check found problems for ${blocked.map((p) => `${p.name} (${p.eligibility!.problems[0] ?? "see Social accounts"})`).join("; ")}. Fix them in Social accounts → Check permissions and publishing eligibility, or unselect them. If you've fixed it since, submit again to try anyway.`);
-    }
-    if (incompatibleProfiles.length) {
-      return setError(`${kind} is not available for: ${incompatibleProfiles.map((p) => `${p.name} (${p.provider})`).join(", ")}. Remove those targets or choose a compatible format.`);
-    }
-    if (kind === "text" && !caption.trim() && !link.trim())
-      return setError("Write a caption or add a link.");
-    if (selectedProfiles.some((profile) => profile.provider === "YOUTUBE") && activeKinds.some((targetKind) => targetKind === "video" || targetKind === "reel") && !title.trim())
-      return setError("YouTube videos require a title.");
-    if (needsMedia && mediaBusy(media)) return setError("Wait for your files to finish uploading.");
-    const mediaIds = readyIds(media);
-    if (needsMedia && mediaIds.length === 0) return setError(mediaCarousel ? "Add at least 2 carousel media items first." : `Add ${kind === "photos" ? "photos" : kind === "story" ? "a photo or video" : "a video"} first.`);
-    if (kind === "carousel" && carouselMode === "link" && cards.some((c) => !c.link || !c.picture))
-      return setError("Each carousel card needs a link and an image link.");
-    if (mediaCarousel && media.filter((m) => m.status === "ready").length < 2)
-      return setError("A media carousel needs at least 2 ready photos or videos.");
-    if (mediaCarousel && selectedProfiles.some((p) => p.provider === "FACEBOOK") && media.some((m) => m.type === "video"))
-      return setError("Facebook media carousels support photos only. Remove videos or select Instagram only.");
-    if (kind === "video" && media.some((m) => m.status !== "ready")) {
-      return setError("Remove the videos that couldn't be added (or upload their original files) before publishing.");
-    }
-    const tooSoon = (v: string) => !v || new Date(v).getTime() < Date.now() + 10 * 60000;
-    if (schedule) {
-      if (hasStoryTarget || kind === "story") return setError("Stories cannot be scheduled. Remove Story targets or publish now.");
-      if (tooSoon(when) && !(multiVideo && media.every((m) => videoTimes[m.key])))
-        return setError("Pick a time at least 10 minutes ahead.");
-    }
-    if (multiVideo && media.some((m) => videoTimes[m.key] && tooSoon(videoTimes[m.key]!)))
-      return setError("Each video's time must be at least 10 minutes ahead.");
+  function move(key: string, to: string) {
+    const list = orderedMedia.map((m) => m.key);
+    const from = list.indexOf(key);
+    const at = list.indexOf(to);
+    if (from < 0 || at < 0 || from === at) return;
+    list.splice(at, 0, ...list.splice(from, 1));
+    setOrder(list);
+  }
 
-    // Several videos → one native video post per video, each with its own time.
-    if (multiVideo) {
-      setBusy(true);
-      const made: string[] = [];
-      const failed: string[] = [];
-      for (const m of media) {
-        const t = videoTimes[m.key] || (schedule ? when : "");
-        try {
-          await api.createPost(auth.workspace!, {
-            kind: "video",
-            socialProfileIds: [...selected],
-            targetKinds: Object.fromEntries(selectedProfiles.filter((p) => targetKinds[p.id] && targetKinds[p.id] !== "video").map((p) => [p.id, targetKinds[p.id]])),
-            caption: caption || undefined,
-            title: title || undefined,
-            ...(selectedProfiles.some((p) => p.provider === "YOUTUBE") ? { youtubePrivacy } : {}),
-            mediaAssetIds: [m.assetId],
-            ...(t ? { scheduledAt: Math.floor(new Date(t).getTime() / 1000) } : {}),
-          });
-          made.push(m.label);
-        } catch (err) {
-          failed.push(`${m.label}: ${err instanceof ApiError ? err.message : "failed"}`);
-        }
-      }
-      setBusy(false);
-      if (made.length) setResult(`Created ${made.length} separate video post${made.length === 1 ? "" : "s"}.`);
-      if (failed.length) setError(`Not created — ${failed.join("; ")}`);
-      else { setMedia([]); setVideoTimes({}); setCaption(""); setTitle(""); }
-      return;
+  function togglePage(id: string) {
+    setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+
+  function validate(): string | null {
+    if (!pageCount) return "Choose at least one Page in step 2.";
+    if (mediaBusy(media)) return "Wait for your files to finish uploading or importing.";
+    if (media.some((m) => m.status !== "ready") && type !== "text" && type !== "link_carousel") return "Remove the files that couldn't be added (marked in red) first.";
+    if (type === "text" && !sharedCaption.trim() && !link.trim()) return "Write some text or add a link.";
+    if ((type === "photos") && media.length === 0) return "Add at least one photo.";
+    if (type === "photo_carousel" && media.length < 2) return "A photo carousel needs 2–10 photos.";
+    if (perFile(type) && media.length === 0) return `Add ${type === "story" ? "a photo or video" : "at least one video"} above.`;
+    if (type === "link_carousel" && cards.some((c) => !c.link.trim() || !c.picture.trim())) return "Every card needs a link and an image link.";
+    if (schedule) {
+      if (type === "story") return "Stories can't be scheduled on Facebook: publish them now.";
+      if (!when || new Date(when).getTime() < Date.now() + 10 * 60_000) return "Pick a time at least 10 minutes from now.";
+    }
+    return null;
+  }
+
+  async function submit() {
+    setError(null);
+    setDone(null);
+    const problem = validate();
+    if (problem) return setError(problem);
+    // The last permission check found problems: say so once; a second click goes ahead.
+    const blocked = pages.filter((p) => selected.has(p.id) && p.canPublish === false);
+    const key = blocked.map((p) => p.id).sort().join(",");
+    if (blocked.length && key !== overrideKey) {
+      setOverrideKey(key);
+      return setError(`The last permission check found problems for ${blocked.map((p) => `${p.name} (${p.problem ?? "see Pages"})`).join("; ")}. Fix them in Pages, or press the button again to try anyway.`);
     }
     setBusy(true);
-    try {
+    const failed: string[] = [];
+    let ok = 0;
+    const scheduledAt = schedule ? Math.floor(new Date(when).getTime() / 1000) : undefined;
+    for (const [i, b] of blocks.entries()) {
       const body: Record<string, unknown> = {
-        kind,
+        kind: kindOf(type),
         socialProfileIds: [...selected],
-        targetKinds: Object.fromEntries(selectedProfiles.filter((p) => targetKinds[p.id] && targetKinds[p.id] !== kind).map((p) => [p.id, targetKinds[p.id]])),
-        caption: caption || undefined,
-        title: title || undefined,
+        caption: (type === "story" ? "" : b.caption).trim() || undefined,
       };
-      if (kind === "text") {
-        body.link = link || undefined;
-        if (link && cta) body.cta = cta;
+      if (b.title.trim()) body.title = b.title.trim();
+      if (b.media.length) body.mediaAssetIds = b.media.map((m) => m.assetId).filter(Boolean);
+      if (type === "text") { if (link.trim()) body.link = link.trim(); if (link.trim() && cta) body.cta = cta; }
+      if (type === "link_carousel") body.cards = cards.map((c) => ({ link: c.link.trim(), picture: c.picture.trim(), ...(c.title.trim() ? { title: c.title.trim() } : {}) }));
+      if (!schedule && firstComment.trim() && type !== "story") body.firstComment = firstComment.trim();
+      if (scheduledAt) body.scheduledAt = scheduledAt;
+      else if (delay && i > 0) body.startDelaySeconds = Math.min(3600, delay * i);
+      try {
+        await api.createPost(auth.workspace!, body);
+        ok++;
+      } catch (e) {
+        failed.push(`Post ${i + 1}: ${e instanceof ApiError ? e.message : "couldn't be created"}`);
       }
-      if (needsMedia) body.mediaAssetIds = mediaIds;
-      if (selectedProfiles.some((p) => p.provider === "YOUTUBE")) body.youtubePrivacy = youtubePrivacy;
-      if (kind === "carousel" && carouselMode === "link") body.cards = cards;
-      if (!schedule && firstComment) body.firstComment = firstComment;
-      if (schedule) body.scheduledAt = Math.floor(new Date(when).getTime() / 1000);
-
-      const r = await api.createPost(auth.workspace!, body);
-      setResult(`Queued to ${r.targets} page(s). Status: ${r.status}.`);
-      setCaption("");
-      setLink("");
-      setTitle("");
-      setFirstComment("");
-      setMedia([]);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not create the post");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
+    setDone({ ok, failed });
+    if (!failed.length) { setMedia([]); setOrder([]); setCaptions({}); setTitles({}); setSharedCaption(""); setLink(""); setFirstComment(""); }
   }
+
+  const typeInfo = POST_TYPES.find((p) => p.id === type)!;
+  const firstPage = pages.find((p) => selected.has(p.id)) ?? pages[0];
 
   return (
     <Shell active="create">
-      <div className="head">
-        <div className="ph-text"><h1>Create post</h1><p>Choose a post type, add text and media, pick the accounts, then publish now or schedule.</p></div>
+      <PageHeader title="Create post" description="Add media, write your posts, pick the Pages — then post now or schedule. Each post goes to every Page you pick, and each Page gets its own result." />
+
+      <div className="segmented type-tabs" role="radiogroup" aria-label="Post type">
+        {POST_TYPES.map((p) => (
+          <button key={p.id} type="button" role="radio" aria-checked={type === p.id} className={type === p.id ? "on" : ""} title={p.hint} onClick={() => switchType(p.id)}>{p.label}</button>
+        ))}
+        <a className="type-link" href="/dashboard/carousel" title="Video + photo cards, Follow / Like Page buttons">Video Carousel ↗</a>
       </div>
 
-      {profiles.length === 0 ? (
-        <article className="empty">
-          <h2>No Pages yet</h2>
-          <p className="muted">Connect a Facebook account first, then publish.</p>
-          <button onClick={() => router.push("/dashboard/accounts")}>Connect an account</button>
-        </article>
+      {accounts !== null && pages.length === 0 ? (
+        <Panel title="Connect a Facebook Page first">
+          <EmptyState title="No Pages yet" action={<button onClick={() => router.push("/dashboard/accounts")}>Connect Facebook</button>}>
+            Connect your Facebook account and choose the Pages you manage. Then come back to post.
+          </EmptyState>
+        </Panel>
       ) : (
-        <form onSubmit={submit} style={{ display: "grid", gap: 18, maxWidth: 760 }}>
-          <div className="segmented" role="radiogroup" aria-label="Post type" style={{ flexWrap: "wrap", justifySelf: "start" }}>
-            {KINDS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={kind === k}
-                className={kind === k ? "on" : ""}
-                disabled={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k))}
-                title={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k)) ? "Not supported by one or more selected platforms" : undefined}
-                onClick={() => {
-                  setKind(k);
-                  setTargetKinds({});
-                  setMedia([]);
-                }}
-              >
-                {KIND_LABEL[k]}
-              </button>
-            ))}
+        <div className="composer">
+          <div className="composer-main">
+            {type !== "text" && type !== "link_carousel" && (
+              <AddMedia items={media} setItems={setMedia} accept={accepts(type)} max={type === "photos" || type === "photo_carousel" ? 10 : 20} showList={!perFile(type)} />
+            )}
+
+            <Panel title={<>1. {perFile(type) ? `Create ${typeInfo.label.toLowerCase()}` : "Write the post"}</>} count={perFile(type) ? postCount : undefined}
+              tools={perFile(type) && postCount > 1 ? <span className="mini">Drag to reorder · each block is its own post</span> : undefined}>
+              {perFile(type) && (
+                <label className="field">
+                  <span>Caption for all {typeInfo.label.toLowerCase()} {type === "story" && <em className="mini">(Stories show no caption)</em>}</span>
+                  <textarea rows={3} value={sharedCaption} disabled={type === "story"} onChange={(e) => setSharedCaption(e.target.value)} placeholder="Write once here, or change it per post below" />
+                </label>
+              )}
+
+              {perFile(type) ? (
+                postCount === 0 ? (
+                  <EmptyState title={`No ${typeInfo.label.toLowerCase()} yet`}>Paste links or upload files above. Each file becomes its own post block here.</EmptyState>
+                ) : (
+                  <ol className="blocks">
+                    {blocks.map((b, i) => {
+                      const m = b.media[0]!;
+                      return (
+                        <li key={b.key} className={`block ${m.status !== "ready" ? "not-ready" : ""}`} draggable
+                          onDragStart={() => { dragFrom.current = b.key; }}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={() => { if (dragFrom.current) move(dragFrom.current, b.key); dragFrom.current = null; }}>
+                          <span className="block-num" aria-hidden="true">{i + 1}</span>
+                          <div className="block-thumb">
+                            {m.previewUrl ? <Thumb src={m.previewUrl} /> : <Icon name={m.type === "image" ? "media" : "carousel"} size={22} />}
+                          </div>
+                          <div className="block-body">
+                            <div className="block-top">
+                              <strong title={m.label}>{m.label}</strong>
+                              <span className={`pill ${m.status === "ready" ? "success" : m.status === "failed" || m.status === "permission_required" || m.status === "original_required" ? "danger" : "info"}`}>{m.status === "ready" ? "Ready" : m.status.replace(/_/g, " ")}{m.progress && m.status !== "ready" ? ` ${Math.round(m.progress)}%` : ""}</span>
+                            </div>
+                            <span className="cell-sub">{mediaDetails(m)}</span>
+                            {type === "video" && (
+                              <input value={titles[m.key] ?? ""} onChange={(e) => setTitles((t) => ({ ...t, [m.key]: e.target.value }))} placeholder="Video title (optional)" aria-label={`Title for post ${i + 1}`} />
+                            )}
+                            {type !== "story" && (
+                              <textarea rows={2} value={captions[m.key] ?? sharedCaption} onChange={(e) => setCaptions((c) => ({ ...c, [m.key]: e.target.value }))} aria-label={`Caption for post ${i + 1}`} />
+                            )}
+                          </div>
+                          <div className="block-actions">
+                            <button type="button" className="mini-btn" disabled={i === 0} onClick={() => move(m.key, blocks[i - 1]!.key)} aria-label={`Move post ${i + 1} up`}>↑</button>
+                            <button type="button" className="mini-btn" disabled={i === blocks.length - 1} onClick={() => move(blocks[i + 1]!.key, m.key)} aria-label={`Move post ${i + 1} down`}>↓</button>
+                            <button type="button" className="mini-btn danger-btn" onClick={() => setMedia((all) => all.filter((x) => x.key !== m.key))} aria-label={`Remove post ${i + 1}`}>Remove</button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )
+              ) : (
+                <div className="form-grid one">
+                  <label className="field"><span>{type === "text" ? "Text" : "Caption"}</span>
+                    <textarea rows={5} value={sharedCaption} onChange={(e) => setSharedCaption(e.target.value)} placeholder="What do you want to say?" />
+                  </label>
+                  {type === "text" && (
+                    <div className="form-grid">
+                      <label className="field"><span>Link (optional)</span><input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" /></label>
+                      <label className="field"><span>Button</span>
+                        <select value={cta} onChange={(e) => setCta(e.target.value)} disabled={!link.trim()}>
+                          {CTAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  {(type === "photos" || type === "photo_carousel") && (
+                    <p className="mini" style={{ margin: 0 }}>{media.length ? `${media.length} photo${media.length === 1 ? "" : "s"} in this post — reorder or remove them in the list above.` : "Add photos above; they appear in this post in that order."}</p>
+                  )}
+                  {type === "link_carousel" && (
+                    <div className="cards-edit">
+                      {cards.map((c, i) => (
+                        <fieldset key={i}>
+                          <legend>Card {i + 1}</legend>
+                          <div className="form-grid">
+                            <label className="field"><span>Link</span><input type="url" value={c.link} onChange={(e) => setCards((cs) => cs.map((x, j) => (j === i ? { ...x, link: e.target.value } : x)))} placeholder="https://" /></label>
+                            <label className="field"><span>Image link</span><input type="url" value={c.picture} onChange={(e) => setCards((cs) => cs.map((x, j) => (j === i ? { ...x, picture: e.target.value } : x)))} placeholder="https://…jpg" /></label>
+                            <label className="field"><span>Title</span><input value={c.title} onChange={(e) => setCards((cs) => cs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} /></label>
+                          </div>
+                          {cards.length > 2 && <button type="button" className="mini-btn danger-btn" onClick={() => setCards((cs) => cs.filter((_, j) => j !== i))}>Remove card</button>}
+                        </fieldset>
+                      ))}
+                      {cards.length < 5 && <button type="button" className="ghost" onClick={() => setCards((cs) => [...cs, { link: "", picture: "", title: "" }])}>Add card</button>}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {type !== "story" && !schedule && (
+                <label className="field" style={{ marginTop: 14 }}><span>First comment (optional)</span>
+                  <input value={firstComment} onChange={(e) => setFirstComment(e.target.value)} placeholder="Posted as a comment right after publishing" />
+                </label>
+              )}
+            </Panel>
+
+            <Panel title="2. Destination Pages" count={pageCount}
+              tools={<>
+                <input type="search" placeholder="Search Pages" value={pageQuery} onChange={(e) => setPageQuery(e.target.value)} aria-label="Search Pages" style={{ width: 170 }} />
+                <button type="button" className="mini-btn" onClick={() => setSelected(new Set(pages.map((p) => p.id)))}>Select all</button>
+                {pageCount > 0 && <button type="button" className="mini-btn" onClick={() => setSelected(new Set())}>Clear</button>}
+              </>}>
+              {accounts === null ? <p className="muted" style={{ margin: 0 }}>Loading Pages…</p> : (
+                <div className="page-pick">
+                  {shownPages.map((p) => (
+                    <label key={p.id} className={`page-chip ${selected.has(p.id) ? "on" : ""}`}>
+                      <input type="checkbox" checked={selected.has(p.id)} onChange={() => togglePage(p.id)} aria-label={p.name} />
+                      <span className="avatar">{p.name.slice(0, 1).toUpperCase()}</span>
+                      <span style={{ minWidth: 0 }}>
+                        <strong>{p.name}</strong>
+                        <span className="cell-sub">{p.canPublish === false ? <span style={{ color: "var(--warn)" }} data-status="eligibility">Can't publish — {p.problem ?? "check Pages"}</span> : p.account}</span>
+                      </span>
+                    </label>
+                  ))}
+                  {shownPages.length === 0 && <p className="muted" style={{ margin: 0 }}>No Page matches “{pageQuery}”.</p>}
+                </div>
+              )}
+            </Panel>
           </div>
 
-          {selectedProfiles.some((p) => p.provider === "TIKTOK") && (
-            <p className="mini">TikTok posts are currently set to SELF_ONLY by the adapter. Public visibility requires the app to receive the relevant TikTok approval; SocialFlow does not override that restriction.</p>
-          )}
-
-          {selectedProfiles.some((p) => p.provider === "YOUTUBE") && (
-            <L label="YouTube visibility">
-              <select value={youtubePrivacy} onChange={(e) => setYoutubePrivacy(e.target.value as typeof youtubePrivacy)} style={inp}>
-                <option value="public">Public</option>
-                <option value="unlisted">Unlisted</option>
-                <option value="private">Private</option>
-              </select>
-              <span className="mini">This setting applies to selected YouTube channels. Scheduled videos are kept private until their publish time.</span>
-            </L>
-          )}
-
-          {needsTitle && (
-            <L label="Title">
-              <input value={title} onChange={(e) => setTitle(e.target.value)} style={inp} />
-            </L>
-          )}
-
-          {hasCaptionTarget && (
-            <L label="Caption">
-              <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} style={inp} />
-            </L>
-          )}
-          {hasCaptionTarget && hasStoryTarget && (
-            <p className="mini">Caption applies to non-Story targets only; Story targets publish without a caption.</p>
-          )}
-
-          {kind === "text" && (
-            <>
-              <L label="Link (optional)">
-                <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" style={inp} />
-              </L>
-              {link && (
-                <L label="Button">
-                  <select value={cta} onChange={(e) => setCta(e.target.value)} style={inp}>
-                    {CTAS.map((c) => (
-                      <option key={c} value={c}>
-                        {c ? c.replace("_", " ").toLowerCase() : "No button"}
-                      </option>
-                    ))}
-                  </select>
-                </L>
-              )}
-            </>
-          )}
-
-          {kind === "carousel" && (
-            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
-              <legend style={{ padding: "0 8px" }}>Carousel type</legend>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button type="button" onClick={() => { setCarouselMode("media"); setMedia([]); }} style={{ background: carouselMode === "media" ? "var(--accent)" : "var(--surface-3)" }}>Media Carousel</button>
-                <button type="button" onClick={() => { setCarouselMode("link"); setMedia([]); }} style={{ background: carouselMode === "link" ? "var(--accent)" : "var(--surface-3)" }}>Link Carousel</button>
-                <a href="/dashboard/carousel?mode=ad" className="mini-btn" style={{ alignSelf: "center" }}>Carousel ad with buttons (videos too) →</a>
+          <aside className="composer-side" aria-label="Post preview">
+            <div className="fb-preview">
+              <div className="fb-head">
+                <span className="avatar">{(firstPage?.name ?? "P").slice(0, 1).toUpperCase()}</span>
+                <span><strong>{firstPage?.name ?? "Your Page"}</strong><span className="cell-sub">{schedule && when ? new Date(when).toLocaleString() : "Just now"} · 🌐</span></span>
               </div>
-              <p className="mini">Media Carousel: ordered photos/videos for Instagram; Facebook supports photos only. Link Carousel: Facebook link cards with external image URLs. Buttons (Shop now, Learn more…) and video cards on Facebook are only possible as an ad, created in your ad account.</p>
-            </fieldset>
-          )}
+              {type === "story" ? <p className="mini" style={{ margin: "0 14px 10px" }}>Story · shows for 24 hours, no caption</p>
+                : (blocks[0]?.caption || sharedCaption) && <p className="fb-text">{blocks[0]?.caption || sharedCaption}</p>}
+              {type === "link_carousel" ? (
+                <div className="fb-cards">
+                  {cards.map((c, i) => (
+                    <div key={i} className="fb-card">
+                      <div className="fb-card-img">{/^https:\/\//.test(c.picture) ? <img src={c.picture} alt="" /> : <span className="mini">Image</span>}</div>
+                      <strong>{c.title || "Card title"}</strong>
+                      <span className="cell-sub">{c.link ? (() => { try { return new URL(c.link).hostname; } catch { return c.link; } })() : "link"}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : type === "photo_carousel" ? (
+                <div className="fb-cards">{orderedMedia.map((m) => <div key={m.key} className="fb-card"><div className="fb-card-img">{m.previewUrl ? <img src={m.previewUrl} alt="" /> : null}</div></div>)}</div>
+              ) : blocks[0]?.media.length ? (
+                <div className={`fb-media n${Math.min(blocks[0].media.length, 4)}`}>
+                  {blocks[0].media.slice(0, 4).map((m) => (
+                    <div key={m.key}>{m.previewUrl ? <Thumb src={m.previewUrl} controls /> : <span className="mini">{m.label}</span>}</div>
+                  ))}
+                </div>
+              ) : type === "text" && link ? (
+                <div className="fb-link"><span className="cell-sub">{(() => { try { return new URL(link).hostname.toUpperCase(); } catch { return link; } })()}</span>{cta && <span className="mini-btn">{CTAS.find(([v]) => v === cta)?.[1]}</span>}</div>
+              ) : !sharedCaption && <p className="mini" style={{ margin: 14 }}>Your post preview appears here.</p>}
+              <div className="fb-actions"><span>👍 Like</span><span>💬 Comment</span><span>↗ Share</span></div>
+            </div>
+            <p className="mini">Preview of the first post. Facebook controls the final layout.</p>
+          </aside>
+        </div>
+      )}
 
-          {needsMedia && (
-            <AddMedia
-              items={media}
-              setItems={setMedia}
-              accept={kind === "video" || kind === "reel" ? "video" : mediaCarousel && selectedProfiles.some((p) => p.provider === "FACEBOOK") ? "image" : (kind === "photos" || hasPhotoTarget) ? "image" : "both"}
-              max={kind === "video" ? 20 : single ? 1 : 10}
-            />
-          )}
-
-          {multiVideo && (
-            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
-              <legend style={{ padding: "0 8px" }}>Separate video posts</legend>
-              <p className="mini" style={{ marginTop: 0 }}>
-                Each video is published as its own native video post (Facebook has no organic multi-video post). Leave a time empty to use the setting below.
-              </p>
-              <div style={{ display: "grid", gap: 8 }}>
-                {media.map((m, i) => (
-                  <div key={m.key} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                    <span style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>
-                      {i + 1}. {m.label} <span className="mini">{mediaDetails(m)}</span>
-                    </span>
-                    <input type="datetime-local" aria-label={`Publish time for ${m.label}`} value={videoTimes[m.key] ?? ""}
-                      onChange={(e) => setVideoTimes((t) => ({ ...t, [m.key]: e.target.value }))} style={{ ...inp, width: "auto" }} />
-                  </div>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
-          {kind === "carousel" && carouselMode === "link" &&
-            cards.map((c, i) => (
-              <fieldset key={i} style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, display: "grid", gap: 8 }}>
-                <legend style={{ padding: "0 8px" }}>Card {i + 1}</legend>
-                <input placeholder="Card link https://" value={c.link} onChange={(e) => editCard(i, "link", e.target.value)} style={inp} />
-                <input placeholder="Image link https://" value={c.picture} onChange={(e) => editCard(i, "picture", e.target.value)} style={inp} />
-                <input placeholder="Card title (optional)" value={c.title} onChange={(e) => editCard(i, "title", e.target.value)} style={inp} />
-              </fieldset>
-            ))}
-          {kind === "carousel" && carouselMode === "link" && cards.length < 5 && (
-            <button type="button" onClick={() => setCards([...cards, { link: "", picture: "", title: "" }])} style={{ background: "var(--surface-3)", color: "var(--ink)", justifySelf: "start" }}>
-              Add card
-            </button>
-          )}
-
-          {kind !== "story" && !hasStoryTarget && (
-            <L label="First comment (optional)">
-              <input value={firstComment} onChange={(e) => setFirstComment(e.target.value)} style={inp} />
-            </L>
-          )}
-
-          {selectedProfiles.length > 0 && (
-            <p className="mini">
-              Selected platforms: {selectedProfiles.map((p) => p.provider).filter((v, i, a) => a.indexOf(v) === i).join(", ")}.
-              {incompatibleProfiles.length > 0 ? ` Current format is incompatible with ${incompatibleProfiles.length} selected target(s).` : " Current format is supported by all selected platforms."}
-              {" "}Text and link-card carousel are Facebook-only; media carousel supports Facebook (photos) and Instagram (photos/videos); photo posts and stories support Facebook/Instagram; video posts support all four connected platforms.
+      {(error || done) && (
+        <div className="post-result" role="status">
+          {error && <p className="err" style={{ margin: 0 }}>{error}</p>}
+          {done && done.ok > 0 && (
+            <p className="ok" style={{ margin: 0 }}>
+              {schedule ? "Scheduled" : "Sent"} {done.ok} post{done.ok === 1 ? "" : "s"} to {pageCount} Page{pageCount === 1 ? "" : "s"}. <a href="/dashboard/posts">Follow each Page's result in Posts →</a>
             </p>
           )}
-
-          {(kind === "photos" || kind === "story") && selectedProfiles.length > 0 && (
-            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
-              <legend style={{ padding: "0 8px" }}>Photo / Story format per platform</legend>
-              <p className="mini" style={{ marginTop: 0 }}>Choose Photos or Story independently for each Facebook or Instagram target. Stories are single-media and publish immediately.</p>
-              <div style={{ display: "grid", gap: 10 }}>
-                {selectedProfiles.map((p) => (
-                  <label key={p.id} style={{ display: "grid", gridTemplateColumns: "1fr 150px", gap: 12, alignItems: "center", fontWeight: 400 }}>
-                    <span>{p.name} <span className="mini">· {p.provider}</span></span>
-                    <select value={effectiveKind(p.id)} onChange={(e) => setTargetKinds((current) => ({ ...current, [p.id]: e.target.value as Kind }))} style={inp}>
-                      {(["photos", "story"] as Kind[]).filter((option) => supportsKind(p.provider, option)).map((option) => <option key={option} value={option}>{KIND_LABEL[option]}</option>)}
-                    </select>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+          {done && done.failed.length > 0 && <p className="err" style={{ margin: 0 }}>Not created — {done.failed.join("; ")}</p>}
+        </div>
+      )}
+      {pages.length > 0 && (
+        <div className="post-bar" role="region" aria-label="Publish">
+          <div className="post-bar-stats">
+            <span><strong>{postCount}</strong> post{postCount === 1 ? "" : "s"}</span>
+            <span>×</span>
+            <span><strong>{pageCount}</strong> Page{pageCount === 1 ? "" : "s"}</span>
+            <span className="cell-sub" style={{ marginTop: 0 }}>= {postCount * pageCount} publish{postCount * pageCount === 1 ? "" : "es"}</span>
+          </div>
+          {perFile(type) && postCount > 1 && !schedule && (
+            <label className="mini post-bar-field">Delay between posts
+              <select value={delay} onChange={(e) => setDelay(Number(e.target.value))}>
+                {DELAYS.map((d) => <option key={d} value={d}>{d < 60 ? `${d} sec` : `${d / 60} min`}</option>)}
+              </select>
+            </label>
           )}
-
-          {(kind === "video" || kind === "reel") && selectedProfiles.length > 0 && (
-            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
-              <legend style={{ padding: "0 8px" }}>Format per platform</legend>
-              <p className="mini" style={{ marginTop: 0 }}>Choose Video or Reel independently for each selected target. The uploaded video and caption are shared.</p>
-              <div style={{ display: "grid", gap: 10 }}>
-                {selectedProfiles.map((p) => (
-                  <label key={p.id} style={{ display: "grid", gridTemplateColumns: "1fr 150px", gap: 12, alignItems: "center", fontWeight: 400 }}>
-                    <span>{p.name} <span className="mini">· {p.provider}</span></span>
-                    <select value={effectiveKind(p.id)} onChange={(e) => setTargetKinds((current) => ({ ...current, [p.id]: e.target.value as Kind }))} style={inp}>
-                      {(["video", "reel"] as Kind[]).filter((option) => supportsKind(p.provider, option)).map((option) => <option key={option} value={option}>{KIND_LABEL[option]}</option>)}
-                    </select>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+          {type !== "story" && (
+            <label className="mini post-bar-field">
+              <input type="checkbox" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} style={{ width: 16 }} /> Schedule
+              {schedule && <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Publish time" />}
+            </label>
           )}
-          <section aria-label="Post preview" style={{ border: "1px solid var(--border)", borderRadius: 14, padding: 16, display: "grid", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <strong>Content preview</strong>
-              <span className="mini">Approximate preview · final layout is controlled by each platform</span>
-            </div>
-            <div className="mini">
-              {selectedProfiles.length
-                ? selectedProfiles.map((p) => `${p.name}: ${KIND_LABEL[effectiveKind(p.id)]}`).join(" · ")
-                : KIND_LABEL[kind]}
-            </div>
-            {caption && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 }}>{caption}</p>}
-            {title && <strong>{title}</strong>}
-            {link && <a href={link} target="_blank" rel="noreferrer">{link}</a>}
-            {media.length > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(media.length, 3)}, minmax(0, 1fr))`, gap: 8 }}>
-                {media.map((m) => (
-                  <div key={m.key} style={{ minWidth: 0, aspectRatio: "1 / 1", borderRadius: 8, overflow: "hidden", background: "var(--surface-3)", display: "grid", placeItems: "center" }}>
-                    {m.previewUrl && m.type === "image" ? <img src={m.previewUrl} alt={m.label} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      : m.previewUrl && m.type === "video" ? <video src={m.previewUrl} controls muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      : <span>{m.type === "image" ? "🖼" : "🎬"} {m.label}</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-            {!caption && !title && !link && media.length === 0 && <p className="mini" style={{ margin: 0 }}>Your caption, link and media preview will appear here.</p>}
-          </section>
-
-          <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
-            <legend style={{ padding: "0 8px" }}>Post to</legend>
-            <div style={{ display: "grid", gap: 8 }}>
-              {profiles.map((p) => (
-                <label key={p.id} style={{ display: "flex", gap: 10, alignItems: "center", fontWeight: 400 }}>
-                  <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} style={{ width: 18, height: 18 }} />
-                  {p.name} <span style={{ color: "var(--muted)" }}>· {p.account}</span>
-                  {p.eligibility?.canPublish === false && (
-                    <span data-status="eligibility" className="mini" style={{ color: "var(--warn)" }} title={p.eligibility.problems.join("\n")}>· can't publish — check Social accounts</span>
-                  )}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          {kind !== "story" && !hasStoryTarget && (
-            <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
-              <label style={{ fontWeight: 400 }}>
-                <input type="radio" checked={!schedule} onChange={() => setSchedule(false)} /> Publish now
-              </label>
-              <label style={{ fontWeight: 400 }}>
-                <input type="radio" checked={schedule} onChange={() => setSchedule(true)} /> Schedule
-              </label>
-              {schedule && (
-                <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} style={{ ...inp, width: "auto" }} />
-              )}
-            </div>
-          )}
-
-          {error && <p className="err">{error}</p>}
-          {result && <p className="ok">{result}</p>}
-          <button disabled={busy}>
-            {busy ? "Publishing…" : multiVideo ? `Create ${media.length} video posts` : schedule ? "Schedule" : "Publish"}
+          <button type="button" className="post-now" disabled={busy} onClick={() => void submit()}>
+            {busy ? "Sending…" : schedule ? `Schedule ${postCount || ""} post${postCount === 1 ? "" : "s"}`.replace("  ", " ") : "Post now"}
           </button>
-        </form>
+        </div>
       )}
     </Shell>
   );
-
-  function editCard(i: number, field: keyof Card, value: string) {
-    setCards((cs) => cs.map((c, j) => (j === i ? { ...c, [field]: value } : c)));
-  }
 }
 
-function L(props: { label: string; children: React.ReactNode }) {
-  return (
-    <label style={{ display: "grid", gap: 6, fontWeight: 600 }}>
-      {props.label}
-      {props.children}
-    </label>
-  );
+/** A preview is either a picture (photos, video thumbnails) or a playable video file. */
+function Thumb({ src, controls }: { src: string; controls?: boolean }) {
+  const [asVideo, setAsVideo] = useState(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(src));
+  return asVideo
+    ? <video src={src} muted preload="metadata" controls={controls} />
+    : <img src={src} alt="" onError={() => setAsVideo(true)} />;
 }
-
-const inp: React.CSSProperties = {
-  padding: "11px 12px",
-  borderRadius: 9,
-  border: "1px solid var(--border-strong)",
-  background: "var(--surface-2)",
-  color: "var(--ink)",
-  fontSize: 15,
-  width: "100%",
-};

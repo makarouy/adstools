@@ -52,7 +52,7 @@ export default function CarouselPage() {
 
   useEffect(() => {
     if (!auth.access || !auth.workspace) { router.push("/login"); return; }
-    api.listAccounts(auth.workspace).then((accts) => {
+    api.listVisibleAccounts(auth.workspace).then((accts) => {
       const ps = accts.flatMap((a) => a.profiles.map((p) => ({ id: p.id, name: p.name, platform: a.provider.toLowerCase() })));
       setProfiles(ps);
       if (ps[0]) setTargets(new Set([ps[0].id]));

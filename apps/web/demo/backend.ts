@@ -60,14 +60,47 @@ const accounts = [
 const removalTokens = new Map<string, string>();
 const profileById = (id: string) => accounts.flatMap((a) => a.profiles.map((p) => ({ ...p, provider: a.provider }))).find((p) => p.id === id);
 
-type Post = { id: string; status: string; caption: string | null; kind: string; createdAt: number; scheduledAt: number | null; profileIds: string[] };
+type Post = { id: string; status: string; caption: string | null; kind: string; createdAt: number; scheduledAt: number | null; profileIds: string[]; link?: string | null; title?: string | null; mediaCount?: number;
+  /** Per-Page outcome; a "live" time simulates Facebook confirming a publish (demo only). */
+  results?: Record<string, { status: string; error?: string; live?: number }> };
 const posts: Post[] = [
   { id: uid(), status: "PUBLISHED", caption: "New season, made in Kampot 👟", kind: "photos", createdAt: now() - 3 * 86400_000, scheduledAt: null, profileIds: [accounts[0]!.profiles[0]!.id, accounts[1]!.profiles[0]!.id] },
   { id: uid(), status: "PUBLISHED", caption: "Behind the scenes at the workshop", kind: "video", createdAt: now() - 2 * 86400_000, scheduledAt: null, profileIds: [accounts[2]!.profiles[0]!.id] },
   { id: uid(), status: "SCHEDULED", caption: "Weekend sale — 20% off all bags", kind: "carousel", createdAt: now() - 3600_000, scheduledAt: now() + 2 * 86400_000, profileIds: [accounts[0]!.profiles[0]!.id] },
   { id: uid(), status: "SCHEDULED", caption: "Product demo reel", kind: "reel", createdAt: now() - 7200_000, scheduledAt: now() + 5 * 86400_000, profileIds: [accounts[1]!.profiles[0]!.id, accounts[3]!.profiles[0]!.id] },
-  { id: uid(), status: "FAILED", caption: "Store opening hours update", kind: "text", createdAt: now() - 86400_000, scheduledAt: null, profileIds: [accounts[0]!.profiles[1]!.id] },
+  { id: uid(), status: "FAILED", caption: "Store opening hours update", kind: "text", createdAt: now() - 86400_000, scheduledAt: null, profileIds: [accounts[0]!.profiles[1]!.id],
+    results: { [accounts[0]!.profiles[1]!.id]: { status: "FAILED", error: "(#200) The Page token is missing pages_manage_posts. Reconnect the Page in Pages." } } },
+  { id: uid(), status: "PARTIALLY_PUBLISHED", caption: "Fresh drop: canvas sneakers 🎒", kind: "video", createdAt: now() - 5 * 3600_000, scheduledAt: null, mediaCount: 1,
+    profileIds: [accounts[0]!.profiles[0]!.id, accounts[0]!.profiles[1]!.id],
+    results: { [accounts[0]!.profiles[0]!.id]: { status: "PUBLISHED" }, [accounts[0]!.profiles[1]!.id]: { status: "FAILED", error: "(#6000) Video upload timed out on Facebook's side. Nothing was posted; you can retry." } } },
 ];
+/** Demo stand-in for the API's post view: each Page has its own result. */
+function postView(p: Post) {
+  const t = now();
+  const targets = p.profileIds.map((id, i) => {
+    const pr = profileById(id);
+    const r = p.results?.[id];
+    if (r?.live && r.live <= t) { r.status = "PUBLISHED"; delete r.live; }
+    const status = r?.status ?? (p.status === "PARTIALLY_PUBLISHED" ? "PUBLISHED" : p.status);
+    const published = status === "PUBLISHED";
+    const fbId = published ? `${pr?.pageId ?? "1042"}_${String(9_000_000 + (p.createdAt % 997) * 10 + i)}` : null;
+    return {
+      id: `${p.id}:${id}`, profileId: id, profile: pr?.name ?? "Page", provider: pr?.provider ?? "FACEBOOK", status, jobStatus: status === "FAILED" ? "FAILED" : status === "PUBLISHED" ? "SUCCEEDED" : "QUEUED",
+      error: r?.error ?? null, attempts: status === "FAILED" ? 3 : published ? 1 : 0, providerPostId: fbId, permalink: fbId ? `https://www.facebook.com/${fbId}` : null,
+      publishedAt: published ? iso(p.createdAt + 60_000) : null, canRetry: status === "FAILED", needsReconciliation: false,
+    };
+  });
+  const st = targets.map((x) => x.status);
+  if (["PROCESSING", "PUBLISHED", "PARTIALLY_PUBLISHED", "FAILED"].includes(p.status)) {
+    p.status = st.some((x) => x === "PROCESSING" || x === "PENDING") ? "PROCESSING" : st.every((x) => x === "PUBLISHED") ? "PUBLISHED" : st.some((x) => x === "PUBLISHED") ? "PARTIALLY_PUBLISHED" : "FAILED";
+  }
+  return {
+    id: p.id, status: p.status, caption: p.caption, kind: p.kind, link: p.link ?? null, title: p.title ?? null, firstComment: null,
+    scheduledAt: p.scheduledAt ? Math.floor(p.scheduledAt / 1000) : null, createdAt: iso(p.createdAt), updatedAt: iso(p.createdAt),
+    targetCount: p.profileIds.length, mediaCount: p.mediaCount ?? (p.kind === "text" ? 0 : 1), targets,
+    canEdit: p.status === "DRAFT" || p.status === "SCHEDULED", canCancel: p.status === "SCHEDULED", canPublish: p.status === "DRAFT", canRetry: targets.some((x) => x.canRetry),
+  };
+}
 const rules = [
   { id: uid(), page: "Kampot Kicks", keywords: ["price", "តម្លៃ"], replyText: "Thanks! We sent you the price list in Messenger 🙏", mentionAuthor: true, delaySeconds: 30, enabled: true, replyCount: 42, lastError: null as string | null },
   { id: uid(), page: "Kampot Kicks Café", keywords: ["open", "hours"], replyText: "We're open 7am–9pm every day ☕", mentionAuthor: false, delaySeconds: 10, enabled: false, replyCount: 7, lastError: null as string | null },
@@ -150,7 +183,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: an
   if ((r = m(/^\/social\/workspaces\/[^/]+\/accounts$/))) {
     return ok(accounts.map((a) => ({
       id: a.id, provider: a.provider, displayName: a.displayName, status: a.status, health: a.health, tokenExpiresAt: a.tokenExpiresAt,
-      profiles: a.profiles.map((p) => ({ id: p.id, name: p.name, type: p.type, eligibility: { canPublish: true, checkedAt: iso(now() - 600_000), problems: a.provider === "TIKTOK" ? ["Access expires in 2 days — refresh the connection."] : [] } })),
+      profiles: a.profiles.map((p) => ({ id: p.id, name: p.name, type: p.type, providerProfileId: p.pageId, eligibility: { canPublish: true, checkedAt: iso(now() - 600_000), problems: a.provider === "TIKTOK" ? ["Access expires in 2 days — refresh the connection."] : [] } })),
     })));
   }
   if ((r = m(/^\/social\/workspaces\/[^/]+\/(facebook|youtube|tiktok)\/connect$/))) return ok({ authorizeUrl: "#dashboard-accounts" });
@@ -219,11 +252,44 @@ async function handle(method: string, path: string, q: URLSearchParams, body: an
     const scheduledAt = typeof body.scheduledAt === "number" ? body.scheduledAt * 1000 : null;
     const ids: string[] = body.socialProfileIds ?? [];
     if (!ids.length) return bad("Choose at least one account.");
-    const p: Post = { id: uid(), status: body.draft ? "DRAFT" : scheduledAt ? "SCHEDULED" : "PUBLISHED", caption: body.caption ?? null, kind: body.kind ?? "text", createdAt: now(), scheduledAt, profileIds: ids };
+    const delay = (Number(body.startDelaySeconds) || 0) * 1000;
+    const p: Post = { id: uid(), status: body.draft ? "DRAFT" : scheduledAt ? "SCHEDULED" : "PROCESSING", caption: body.caption ?? null, kind: body.kind ?? "text", createdAt: now(), scheduledAt, profileIds: ids,
+      link: body.link ?? null, title: body.title ?? null, mediaCount: (body.mediaAssetIds ?? []).length,
+      results: body.draft || scheduledAt ? undefined : Object.fromEntries(ids.map((id) => [id, { status: "PROCESSING", live: now() + 4000 + delay }])) };
     posts.unshift(p);
-    return ok({ id: p.id, status: p.status === "PUBLISHED" ? "QUEUED" : p.status, targets: ids.length });
+    return ok({ id: p.id, status: p.status === "PROCESSING" ? "PENDING" : p.status, targets: ids.length });
   }
-  if (m(/^\/workspaces\/[^/]+\/posts$/)) return ok(posts.map((p) => ({ id: p.id, status: p.status, caption: p.caption, targetCount: p.profileIds.length, createdAt: iso(p.createdAt) })));
+  if (m(/^\/workspaces\/[^/]+\/posts$/) && method === "GET") {
+    const st = (q.get("status") ?? "").split(",").filter(Boolean);
+    const text = (q.get("q") ?? "").toLowerCase();
+    const before = q.get("before") ? Date.parse(q.get("before")!) : Infinity;
+    const list = posts.map(postView).filter((v) => (!st.length || st.includes(v.status)) && (!text || (v.caption ?? "").toLowerCase().includes(text))
+      && (!q.get("profileId") || v.targets.some((t) => t.profileId === q.get("profileId"))) && (!q.get("kind") || v.kind === q.get("kind"))
+      && Date.parse(v.createdAt) < before && (!q.get("from") || Date.parse(v.createdAt) >= Number(q.get("from")) * 1000) && (!q.get("to") || Date.parse(v.createdAt) <= Number(q.get("to")) * 1000));
+    return ok(list.slice(0, Number(q.get("limit")) || 50));
+  }
+  if ((r = m(/^\/workspaces\/[^/]+\/posts\/([0-9a-f-]{36})$/))) {
+    const p = posts.find((x) => x.id === r![1]);
+    if (!p) return bad("Post not found", 404);
+    if (method === "PATCH") {
+      if (!postView(p).canEdit) return bad("This post can't be edited. Duplicate it to make a new draft.");
+      if (typeof body.caption === "string") p.caption = body.caption;
+      if (body.link !== undefined) p.link = body.link;
+      if (body.title !== undefined) p.title = body.title;
+    }
+    return ok(postView(p));
+  }
+  if ((r = m(/^\/workspaces\/[^/]+\/posts\/([0-9a-f-]{36})\/(retry|duplicate|publish)$/))) {
+    const p = posts.find((x) => x.id === r![1]);
+    if (!p) return bad("Post not found", 404);
+    if (r[2] === "duplicate") { const c: Post = { ...p, id: uid(), status: "DRAFT", createdAt: now(), scheduledAt: null, results: undefined }; posts.unshift(c); return ok({ id: c.id, status: "DRAFT" }); }
+    if (r[2] === "publish") { p.status = "PROCESSING"; p.results = Object.fromEntries(p.profileIds.map((id) => [id, { status: "PROCESSING", live: now() + 4000 }])); return ok({ id: p.id, status: "PENDING" }); }
+    const failed = postView(p).targets.filter((t) => t.canRetry);
+    if (!failed.length) return bad("No failed Pages to retry.");
+    for (const t of failed) p.results![t.profileId] = { status: "PROCESSING", live: now() + 4000 };
+    p.status = "PROCESSING";
+    return ok({ id: p.id, retried: failed.length });
+  }
 
   // media
   if (m(/^\/workspaces\/[^/]+\/media\/uploads$/)) {

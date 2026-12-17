@@ -31,7 +31,7 @@ export default function AccountsPage() {
     }
     if (params.get("error")) setError(params.get("error"));
     api
-      .listAccounts(auth.workspace)
+      .listVisibleAccounts(auth.workspace)
       .then(setAccounts)
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load accounts"));
   }, [router]);
@@ -143,23 +143,19 @@ export default function AccountsPage() {
   const healthy = list.filter((a) => a.health === "connected").length;
   return (
     <Shell active="accounts">
-      <PageHeader title="Social accounts" description="Connect Facebook Pages, Instagram, YouTube and TikTok. Check permissions and refresh a connection when it expires — existing posts and history are kept."
-        actions={<>
-          <button className="mini-btn" onClick={connect}><span className="plat" style={{ background: PLAT.FACEBOOK!.bg, width: 20, height: 20, fontSize: 11, borderRadius: 6 }}>f</span>Connect Facebook</button>
-          <button className="mini-btn" onClick={connectYouTube}><span className="plat" style={{ background: PLAT.YOUTUBE!.bg, width: 20, height: 20, fontSize: 10, borderRadius: 6 }}>▶</span>Connect YouTube</button>
-          <button className="mini-btn" onClick={connectTikTok}><span className="plat" style={{ background: PLAT.TIKTOK!.bg, width: 20, height: 20, fontSize: 11, borderRadius: 6 }}>♪</span>Connect TikTok</button>
-        </>} />
+      <PageHeader title="Pages" description="Connect your Facebook account with official Facebook Login, then publish to the Pages you manage. Check permissions, refresh an expiring connection, or remove it — post history is kept."
+        actions={<button onClick={connect}><span className="plat" style={{ background: "#fff", color: "#1877f2", width: 20, height: 20, fontSize: 12, borderRadius: 6 }}>f</span>{accounts && accounts.length ? "Connect another Facebook account" : "Connect Facebook"}</button>} />
       {notice && <p className="ok">{notice}</p>}
       {error && <p className="err">{error}</p>}
       {accounts && accounts.length > 0 && (
         <StatStrip items={[
-          { label: "Accounts", value: list.length },
-          { label: "Pages & profiles", value: list.reduce((n, a) => n + a.profiles.length, 0), tone: "info" },
+          { label: "Facebook logins", value: list.length },
+          { label: "Pages", value: list.reduce((n, a) => n + a.profiles.length, 0), tone: "info" },
           { label: "Healthy", value: healthy, tone: "success" },
           { label: "Need attention", value: list.length - healthy, tone: list.length - healthy ? "warn" : undefined },
         ]} />
       )}
-      <Panel title="Connected accounts" count={accounts?.length} flush>
+      <Panel title="Connected Facebook accounts" count={accounts?.length} flush>
         {!accounts ? <p className="muted" style={{ padding: 18, margin: 0 }}>Loading…</p>
           : accounts.length === 0 ? (
             <EmptyState title="No accounts connected" action={<button onClick={connect}>Connect Facebook</button>}>
@@ -168,7 +164,7 @@ export default function AccountsPage() {
           ) : (
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Account</th><th>Pages & profiles</th><th>Status</th><th>Token expires</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                <thead><tr><th>Facebook login</th><th>Pages</th><th>Status</th><th>Token expires</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
                 <tbody>
                   {accounts.map((a) => {
                     const pl = PLAT[a.provider];
@@ -183,9 +179,12 @@ export default function AccountsPage() {
                         </td>
                         <td>
                           {a.profiles.map((p) => (
-                            <div key={p.id} style={{ fontSize: 13.5 }}>
-                              {p.name}
-                              {p.eligibility && <span className="mini"> · <EligibilityBadge canPublish={p.eligibility.canPublish} />{p.eligibility.canPublish !== true && p.eligibility.problems[0] ? ` — ${p.eligibility.problems[0]}` : ""}</span>}
+                            <div key={p.id} className="page-line">
+                              <PagePic id={p.providerProfileId} name={p.name} provider={a.provider} />
+                              <span style={{ minWidth: 0 }}>
+                              <strong>{p.name}</strong>{p.providerProfileId && <span className="cell-sub" style={{ marginTop: 0 }}>Page ID {p.providerProfileId}</span>}
+                              {p.eligibility && <span className="mini" style={{ display: "block" }}><EligibilityBadge canPublish={p.eligibility.canPublish} />{p.eligibility.canPublish !== true && p.eligibility.problems[0] ? ` — ${p.eligibility.problems[0]}` : ""}</span>}
+                              </span>
                             </div>
                           ))}
                         </td>
@@ -257,4 +256,11 @@ export default function AccountsPage() {
       <p className="mini">Refresh permissions opens the provider's authorization screen again. Disconnect stops publishing but keeps the account listed so you can reconnect. Remove deletes the account from adstools after you confirm by email; earlier post history is kept and posts on the platforms are never touched.</p>
     </Shell>
   );
+}
+
+/** Facebook serves a Page's public profile picture by ID; falls back to the initial. */
+function PagePic({ id, name, provider }: { id?: string; name: string; provider: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!id || provider !== "FACEBOOK" || failed) return <span className="avatar">{name.slice(0, 1).toUpperCase()}</span>;
+  return <img className="avatar" src={`https://graph.facebook.com/${encodeURIComponent(id)}/picture?type=square`} alt="" onError={() => setFailed(true)} />;
 }
