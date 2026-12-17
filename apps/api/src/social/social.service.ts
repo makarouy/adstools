@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { facebook, youtube, tiktok, encryptSecret, randomToken } from "@socialflow/shared";
+import { facebook, youtube, tiktok, encryptSecret, decryptSecret, randomToken } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
@@ -99,6 +99,10 @@ export class SocialService {
     });
     const me = await facebook.getMe(long.accessToken);
     const pages = await facebook.getPages(long.accessToken);
+    const grantedScopes = await facebook.debugAccessToken({
+      appId, appSecret, inputToken: long.accessToken,
+    }).then((debug) => debug.scopes).catch(() => [] as string[]);
+    const scopesCheckedAt = grantedScopes.length ? new Date() : null;
     if (!pages.length) {
       throw new BadRequestException(
         "No Facebook Pages were granted. Re-authorize and select at least one Page.",
@@ -135,6 +139,8 @@ export class SocialService {
         status: "ACTIVE",
         tokenCiphertext: encryptSecret(long.accessToken, key),
         tokenExpiresAt: expiresAt,
+        providerScopes: grantedScopes,
+        scopesCheckedAt,
         profiles: {
           create: pages.map((p) => ({
             providerProfileId: p.id,
@@ -150,6 +156,8 @@ export class SocialService {
         status: "ACTIVE",
         tokenCiphertext: encryptSecret(long.accessToken, key),
         tokenExpiresAt: expiresAt,
+        providerScopes: grantedScopes,
+        scopesCheckedAt,
       },
     });
 
@@ -212,6 +220,8 @@ export class SocialService {
           status: "ACTIVE",
           tokenCiphertext: encryptSecret(long.accessToken, key),
           tokenExpiresAt: expiresAt,
+          providerScopes: grantedScopes,
+          scopesCheckedAt,
         },
       });
       for (const p of igPages) {
@@ -421,6 +431,8 @@ export class SocialService {
         tokenCiphertext: encryptSecret(tokens.accessToken, key),
         refreshCiphertext: encryptSecret(tokens.refreshToken, key),
         tokenExpiresAt: expiresAt,
+        providerScopes: tokens.scope?.split(/\s+/).filter(Boolean) ?? [],
+        scopesCheckedAt: tokens.scope ? new Date() : null,
         profiles: {
           create: channels.map((c) => ({
             providerProfileId: c.id,
@@ -437,6 +449,8 @@ export class SocialService {
         tokenCiphertext: encryptSecret(tokens.accessToken, key),
         refreshCiphertext: encryptSecret(tokens.refreshToken, key),
         tokenExpiresAt: expiresAt,
+        providerScopes: tokens.scope?.split(/\s+/).filter(Boolean) ?? [],
+        scopesCheckedAt: tokens.scope ? new Date() : null,
       },
     });
 
@@ -519,6 +533,8 @@ export class SocialService {
         tokenCiphertext: encryptSecret(tokens.accessToken, key),
         refreshCiphertext: encryptSecret(tokens.refreshToken, key),
         tokenExpiresAt: expiresAt,
+        providerScopes: tokens.scope?.split(",").map((scope) => scope.trim()).filter(Boolean) ?? [],
+        scopesCheckedAt: tokens.scope ? new Date() : null,
         profiles: {
           create: [{ providerProfileId: openId, name: creator.displayName, profileType: "tiktok", metadata: { openId } }],
         },
@@ -529,6 +545,8 @@ export class SocialService {
         tokenCiphertext: encryptSecret(tokens.accessToken, key),
         refreshCiphertext: encryptSecret(tokens.refreshToken, key),
         tokenExpiresAt: expiresAt,
+        providerScopes: tokens.scope?.split(",").map((scope) => scope.trim()).filter(Boolean) ?? [],
+        scopesCheckedAt: tokens.scope ? new Date() : null,
       },
     });
     const account = await this.prisma.socialAccount.findUnique({
@@ -542,6 +560,77 @@ export class SocialService {
       });
     }
     return { workspaceId: pending.workspaceId };
+  }
+
+  async getAccountDiagnostics(workspaceId: string, userId: string, accountId: string) {
+    await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
+    const account = await this.prisma.socialAccount.findFirst({
+      where: { id: accountId, workspaceId },
+      select: {
+        id: true, provider: true, status: true, providerUserId: true,
+        tokenCiphertext: true, providerScopes: true, scopesCheckedAt: true,
+        profiles: { select: { id: true, name: true, providerProfileId: true, profileType: true } },
+      },
+    });
+    if (!account) throw new NotFoundException("Social account not found");
+
+    const requiredByProvider: Record<string, string[]> = {
+      FACEBOOK: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_engagement", "business_management"],
+      INSTAGRAM: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"],
+      YOUTUBE: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
+      TIKTOK: ["user.info.basic", "video.publish"],
+    };
+    let granted = account.providerScopes;
+    let checkedAt = account.scopesCheckedAt;
+    let validity: "valid" | "invalid" | "unknown" = "unknown";
+    let diagnosticError: string | null = null;
+
+    if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") {
+      const [appId, appSecret] = await Promise.all([
+        this.settings.get("META_APP_ID"), this.settings.get("META_APP_SECRET"),
+      ]);
+      if (account.tokenCiphertext && appId && appSecret) {
+        try {
+          const token = decryptSecret(account.tokenCiphertext, loadConfig().tokenEncryptionKey);
+          const debug = await facebook.debugAccessToken({ appId, appSecret, inputToken: token });
+          granted = debug.scopes;
+          checkedAt = new Date();
+          validity = debug.isValid ? "valid" : "invalid";
+          await this.prisma.socialAccount.update({
+            where: { id: account.id },
+            data: { providerScopes: granted, scopesCheckedAt: checkedAt },
+          });
+        } catch (error) {
+          diagnosticError = error instanceof Error ? error.message : "Meta token inspection failed";
+        }
+      } else {
+        diagnosticError = "Meta app credentials or stored user token are unavailable; live scope inspection cannot run.";
+      }
+    } else if (account.provider === "YOUTUBE" || account.provider === "TIKTOK") {
+      granted = account.providerScopes;
+      validity = account.status === "ACTIVE" && account.tokenCiphertext ? "unknown" : "invalid";
+      if (!checkedAt) diagnosticError = "Provider did not return a granted-scope list during OAuth. Reconnect may be needed to refresh scope metadata.";
+    }
+
+    const required = requiredByProvider[account.provider] ?? [];
+    const missing = required.filter((scope) => !granted.includes(scope));
+    return {
+      accountId: account.id,
+      provider: account.provider,
+      connectionStatus: account.status,
+      tokenValidity: validity,
+      grantedScopes: granted,
+      requiredScopes: required,
+      missingScopes: missing,
+      scopesCheckedAt: checkedAt?.toISOString() ?? null,
+      profiles: account.profiles.map((profile) => ({
+        id: profile.id, name: profile.name, type: profile.profileType,
+      })),
+      diagnosticError,
+      note: account.provider === "FACEBOOK" || account.provider === "INSTAGRAM"
+        ? "Meta scopes are inspected live through debug_token. This does not independently confirm every Page task or Instagram account eligibility."
+        : "Scopes are the list returned by the OAuth token exchange and are not a live provider-side revalidation.",
+    };
   }
 
   async listProfiles(workspaceId: string, userId: string) {
