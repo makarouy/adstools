@@ -106,6 +106,17 @@ export class MailService {
     await this.deliver(to, "Reset your adstools password", `Reset your password: ${url} (expires in 1 hour)`);
   }
 
+  /** Returns whether it went out: removal must not proceed without the link. */
+  async sendSocialAccountRemoval(to: string, token: string, accountName: string): Promise<boolean> {
+    const url = this.link(`/confirm-account-removal?token=${encodeURIComponent(token)}`);
+    return this.deliver(
+      to,
+      `Confirm removing ${accountName} from adstools`,
+      `Someone (hopefully you) asked to remove the connected account "${accountName}" from your adstools workspace.\n\n` +
+        `Open this link to confirm: ${url}\n\nThe link expires in 1 hour. If you didn't ask for this, ignore this email — nothing changes.`,
+    );
+  }
+
   async sendWorkspaceInvite(to: string, token: string): Promise<void> {
     const url = this.link(`/invite?token=${encodeURIComponent(token)}`);
     await this.deliver(to, "You've been invited to an adstools workspace", `Join the workspace: ${url} (expires in 7 days)`);

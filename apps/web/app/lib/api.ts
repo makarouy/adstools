@@ -219,6 +219,13 @@ export const api = {
     request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
       method: "DELETE",
     }),
+  /** Step 1 of removing a connected account: emails a confirmation link. Nothing changes yet. */
+  requestAccountRemoval: (ws: string, accountId: string) =>
+    request<{ sentTo: string; accounts: string[] }>(`/social/workspaces/${ws}/accounts/${accountId}/removal`, { method: "POST" }),
+  describeAccountRemoval: (token: string) =>
+    request<{ accountName: string; provider: string; expiresAt: string }>(`/social/account-removal/describe`, { method: "POST", body: JSON.stringify({ token }) }),
+  confirmAccountRemoval: (token: string) =>
+    request<{ removed: string[]; keptForHistory: number }>(`/social/account-removal/confirm`, { method: "POST", body: JSON.stringify({ token }) }),
   // carousel ads (Meta Marketing API, created PAUSED)
   adsSetup: (ws: string) => request<AdsSetup>(`/workspaces/${ws}/ads/setup`),
   createCarouselAd: (ws: string, data: CreateCarouselAdInput) =>

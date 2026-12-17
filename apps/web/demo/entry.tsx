@@ -9,6 +9,7 @@ import Login from "../app/login/page";
 import Invite from "../app/invite/page";
 import ResetPassword from "../app/reset-password/page";
 import VerifyEmail from "../app/verify-email/page";
+import ConfirmAccountRemoval from "../app/confirm-account-removal/page";
 import Overview from "../app/dashboard/page";
 import Accounts from "../app/dashboard/accounts/page";
 import Analytics from "../app/dashboard/analytics/page";
@@ -25,7 +26,7 @@ import Security from "../app/dashboard/security/page";
 import Admin from "../app/admin/page";
 
 const PAGES: Record<string, ComponentType> = {
-  "/": Home, "/login": Login, "/invite": Invite, "/reset-password": ResetPassword, "/verify-email": VerifyEmail,
+  "/": Home, "/login": Login, "/invite": Invite, "/reset-password": ResetPassword, "/verify-email": VerifyEmail, "/confirm-account-removal": ConfirmAccountRemoval,
   "/dashboard": Overview, "/dashboard/accounts": Accounts, "/dashboard/analytics": Analytics, "/dashboard/billing": Billing,
   "/dashboard/calendar": Calendar, "/dashboard/carousel": Carousel, "/dashboard/create": Create, "/dashboard/import": ImportLinks,
   "/dashboard/media": Media, "/dashboard/members": Members, "/dashboard/posts": Posts, "/dashboard/reply": Reply,

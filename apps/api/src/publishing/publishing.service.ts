@@ -85,7 +85,7 @@ export class PublishingService {
   async createPost(workspaceId: string, userId: string, dto: CreatePostDto) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const profiles = await this.prisma.socialProfile.findMany({
-      where: { id: { in: dto.socialProfileIds }, socialAccount: { workspaceId } },
+      where: { id: { in: dto.socialProfileIds }, socialAccount: { workspaceId, status: { not: "REMOVED" } } },
       include: { socialAccount: true },
     });
     if (profiles.length !== dto.socialProfileIds.length) {

@@ -16,6 +16,7 @@ export default function AccountsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Record<string, Awaited<ReturnType<typeof api.accountDiagnostics>> | null>>({});
   const [checking, setChecking] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   useEffect(() => {
     if (!auth.access || !auth.workspace) {
@@ -75,6 +76,22 @@ export default function AccountsPage() {
         : a) ?? null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not disconnect account");
+    }
+  }
+
+  async function remove(accountId: string, displayName: string, provider: string) {
+    const extra = provider === "FACEBOOK" ? " Instagram accounts connected through this Facebook login are removed too." : "";
+    if (!confirm(`Remove ${displayName} from adstools?${extra}\n\nWe'll email you a confirmation link first — nothing is removed until you open it.`)) return;
+    setError(null);
+    setNotice(null);
+    setRemoving(accountId);
+    try {
+      const r = await api.requestAccountRemoval(auth.workspace!, accountId);
+      setNotice(`We sent a confirmation link to ${r.sentTo}. Open it within 1 hour to finish removing ${r.accounts.join(" and ")}.`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not start removing the account");
+    } finally {
+      setRemoving(null);
     }
   }
 
@@ -178,7 +195,8 @@ export default function AccountsPage() {
                           <div className="row-actions">
                             <button className="mini-btn" disabled={checking === a.id} onClick={() => void inspectPermissions(a.id)}>{checking === a.id ? "Checking…" : "Check permissions"}</button>
                             <button className="mini-btn" onClick={() => void reconnect(a.id)}>{a.status === "ACTIVE" ? "Refresh permissions" : "Reconnect"}</button>
-                            {a.status === "ACTIVE" && <button className="mini-btn danger-btn" onClick={() => void disconnect(a.id, a.displayName)}>Disconnect</button>}
+                            {a.status === "ACTIVE" && <button className="mini-btn" onClick={() => void disconnect(a.id, a.displayName)}>Disconnect</button>}
+                            <button className="mini-btn danger-btn" disabled={removing === a.id} onClick={() => void remove(a.id, a.displayName, a.provider)}>{removing === a.id ? "Sending…" : "Remove"}</button>
                           </div>
                         </td>
                       </tr>,
@@ -236,7 +254,7 @@ export default function AccountsPage() {
             </div>
           )}
       </Panel>
-      <p className="mini">Refresh permissions opens the provider's authorization screen again. Approve the requested access to update the connection; existing posts and profile history are retained.</p>
+      <p className="mini">Refresh permissions opens the provider's authorization screen again. Disconnect stops publishing but keeps the account listed so you can reconnect. Remove deletes the account from adstools after you confirm by email; earlier post history is kept and posts on the platforms are never touched.</p>
     </Shell>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -14,11 +15,15 @@ import { JwtAuthGuard } from "../common/jwt-auth.guard";
 import { CurrentUser } from "../common/current-user.decorator";
 import type { AuthContext } from "../common/current-user";
 import { SocialService } from "./social.service";
+import { AccountRemovalService } from "./account-removal.service";
 import { loadConfig } from "../config/configuration";
 
 @Controller("social")
 export class SocialController {
-  constructor(private readonly social: SocialService) {}
+  constructor(
+    private readonly social: SocialService,
+    private readonly removal: AccountRemovalService,
+  ) {}
 
   @Get("workspaces/:workspaceId/accounts")
   @UseGuards(JwtAuthGuard)
@@ -161,6 +166,31 @@ export class SocialController {
   ): Promise<{ ok: true }> {
     await this.social.disconnect(workspaceId, user.userId, accountId);
     return { ok: true };
+  }
+
+  /** Step 1 of removing an account: emails a confirmation link to the admin who asked. */
+  @Post("workspaces/:workspaceId/accounts/:accountId/removal")
+  @UseGuards(JwtAuthGuard)
+  requestRemoval(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Param("accountId") accountId: string,
+  ) {
+    return this.removal.requestRemoval(workspaceId, user.userId, accountId);
+  }
+
+  /** What a removal link is for (read-only; the page asks for a click before acting). */
+  @Post("account-removal/describe")
+  describeRemoval(@Body("token") token: string) {
+    if (typeof token !== "string" || !token) throw new BadRequestException("Missing token");
+    return this.removal.describe(token);
+  }
+
+  /** Step 2: the emailed link, confirmed with a click. */
+  @Post("account-removal/confirm")
+  confirmRemoval(@Body("token") token: string) {
+    if (typeof token !== "string" || !token) throw new BadRequestException("Missing token");
+    return this.removal.confirmRemoval(token);
   }
 }
 

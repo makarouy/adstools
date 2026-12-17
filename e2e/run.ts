@@ -678,6 +678,56 @@ async function main() {
       expect((await api.listMembers(ws)).some((m) => m.email === USER), "user not listed as a member");
     });
     auth.save(adminTokens);
+
+    // --- removing a connected account (confirmed by an emailed link) -------------
+    const seedAccount = (prov: string, puid: string, name: string, profiles: [string, string][], token: string | null = null) =>
+      sql(`WITH a AS (INSERT INTO social_accounts (id, workspace_id, provider, provider_user_id, display_name, status, token_ciphertext, updated_at)
+             VALUES (gen_random_uuid(), '${ws}', '${prov}', '${puid}', '${name}', 'ACTIVE', ${token ? `'${token}'` : "NULL"}, now()) RETURNING id),
+           pr AS (INSERT INTO social_profiles (id, social_account_id, provider_profile_id, name, profile_type)
+             SELECT gen_random_uuid(), a.id, v.pid, v.pname, 'channel' FROM a, (VALUES ${profiles.map(([pid, pname]) => `('${pid}', '${pname}')`).join(", ")}) AS v(pid, pname) RETURNING id)
+           SELECT id FROM a`).split("\n")[0]!;
+    const targetFor = (profilePid: string, status: string) =>
+      sql(`WITH p AS (INSERT INTO posts (id, workspace_id, created_by_id, caption, status, updated_at)
+             VALUES (gen_random_uuid(), '${ws}', (SELECT owner_id FROM workspaces WHERE id = '${ws}'), 'e2e removal ${status}', '${status}', now()) RETURNING id)
+           INSERT INTO post_targets (id, post_id, social_profile_id, status)
+             SELECT gen_random_uuid(), p.id, sp.id, '${status}' FROM p, social_profiles sp WHERE sp.provider_profile_id = '${profilePid}' RETURNING id`).split("\n")[0]!;
+
+    await step("remove account: scheduled posts block it, no email sent", async () => {
+      const id = seedAccount("TIKTOK", "e2e-rm-busy", "E2E Busy TikTok", [["e2e-rm-busy-p", "Busy profile"]]);
+      const busy = targetFor("e2e-rm-busy-p", "SCHEDULED");
+      const r = await raw(`/social/workspaces/${ws}/accounts/${id}/removal`, { method: "POST" }, auth.access);
+      const body = (await r.json()) as { message?: string };
+      expect(r.status === 400 && /scheduled/.test(body.message ?? ""), `→ ${r.status} ${JSON.stringify(body)}`);
+      expect(sql(`SELECT count(*) FROM verification_tokens WHERE subject_id = '${id}'`) === "0", "a link was created anyway");
+      // Leave no scheduled test post behind for the later steps.
+      sql(`UPDATE posts SET status = 'CANCELED' WHERE id = (SELECT post_id FROM post_targets WHERE id = '${busy}')`);
+      sql(`UPDATE post_targets SET status = 'CANCELED' WHERE id = '${busy}'`);
+      return body.message!;
+    });
+
+    await step("remove account: emailed link → confirm → gone; post history kept; link single-use", async () => {
+      // A placeholder credential, removed right away below; nothing ever decrypts it.
+      const id = seedAccount("YOUTUBE", "e2e-rm-yt", "E2E Removable Channel", [["e2e-rm-hist", "Channel with history"], ["e2e-rm-new", "Channel without posts"]], "e2e-placeholder");
+      const targetId = targetFor("e2e-rm-hist", "PUBLISHED");
+      const asked = await api.requestAccountRemoval(ws, id);
+      expect(asked.sentTo.toLowerCase() === ADMIN_EMAIL.toLowerCase(), `sent to ${asked.sentTo}`);
+      expect((await api.listAccounts(ws)).some((a) => a.id === id), "removed before the link was confirmed");
+      const token = tokenIn(await inbox(ADMIN_EMAIL, /Confirm removing E2E Removable Channel/), "/confirm-account-removal");
+      expect(sql(`SELECT count(*) FROM verification_tokens WHERE token_hash = '${token}'`) === "0", "raw token stored");
+      const d = await api.describeAccountRemoval(token);
+      expect(d.accountName === "E2E Removable Channel" && d.provider === "YOUTUBE", JSON.stringify(d));
+      const done = await api.confirmAccountRemoval(token);
+      expect(done.keptForHistory === 1, JSON.stringify(done));
+      expect(!(await api.listAccounts(ws)).some((a) => a.id === id), "still listed after removal");
+      const row = sql(`SELECT status || '|' || coalesce(token_ciphertext, 'null') || '|' || provider_user_id FROM social_accounts WHERE id = '${id}'`);
+      expect(/^REMOVED\|null\|removed_/.test(row), `account row: ${row}`);
+      expect(sql(`SELECT count(*) FROM social_profiles WHERE provider_profile_id = 'e2e-rm-new'`) === "0", "unused profile kept");
+      expect(sql(`SELECT count(*) FROM social_profiles WHERE provider_profile_id = 'e2e-rm-hist'`) === "1", "profile with history deleted");
+      expect(sql(`SELECT count(*) FROM post_targets WHERE id = '${targetId}'`) === "1", "post history deleted");
+      const again = await raw("/social/account-removal/confirm", { method: "POST", body: JSON.stringify({ token }) });
+      expect(again.status === 400, `second use → ${again.status}`);
+      return "removed after confirm; 1 profile kept for history, 1 deleted; second use refused";
+    });
   } else {
     console.log("  skip email checks (E2E_MAILPIT_URL not set)");
   }

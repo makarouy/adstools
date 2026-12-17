@@ -102,7 +102,7 @@ export class SocialService {
   private async reconsentTarget(pending: { workspaceId: string; accountId: string | null; intent: string }) {
     if (pending.intent !== "reconsent" || !pending.accountId) return null;
     const account = await this.prisma.socialAccount.findFirst({
-      where: { id: pending.accountId, workspaceId: pending.workspaceId },
+      where: { id: pending.accountId, workspaceId: pending.workspaceId, status: { not: "REMOVED" } },
       select: { id: true, provider: true, providerUserId: true, displayName: true },
     });
     if (!account) throw new BadRequestException("The account you were refreshing no longer exists in this workspace. Nothing was changed.");
@@ -141,7 +141,7 @@ export class SocialService {
   async startReconsent(workspaceId: string, userId: string, accountId: string): Promise<string> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
     const account = await this.prisma.socialAccount.findFirst({
-      where: { id: accountId, workspaceId },
+      where: { id: accountId, workspaceId, status: { not: "REMOVED" } },
       select: { id: true, provider: true },
     });
     if (!account) throw new NotFoundException("Social account not found");
@@ -702,7 +702,7 @@ export class SocialService {
   async getAccountDiagnostics(workspaceId: string, userId: string, accountId: string) {
     await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
     const account = await this.prisma.socialAccount.findFirst({
-      where: { id: accountId, workspaceId },
+      where: { id: accountId, workspaceId, status: { not: "REMOVED" } },
       select: {
         id: true, provider: true, status: true, providerUserId: true,
         tokenCiphertext: true, refreshCiphertext: true, providerScopes: true, scopesCheckedAt: true,
@@ -965,7 +965,7 @@ export class SocialService {
   async listProfiles(workspaceId: string, userId: string) {
     await this.workspaces.requireMember(workspaceId, userId, "VIEWER");
     const accounts = await this.prisma.socialAccount.findMany({
-      where: { workspaceId },
+      where: { workspaceId, status: { not: "REMOVED" } },
       include: { profiles: true },
       orderBy: { createdAt: "asc" },
     });
@@ -1007,7 +1007,7 @@ export class SocialService {
   async disconnect(workspaceId: string, userId: string, accountId: string): Promise<void> {
     await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
     const account = await this.prisma.socialAccount.findFirst({
-      where: { id: accountId, workspaceId },
+      where: { id: accountId, workspaceId, status: { not: "REMOVED" } },
     });
     if (!account) throw new NotFoundException("Account not found");
     // Instagram profiles discovered through Facebook depend on the same
@@ -1015,6 +1015,7 @@ export class SocialService {
     const related = await this.prisma.socialAccount.findMany({
       where: {
         workspaceId,
+        status: { not: "REMOVED" },
         providerUserId: account.providerUserId,
         provider: account.provider === "FACEBOOK" ? { in: ["FACEBOOK", "INSTAGRAM"] } : account.provider,
       },

@@ -586,3 +586,9 @@ What was actually executed on this branch, with results:
 - Topbar is now a breadcrumb (workspace / section / page) instead of repeating the page title.
 - Media library (search, type filter, stat strip, cards with status pills), Billing (plan cards with readable limits), Account & security (panels with status pills), Analytics (stat strip, trend cards, posts table) and Platform admin (now inside the app shell, split into tabs: Overview, Integrations, Deployment & health, Reconciliation, Users, Workspaces) use the same PageHeader / StatStrip / Panel template as the other pages.
 - Secondary ("ghost") buttons are outlined buttons instead of underlined links. No API or data changes.
+
+### Remove a connected social account (confirmed by email)
+- `POST /social/workspaces/:ws/accounts/:id/removal` (ADMIN) emails a single-use, 1-hour link to the admin who asked (only its SHA-256 is stored, `verification_tokens.subject_id` = account). Nothing changes until it is confirmed. Refused while scheduled/pending/processing posts target the account; refused (and the link discarded) when email can't be sent.
+- `/confirm-account-removal` page shows what the link is for and acts only on a click (`describe` / `confirm`). On confirm: tokens, auto-reply rules and handled-comment records are deleted; profiles without post history are deleted; profiles that historical posts point at keep their row; the account becomes `REMOVED` (hidden from lists, pickers, posting, auto-reply) or is deleted when nothing points at it. A Facebook login takes its Instagram accounts with it. Posts on the platforms are not touched.
+- Migration `20261222090000_social_account_removal` is additive (2 enum values, 1 nullable column); applied twice locally without error.
+- Tests: 11 API unit tests (mocked Prisma + mail); 2 e2e steps on the real stack with Mailpit. App icon added (removes the `/favicon.ico` 404).

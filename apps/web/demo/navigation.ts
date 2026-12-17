@@ -32,6 +32,8 @@ export const useLocation = () => useSyncExternalStore((f) => { subs.add(f); retu
 
 let ROUTES: string[] = [];
 export const setRoutes = (r: string[]) => { ROUTES = r; };
+/** Demo-only: open a page the way an emailed link would. */
+export const openDemoLink = (href: string) => navigate(href, ROUTES);
 
 // One stable object, like Next's router: pages list it in effect dependencies.
 const ROUTER = {

@@ -7,6 +7,7 @@
  */
 import { classifyUrl, normalizeImportUrl } from "../../../packages/shared/src/url-import";
 import { inspectSource, publicFormats, bestFormat } from "../../../packages/shared/src/media-sources";
+import { openDemoLink } from "./navigation";
 import { CAROUSEL_AD_CTAS, CAROUSEL_AD_LIMITS, PAGE_POST_CTAS, carouselAdWarnings, validateCarouselAdSpec, type CarouselAdSpec } from "../../../packages/shared/src/meta-ads";
 
 declare const __DEMO_PLANS__: { code: string; name: string; priceCents: number; interval: string; features: { key: string; limit: number | null }[] }[];
@@ -56,6 +57,7 @@ const accounts = [
   { id: uid(), provider: "TIKTOK", displayName: "@kampot.kicks", status: "ACTIVE", health: "expiring_soon" as const, tokenExpiresAt: iso(now() + 2 * 86400_000), scopes: ["user.info.basic", "video.publish"],
     profiles: [{ id: uid(), name: "@kampot.kicks", type: "tiktok_user", pageId: "tt-demo-1" }] },
 ];
+const removalTokens = new Map<string, string>();
 const profileById = (id: string) => accounts.flatMap((a) => a.profiles.map((p) => ({ ...p, provider: a.provider }))).find((p) => p.id === id);
 
 type Post = { id: string; status: string; caption: string | null; kind: string; createdAt: number; scheduledAt: number | null; profileIds: string[] };
@@ -163,6 +165,30 @@ async function handle(method: string, path: string, q: URLSearchParams, body: an
       profiles: a.profiles.map((p) => ({ id: p.id, name: p.name, type: p.type, pageTasks: a.provider === "FACEBOOK" ? ["CREATE_CONTENT", "MODERATE", "ADVERTISE"] : null, canCreateContent: true, metaTargetedScopes: [], metaScopesApplyingToAllTargets: [],
         eligibility: { canPublish: true, checkedAt: iso(now()), checks: [{ id: "token", label: "Access token", status: "pass", detail: "Valid (demo)." }, { id: "permissions", label: "Publishing permissions", status: "pass", detail: `Granted: ${a.scopes.slice(0, 3).join(", ")}.` }] } })),
     });
+  }
+  if ((r = m(/^\/social\/workspaces\/[^/]+\/accounts\/([^/]+)\/removal$/)) && method === "POST") {
+    const a = accounts.find((x) => x.id === r![1]);
+    if (!a) return bad("Account not found", 404);
+    const group = accounts.filter((x) => x === a || (a.provider === "FACEBOOK" && x.provider === "INSTAGRAM"));
+    const ids = new Set(group.flatMap((x) => x.profiles.map((p) => p.id)));
+    const open = posts.filter((p) => ["SCHEDULED", "PENDING"].includes(p.status) && p.profileIds.some((id) => ids.has(id))).length;
+    if (open) return bad(`${open} scheduled or in-progress post${open === 1 ? "" : "s"} still go${open === 1 ? "es" : ""} to this account. Cancel or move ${open === 1 ? "it" : "them"} in the Calendar first.`, 400);
+    const token = `demo-${a.id}-${uid()}`;
+    removalTokens.set(token, a.id);
+    // No email exists in the demo: open the confirmation page the way the emailed link would.
+    setTimeout(() => openDemoLink(`/confirm-account-removal?token=${encodeURIComponent(token)}`), 1800);
+    return ok({ sentTo: "dara@kampotkicks.example (demo: no email is sent — the confirmation page opens by itself)", accounts: group.map((x) => x.displayName) });
+  }
+  if (path === "/social/account-removal/describe" || path === "/social/account-removal/confirm") {
+    const token = String((body as { token?: string })?.token ?? "");
+    const id = removalTokens.get(token);
+    const a = accounts.find((x) => x.id === id);
+    if (!id || !a) return bad("This link is invalid, already used or expired. Ask for a new one from Social accounts.", 400);
+    if (path.endsWith("/describe")) return ok({ accountName: a.displayName, provider: a.provider, expiresAt: new Date(now() + 3600_000).toISOString() });
+    removalTokens.delete(token);
+    const group = accounts.filter((x) => x === a || (a.provider === "FACEBOOK" && x.provider === "INSTAGRAM"));
+    for (const g of group) accounts.splice(accounts.indexOf(g), 1);
+    return ok({ removed: group.map((x) => x.displayName), keptForHistory: 1 });
   }
   if ((r = m(/^\/social\/workspaces\/[^/]+\/accounts\/([^/]+)$/)) && method === "DELETE") { const i = accounts.findIndex((a) => a.id === r![1]); if (i >= 0) accounts.splice(i, 1); return ok({ ok: true }); }
 

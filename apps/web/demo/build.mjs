@@ -37,6 +37,7 @@ const css = out.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>adstools demo</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${Buffer.from(readFileSync(new URL("../app/icon.svg", import.meta.url))).toString("base64")}">
 <meta name="claude:search" content="Interactive demo of adstools, a social media publishing workspace: create posts, import videos from links, carousel ads with buttons, calendar, analytics, auto-reply, team and admin pages. It runs on sample data in the browser and looks like the real dark-themed app.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@400;500;600;700&display=swap">
 <script>try{var t=localStorage.getItem("sf_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
