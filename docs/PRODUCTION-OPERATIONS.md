@@ -60,6 +60,7 @@ Do not use `prisma migrate reset` in production. Do not use `db push` as a subst
 - `20261217140000_provider_scope_diagnostics`
 - `20261218090000_oauth_state_reconsent`
 - `20261219090000_publish_job_recovery`
+- `20261220090000_media_import_tracking`
 
 ## 5. PostgreSQL backup and restore
 
@@ -122,7 +123,7 @@ The worker can't report its own death; the readiness endpoint covers that.
 docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --since=1h api worker web caddy
 ```
 
-**Publishing incidents.** A publish whose result is unclear is never sent again automatically. It waits in `NEEDS_RECONCILIATION` and the worker re-checks the provider every minute. Admin → Reconciliation shows these jobs, and **Recheck** triggers a check now. Jobs a crashed worker left behind are recovered by the stuck-job sweep. The tuning variables are in `.env.example` under "Worker reliability": `PUBLISH_STUCK_MS`, `*_RECONCILE_GRACE_MS`.
+**Publishing incidents.** A publish whose result is unclear is never sent again automatically. It waits in `NEEDS_RECONCILIATION` and the worker re-checks the provider every minute. Admin → Reconciliation shows these jobs, and **Recheck** triggers a check now. Jobs a crashed worker left behind are recovered by the stuck-job sweep. The same sweep re-queues link imports stranded in PROCESSING (`IMPORT_STUCK_MS`, at most 3 times per import). The tuning variables are in `.env.example` under "Worker reliability": `PUBLISH_STUCK_MS`, `*_RECONCILE_GRACE_MS`.
 
 Monitor at least:
 - `/v1/health/ready`, plus container restart counts.

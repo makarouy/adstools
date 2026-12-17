@@ -260,6 +260,58 @@ Six older migrations are not re-runnable as raw SQL. That's harmless: Prisma nev
 | e2e (docker stack) | FB/IG eligibility; YouTube/TikTok eligibility; re-consent URL; readiness; admin deployment callbacks; storage check through Caddy and SeaweedFS; test-alert path; parked TikTok job through admin recheck, BullMQ and the worker without re-publishing; non-admin refused |
 | CI | new "Backup and restore drill" step (`verify-backup.sh` on the stack) |
 
+## Smart URL-to-Post (import)
+
+Flow: paste links → detect → preview → import → process → Create post with the media attached → schedule/publish.
+It is built on the existing pieces, with no second pipeline: `MediaService`, the `media-import` BullMQ queue, the worker's `processImportJob`, SSRF-safe `safeDownload`, `MediaAsset`, S3 storage, and the existing composer and publishing jobs.
+
+**Sources and what is possible**
+
+| Source | Detected | Preview | File |
+| --- | --- | --- | --- |
+| Direct MP4 / MOV / WebM / image links | yes (extension, then file signature) | file name | downloaded, signature-checked, stored |
+| Google Drive | yes | — | downloaded when shared as "Anyone with the link" (via `drive.usercontent.google.com/download?…&confirm=t`, the endpoint Drive's own Download button uses); private files fail at once with how to share them |
+| Dropbox | yes | — | downloaded from public share links (`dl=1`) |
+| Facebook | yes | Meta oEmbed when the app is configured and approved for oEmbed Read | Graph API `source` for videos on a **Page connected to this workspace**. No Page connected → *Permission required* with Retry after connecting; someone else's video → *Requires original file* |
+| Instagram | yes | Meta oEmbed (as above) | Graph API `media_url` for posts of a **connected professional account**; otherwise as for Facebook |
+| YouTube | yes (watch, youtu.be, shorts, embed, live) | public oEmbed (title, channel, thumbnail) | **not downloaded**: the YouTube Data API provides no video files. *Requires original file* (for your own video, download it in YouTube Studio) |
+| TikTok | yes | public oEmbed | **not downloaded**: no TikTok API provides video files. *Requires original file* |
+| Threads | yes | — | **not downloaded**: Threads accounts can't be connected. *Requires original file* |
+| CapCut | yes | — | **not downloaded**: no public export API. *Requires original file* |
+
+Duration is shown after import, read from the MP4/MOV header. oEmbed doesn't provide it, so the preview doesn't invent one.
+
+**Endpoints** (all require workspace membership)
+- `POST /v1/workspaces/:ws/media/imports/preview`: `{urls[≤20]}`; detection and metadata. Only the platforms' fixed oEmbed endpoints are called, never a user-supplied host.
+- `POST …/media/imports/batch`: `{urls[≤20]}`; a result per link.
+- `GET …/media/imports?ids=a,b` (≤50): status, stage, progress, `importStatus`, `needs`, `canRetry`, `duplicateOf`.
+- `POST …/media/imports/:id/retry`: allowed for FAILED, or for *Permission required* after connecting the account; at most 5 times, each with a fresh job id.
+- Unchanged: `POST …/media/imports`, which now also reuses duplicates, and `GET …/media/imports/:id`.
+
+**Reliability**
+- The same link in any form (youtu.be vs watch, tracking parameters, #fragment) reuses the existing import.
+- A file with identical SHA-256 is noted as `duplicateOf`.
+- Stages are recorded: resolving → downloading (progress saved every 2 s) → verifying → uploading → done.
+- Private, 404 or not-media links fail at once with a clear reason; 5xx and timeouts go through BullMQ's three backed-off attempts.
+- `recoverStuckImports` re-queues imports a worker restart stranded, up to 3 times. It only touches rows unchanged for `IMPORT_STUCK_MS` that have no live queue entry.
+
+**Security**
+- The existing SSRF defences are unchanged: DNS-pinned connections, every redirect hop re-validated, private/loopback/link-local/metadata addresses blocked, a size cap while streaming, and the file signature beats the claimed Content-Type.
+- Added in the API:
+  - link validation (http(s) only, no credentials, ≤2048 characters, forbidden hosts rejected);
+  - per-route throttles: preview 30/min, batch 20/min, single 60/min, retry 30/min;
+  - per-workspace quotas `IMPORT_MAX_ACTIVE` (10) and `IMPORT_DAILY_LIMIT` (200), answered with 429;
+  - batch status filtered to the caller's workspace.
+- Preview thumbnails must be HTTPS.
+- Look-alike hosts are no longer misdetected: `eviltiktok.com` used to count as TikTok.
+
+**UI**
+- Dashboard → **Import from links**, and the URLs tab in Create post's Add media panel. Each link shows a platform badge, thumbnail, title, duration, progress, size, status and error, with **Retry**, **Upload original file** (replaces the link in place), **Remove** and reorder.
+- Statuses: Detecting, Preview ready, Importing, Processing, Completed, Requires original file, Permission required, Failed.
+- **Create post with N files** opens the composer with the media attached in that order. Publishing, jobs and duplicate-publish protection are the existing ones.
+
+**Migration** `20261220090000_media_import_tracking`: `media_assets.updated_at` (NOT NULL DEFAULT now(), backfills) and two indexes. It is additive and was verified on PostgreSQL 16 against an existing row.
+
 ## Verification status
 
 What was actually executed on this branch, with results:
