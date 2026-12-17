@@ -52,8 +52,16 @@ export default function CreatePage() {
   }, [router]);
 
   const profiles = accounts.flatMap((a) =>
-    a.profiles.map((p) => ({ id: p.id, name: p.name, account: a.displayName })),
+    a.profiles.map((p) => ({ id: p.id, name: p.name, account: a.displayName, provider: a.provider })),
   );
+  const selectedProfiles = profiles.filter((p) => selected.has(p.id));
+  const supportsKind = (provider: string, selectedKind: Kind) => {
+    if (selectedKind === "text" || selectedKind === "carousel") return provider === "FACEBOOK";
+    if (selectedKind === "photos") return provider === "FACEBOOK" || provider === "INSTAGRAM";
+    if (selectedKind === "story") return provider === "FACEBOOK" || provider === "INSTAGRAM";
+    return ["FACEBOOK", "INSTAGRAM", "TIKTOK", "YOUTUBE"].includes(provider);
+  };
+  const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, kind));
   const needsMedia = kind === "photos" || kind === "video" || kind === "reel" || kind === "story";
   const single = kind === "reel" || kind === "story";
   const multiVideo = kind === "video" && media.length > 1;
@@ -69,6 +77,9 @@ export default function CreatePage() {
     setError(null);
     setResult(null);
     if (selected.size === 0) return setError("Choose at least one Page.");
+    if (incompatibleProfiles.length) {
+      return setError(`${kind} is not available for: ${incompatibleProfiles.map((p) => `${p.name} (${p.provider})`).join(", ")}. Remove those targets or choose a compatible format.`);
+    }
     if (kind === "text" && !caption.trim() && !link.trim())
       return setError("Write a caption or add a link.");
     if (needsMedia && mediaBusy(media)) return setError("Wait for your files to finish uploading.");
@@ -168,6 +179,8 @@ export default function CreatePage() {
               <button
                 key={k}
                 type="button"
+                disabled={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k))}
+                title={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k)) ? "Not supported by one or more selected platforms" : undefined}
                 onClick={() => {
                   setKind(k);
                   setMedia([]);
@@ -258,6 +271,14 @@ export default function CreatePage() {
             <L label="First comment (optional)">
               <input value={firstComment} onChange={(e) => setFirstComment(e.target.value)} style={inp} />
             </L>
+          )}
+
+          {selectedProfiles.length > 0 && (
+            <p className="mini">
+              Selected platforms: {selectedProfiles.map((p) => p.provider).filter((v, i, a) => a.indexOf(v) === i).join(", ")}.
+              {incompatibleProfiles.length > 0 ? ` Current format is incompatible with ${incompatibleProfiles.length} selected target(s).` : " Current format is supported by all selected platforms."}
+              {" "}Text/link and link-card carousel are currently Facebook-only; photo posts support Facebook/Instagram; stories support Facebook/Instagram; video posts support all four connected platforms.
+            </p>
           )}
 
           <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
