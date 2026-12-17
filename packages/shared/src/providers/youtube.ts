@@ -45,10 +45,15 @@ export class YouTubeError extends Error {
 }
 
 interface GoogleErrBody {
-  error?: { message?: string; code?: number; errors?: { reason?: string }[]; status?: string };
+  /** API errors are an object; OAuth token-endpoint errors are a string code (e.g. "invalid_grant"). */
+  error?: { message?: string; code?: number; errors?: { reason?: string }[]; status?: string } | string;
+  error_description?: string;
 }
 
 function toError(body: GoogleErrBody | null, status: number): YouTubeError {
+  if (typeof body?.error === "string") {
+    return new YouTubeError(`${body.error}${body.error_description ? `: ${body.error_description}` : ""}`, status, body.error);
+  }
   const e = body?.error;
   const reason = e?.errors?.[0]?.reason;
   const msg = e?.message || `YouTube API error (HTTP ${status})`;
@@ -142,6 +147,69 @@ export async function getChannels(accessToken: string): Promise<YouTubeChannel[]
     | null;
   if (!res.ok || !body || body.error) throw toError(body as GoogleErrBody | null, res.status);
   return (body.items ?? []).map((c) => ({ id: c.id, title: c.snippet?.title ?? c.id }));
+}
+
+export interface ChannelStatus {
+  id: string;
+  title: string;
+  /** Channels use "public" or "private". */
+  privacyStatus: string | null;
+  isLinked: boolean | null;
+  /** allowed | eligible | disallowed | longUploadsUnspecified (non-owner requests). */
+  longUploadsStatus: string | null;
+  madeForKids: boolean | null;
+}
+
+/** channels.list(part=snippet,status) for one of the authorized user's channels; null if not accessible. */
+export async function getChannelStatus(accessToken: string, channelId: string): Promise<ChannelStatus | null> {
+  const u = new URL(`${API}/channels`);
+  u.searchParams.set("part", "snippet,status");
+  u.searchParams.set("mine", "true");
+  const res = await fetch(u, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const body = (await res.json().catch(() => null)) as
+    | ({ items?: { id: string; snippet?: { title?: string }; status?: { privacyStatus?: string; isLinked?: boolean; longUploadsStatus?: string; madeForKids?: boolean } }[] } & GoogleErrBody)
+    | null;
+  if (!res.ok || !body || body.error) throw toError(body as GoogleErrBody | null, res.status);
+  const c = (body.items ?? []).find((x) => x.id === channelId);
+  if (!c) return null;
+  return {
+    id: c.id,
+    title: c.snippet?.title ?? c.id,
+    privacyStatus: c.status?.privacyStatus ?? null,
+    isLinked: c.status?.isLinked ?? null,
+    longUploadsStatus: c.status?.longUploadsStatus ?? null,
+    madeForKids: c.status?.madeForKids ?? null,
+  };
+}
+
+export interface VideoStatusInfo {
+  privacyStatus: string | null;
+  uploadStatus: string | null;
+  failureReason: string | null;
+  rejectionReason: string | null;
+}
+
+/** videos.list(part=status) for the owner's videos; missing ids are absent from the map. */
+export async function getVideoStatuses(accessToken: string, videoIds: string[]): Promise<Map<string, VideoStatusInfo>> {
+  const out = new Map<string, VideoStatusInfo>();
+  if (!videoIds.length) return out;
+  const u = new URL(`${API}/videos`);
+  u.searchParams.set("part", "status");
+  u.searchParams.set("id", videoIds.slice(0, 50).join(","));
+  const res = await fetch(u, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30_000) });
+  const body = (await res.json().catch(() => null)) as
+    | ({ items?: { id: string; status?: { privacyStatus?: string; uploadStatus?: string; failureReason?: string; rejectionReason?: string } }[] } & GoogleErrBody)
+    | null;
+  if (!res.ok || !body || body.error) throw toError(body as GoogleErrBody | null, res.status);
+  for (const v of body.items ?? []) {
+    out.set(v.id, {
+      privacyStatus: v.status?.privacyStatus ?? null,
+      uploadStatus: v.status?.uploadStatus ?? null,
+      failureReason: v.status?.failureReason ?? null,
+      rejectionReason: v.status?.rejectionReason ?? null,
+    });
+  }
+  return out;
 }
 
 /* --------------------------- Publishing --------------------------- */

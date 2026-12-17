@@ -13,7 +13,7 @@ import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
 import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
-import { facebookPageEligibility, instagramEligibility, type Eligibility, type MetaScopeView } from "./eligibility";
+import { facebookPageEligibility, instagramEligibility, youtubeEligibility, type Eligibility, type MetaScopeView } from "./eligibility";
 
 /**
  * OAuth state is a random browser-visible token. Only its SHA-256 hash is
@@ -719,6 +719,7 @@ export class SocialService {
     let validity: "valid" | "invalid" | "unknown" = "unknown";
     let granularScopes: { scope: string; targetIds: string[] | null }[] = [];
     let diagnosticError: string | null = null;
+    let youtubeRefresh: Promise<{ accessToken: string; scope?: string }> | null = null;
 
     if (account.provider === "FACEBOOK" || account.provider === "INSTAGRAM") {
       const [appId, appSecret] = await Promise.all([
@@ -746,7 +747,25 @@ export class SocialService {
       } else {
         diagnosticError = "Meta app credentials or stored user token are unavailable; live scope inspection cannot run.";
       }
-    } else if (account.provider === "YOUTUBE" || account.provider === "TIKTOK") {
+    } else if (account.provider === "YOUTUBE") {
+      // Google returns the granted scopes with every refresh — that is the live view.
+      youtubeRefresh = this.refreshYouTubeForDiagnostics(account);
+      const r = await youtubeRefresh.catch(() => null);
+      if (r) {
+        if (r.scope) {
+          granted = r.scope.split(/\s+/).filter(Boolean);
+          checkedAt = new Date();
+          await this.prisma.socialAccount.update({ where: { id: account.id }, data: { providerScopes: granted, scopesCheckedAt: checkedAt } });
+        } else {
+          granted = account.providerScopes;
+        }
+        validity = "valid";
+      } else {
+        granted = account.providerScopes;
+        validity = account.refreshCiphertext ? "unknown" : "invalid";
+        diagnosticError = "Google token refresh failed; see the channel checks below.";
+      }
+    } else if (account.provider === "TIKTOK") {
       granted = account.providerScopes;
       validity = account.status === "ACTIVE" && account.tokenCiphertext ? "unknown" : "invalid";
       if (!checkedAt) diagnosticError = "Provider did not return a granted-scope list during OAuth. Reconnect may be needed to refresh scope metadata.";
@@ -784,6 +803,29 @@ export class SocialService {
           { pageId: profile.providerProfileId, pageName: profile.name, pageToken, pageTasks, accountActive, scopes: scopeView },
           { getPage: facebook.getPage },
         );
+      } else if (account.provider === "YOUTUBE") {
+        const last = await this.prisma.publishingResult.findFirst({
+          where: { providerPostId: { not: null }, publishJob: { postTarget: { socialProfileId: profile.id } } },
+          orderBy: { publishedAt: "desc" },
+          select: { providerPostId: true, publishJob: { select: { postTarget: { select: { providerOptions: true } } } } },
+        });
+        const opts = last?.publishJob.postTarget.providerOptions as Record<string, unknown> | null | undefined;
+        const refresh = youtubeRefresh;
+        eligibility = await youtubeEligibility(
+          {
+            channelId: profile.providerProfileId,
+            accountActive,
+            hasRefreshToken: Boolean(account.refreshCiphertext),
+            lastUpload: last?.providerPostId
+              ? { videoId: last.providerPostId, requestedPrivacy: typeof opts?.youtubePrivacy === "string" ? opts.youtubePrivacy : "public" }
+              : null,
+          },
+          {
+            refresh: () => refresh ?? Promise.reject(new Error("YouTube is not configured")),
+            getChannelStatus: youtube.getChannelStatus,
+            getVideoStatuses: youtube.getVideoStatuses,
+          },
+        );
       }
       if (eligibility) await this.storeEligibilitySnapshot(profile.id, eligibility);
       return {
@@ -818,8 +860,27 @@ export class SocialService {
       diagnosticError,
       note: account.provider === "FACEBOOK" || account.provider === "INSTAGRAM"
         ? "Meta scopes are inspected live through debug_token. Each profile's eligibility is checked live: Page token, linked Instagram professional account, per-account permission targets, and Instagram's content_publishing_limit endpoint. Page tasks come from the last connection's /me/accounts snapshot."
-        : "Scopes are the list returned by the OAuth token exchange and are not a live provider-side revalidation.",
+        : account.provider === "YOUTUBE"
+          ? "YouTube scopes come live from Google's token refresh. Channel status (channels.list part=status) and the visibility of the last adstools upload (videos.list part=status) are checked live."
+          : "Scopes are the list returned by the OAuth token exchange and are not a live provider-side revalidation.",
     };
+  }
+
+  /** Mint a fresh YouTube access token (stored like analytics does) and return Google's granted scopes. */
+  private async refreshYouTubeForDiagnostics(account: { id: string; refreshCiphertext: string | null }): Promise<{ accessToken: string; scope?: string }> {
+    if (!account.refreshCiphertext) throw new Error("No refresh token stored");
+    const [clientId, clientSecret] = await Promise.all([this.settings.get("GOOGLE_CLIENT_ID"), this.settings.get("GOOGLE_CLIENT_SECRET")]);
+    if (!clientId || !clientSecret) throw new Error("YouTube is not configured");
+    const key = loadConfig().tokenEncryptionKey;
+    const tokens = await youtube.refreshAccessToken({ clientId, clientSecret, refreshToken: decryptSecret(account.refreshCiphertext, key) });
+    await this.prisma.socialAccount.update({
+      where: { id: account.id },
+      data: {
+        tokenCiphertext: encryptSecret(tokens.accessToken, key),
+        tokenExpiresAt: tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null,
+      },
+    });
+    return { accessToken: tokens.accessToken, scope: tokens.scope };
   }
 
   /**
@@ -840,7 +901,7 @@ export class SocialService {
           eligibility: {
             canPublish: e.canPublish,
             checkedAt: e.checkedAt,
-            problems: e.checks.filter((c) => c.status === "fail" || c.status === "unknown").map((c) => `${c.label}: ${c.detail}`),
+            problems: e.checks.filter((c) => c.blocking !== false && (c.status === "fail" || c.status === "unknown")).map((c) => `${c.label}: ${c.detail}`),
           },
         } as never,
       },

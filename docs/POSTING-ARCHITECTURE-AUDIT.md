@@ -121,6 +121,28 @@ Tests: `apps/api/test/eligibility.test.ts` (13, mocked Graph); e2e step in
 Tests: `packages/shared/test/oauth-scopes.test.ts` (7),
 `apps/api/test/social-reconsent.test.ts` (7, provider HTTP stubbed), e2e step.
 
+### Phase 3 — YouTube account diagnostics (done)
+
+`youtubeEligibility` (`apps/api/src/social/eligibility.ts`) runs from **Check permissions and publishing eligibility** for YouTube accounts. Every check is a live Google call; nothing is inferred:
+
+| Check | Source | Effect |
+| --- | --- | --- |
+| Google access | refresh-token grant (`oauth2.googleapis.com/token`). `invalid_grant` → fail + reconnect; network errors → unknown | blocking |
+| Upload permission | the `scope` Google returns with the refresh; `youtube.upload` must be present. Also stored as `providerScopes` / `scopesCheckedAt`, so YouTube scope diagnostics are now live | blocking |
+| Channel access | `channels.list part=snippet,status mine=true` must still contain the connected channel id; `isLinked=false` fails | blocking |
+| Channel visibility | `status.privacyStatus` (public/private) | informational |
+| Videos longer than 15 minutes | `status.longUploadsStatus` (allowed / eligible → verify at youtube.com/verify / disallowed) | informational |
+| Made for kids | `status.madeForKids` | informational |
+| Visibility of uploads | `videos.list part=status` for the last adstools upload of this channel, compared with the privacy requested in the post target | informational |
+
+The last check is how adstools surfaces Google's documented rule that uploads from API projects that have not passed the YouTube API Services compliance audit are restricted to private. The API exposes no "is this project audited" field, so adstools does **not** claim to know the audit state; it only reports when a video requested as public/unlisted came back private, and names the audit (and creator account settings) as possible causes.
+
+Checks now carry `blocking?: boolean`. Informational checks are shown but never change `canPublish` or the profile's stored `problems` list. The diagnostics refresh stores the new access token the same way analytics does (`tokenCiphertext`, `tokenExpiresAt`).
+
+`toError` in the YouTube adapter now maps OAuth token-endpoint errors (`{"error":"invalid_grant"}`, a string) to `reason`, so a revoked grant is recognised everywhere the adapter is used.
+
+Tests: `apps/api/test/youtube-eligibility.test.ts` (9, mocked deps); `packages/shared/test/youtube.test.ts` +3 (channel status, video statuses, invalid_grant); e2e step "YouTube channel without a refresh token can't publish and says to reconnect".
+
 ## Verification status
 
 The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.

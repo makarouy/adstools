@@ -15,6 +15,8 @@ export interface EligibilityCheck {
   detail: string;
   /** What the user can do about a warn/fail/unknown. */
   fix?: string;
+  /** false = informational; it never changes `canPublish`. Default true. */
+  blocking?: boolean;
 }
 
 export interface Eligibility {
@@ -25,9 +27,10 @@ export interface Eligibility {
 }
 
 export function summarize(checks: EligibilityCheck[], now = new Date()): Eligibility {
-  const canPublish = checks.some((c) => c.status === "fail")
+  const blocking = checks.filter((c) => c.blocking !== false);
+  const canPublish = blocking.some((c) => c.status === "fail")
     ? false
-    : checks.some((c) => c.status === "unknown")
+    : blocking.some((c) => c.status === "unknown")
       ? null
       : true;
   return { canPublish, checks, checkedAt: now.toISOString() };
@@ -227,5 +230,125 @@ export async function facebookPageEligibility(
   }
   checks.push(scopeCheck("permissions", "Page publishing permissions", FACEBOOK_PUBLISH_SCOPES, input.pageId, input.scopes));
   checks.push(pageTaskCheck(input.pageTasks, input.pageName));
+  return summarize(checks);
+}
+
+/* --------------------------------- YouTube --------------------------------- */
+
+export interface YouTubeEligibilityDeps {
+  /** Mint an access token from the stored refresh token; `scope` = scopes Google says are granted. */
+  refresh(): Promise<{ accessToken: string; scope?: string }>;
+  getChannelStatus(accessToken: string, channelId: string): Promise<{
+    id: string; title: string; privacyStatus: string | null; isLinked: boolean | null; longUploadsStatus: string | null; madeForKids: boolean | null;
+  } | null>;
+  getVideoStatuses(accessToken: string, ids: string[]): Promise<Map<string, { privacyStatus: string | null; uploadStatus: string | null; failureReason: string | null; rejectionReason: string | null }>>;
+}
+
+const YT_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload";
+
+/**
+ * Can this YouTube channel receive uploads from adstools? Live checks: token
+ * refresh (and the granted scopes Google returns with it), channel status
+ * (channels.list part=status), and — if adstools uploaded before — the actual
+ * privacy of the latest upload vs what was requested (videos.list part=status).
+ */
+export async function youtubeEligibility(
+  input: {
+    channelId: string;
+    accountActive: boolean;
+    hasRefreshToken: boolean;
+    lastUpload: { videoId: string; requestedPrivacy: string } | null;
+  },
+  deps: YouTubeEligibilityDeps,
+): Promise<Eligibility> {
+  const checks: EligibilityCheck[] = [];
+  if (!input.accountActive || !input.hasRefreshToken) {
+    checks.push({ id: "connection", label: "Connection", status: "fail", detail: input.accountActive ? "No refresh token is stored, so adstools can't get access later." : "This account is disconnected.", fix: RECONNECT });
+    return summarize(checks);
+  }
+
+  let token: { accessToken: string; scope?: string };
+  try {
+    token = await deps.refresh();
+    checks.push({ id: "connection", label: "Google access", status: "pass", detail: "Google issued a fresh access token." });
+  } catch (e) {
+    const revoked = /invalid_grant/i.test(errMsg(e)) || (e as { reason?: string })?.reason === "invalid_grant";
+    checks.push({
+      id: "connection", label: "Google access", status: revoked ? "fail" : "unknown",
+      detail: revoked ? "Google says access was revoked or expired (invalid_grant)." : `Couldn't refresh access: ${errMsg(e)}`,
+      fix: revoked ? RECONNECT : "Try again later.",
+    });
+    return summarize(checks);
+  }
+
+  const granted = token.scope ? token.scope.split(/\s+/) : null;
+  checks.push(
+    granted === null
+      ? { id: "upload_permission", label: "Upload permission", status: "unknown", detail: "Google didn't return the granted scopes." }
+      : granted.includes(YT_UPLOAD_SCOPE)
+        ? { id: "upload_permission", label: "Upload permission", status: "pass", detail: "youtube.upload is granted." }
+        : { id: "upload_permission", label: "Upload permission", status: "fail", detail: "youtube.upload isn't granted, so videos can't be uploaded.", fix: REFRESH },
+  );
+
+  let accessToken = token.accessToken;
+  try {
+    const ch = await deps.getChannelStatus(accessToken, input.channelId);
+    if (!ch) {
+      checks.push({ id: "channel", label: "Channel access", status: "fail", detail: "This Google account no longer manages the connected channel.", fix: "Sign in with the account that owns the channel (Refresh permissions)." });
+    } else {
+      checks.push(
+        ch.isLinked === false
+          ? { id: "channel", label: "Channel access", status: "fail", detail: `${ch.title} isn't linked to a YouTube channel identity.`, fix: "Finish setting up the channel on youtube.com, then Refresh permissions." }
+          : { id: "channel", label: "Channel access", status: "pass", detail: `Uploading to ${ch.title}.` },
+      );
+      checks.push(
+        ch.privacyStatus === "private"
+          ? { id: "channel_privacy", label: "Channel visibility", status: "warn", detail: "The channel is private, so its videos aren't visible to the public.", blocking: false }
+          : { id: "channel_privacy", label: "Channel visibility", status: "pass", detail: `Channel is ${ch.privacyStatus ?? "visible"}.`, blocking: false },
+      );
+      const lu = ch.longUploadsStatus;
+      checks.push(
+        lu === "allowed"
+          ? { id: "long_uploads", label: "Videos longer than 15 minutes", status: "pass", detail: "Allowed.", blocking: false }
+          : lu === "eligible"
+            ? { id: "long_uploads", label: "Videos longer than 15 minutes", status: "warn", detail: "Not yet — the channel can unlock them after the owner verifies the account.", fix: "Verify the account at youtube.com/verify.", blocking: false }
+            : lu === "disallowed"
+              ? { id: "long_uploads", label: "Videos longer than 15 minutes", status: "warn", detail: "Not allowed for this channel; uploads over 15 minutes will fail.", blocking: false }
+              : { id: "long_uploads", label: "Videos longer than 15 minutes", status: "unknown", detail: "YouTube didn't report this for the request.", blocking: false },
+      );
+      if (ch.madeForKids) {
+        checks.push({ id: "made_for_kids", label: "Made for kids", status: "warn", detail: "The channel is set as made for kids; YouTube limits features such as comments on its videos.", blocking: false });
+      }
+    }
+  } catch (e) {
+    checks.push({ id: "channel", label: "Channel access", status: "unknown", detail: `Couldn't read the channel: ${errMsg(e)}` });
+  }
+
+  // Publishing status of the last adstools upload: requested vs actual privacy.
+  if (!input.lastUpload) {
+    checks.push({
+      id: "upload_visibility", label: "Visibility of uploads", status: "unknown", blocking: false,
+      detail: "No upload from adstools yet. After the first upload, this compares the visibility you chose with what YouTube applied.",
+    });
+  } else {
+    try {
+      const st = (await deps.getVideoStatuses(accessToken, [input.lastUpload.videoId])).get(input.lastUpload.videoId);
+      if (!st) {
+        checks.push({ id: "upload_visibility", label: "Visibility of uploads", status: "unknown", blocking: false, detail: "The last uploaded video wasn't found (it may have been deleted)." });
+      } else if (st.uploadStatus === "rejected" || st.uploadStatus === "failed") {
+        checks.push({ id: "upload_visibility", label: "Visibility of uploads", status: "warn", blocking: false, detail: `YouTube ${st.uploadStatus} the last upload (${st.rejectionReason ?? st.failureReason ?? "no reason given"}).` });
+      } else if (input.lastUpload.requestedPrivacy !== "private" && st.privacyStatus === "private") {
+        checks.push({
+          id: "upload_visibility", label: "Visibility of uploads", status: "warn", blocking: false,
+          detail: `The last upload was requested as ${input.lastUpload.requestedPrivacy} but YouTube reports it as private.`,
+          fix: "Google documents that uploads from an API project that hasn't passed the YouTube API compliance audit can be locked to private, and some creator account settings also default uploads to private. Check YouTube Studio; to lift an API lock, the app owner submits the YouTube API Services audit form.",
+        });
+      } else {
+        checks.push({ id: "upload_visibility", label: "Visibility of uploads", status: "pass", blocking: false, detail: `The last upload is ${st.privacyStatus}, as requested.` });
+      }
+    } catch (e) {
+      checks.push({ id: "upload_visibility", label: "Visibility of uploads", status: "unknown", blocking: false, detail: `Couldn't read the last upload: ${errMsg(e)}` });
+    }
+  }
   return summarize(checks);
 }

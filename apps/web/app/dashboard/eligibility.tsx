@@ -21,7 +21,8 @@ export function EligibilityChecks({ e }: { e: Eligibility }) {
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0", display: "grid", gap: 6 }}>
       {e.checks.map((c) => {
-        const m = MARK[c.status]!;
+        // Informational checks never block, so an unconfirmed one shouldn't read as a blocker.
+        const m = c.blocking === false && c.status === "unknown" ? { ...MARK.unknown!, word: "Information" } : MARK[c.status]!;
         return (
           <li key={c.id} className="mini" style={{ display: "grid", gridTemplateColumns: "18px 1fr", gap: 6 }}>
             <span aria-label={m.word} title={m.word} style={{ color: m.color, fontWeight: 700 }}>{m.icon}</span>

@@ -30,7 +30,7 @@ export const auth = {
 };
 
 /** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
-export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string };
+export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string; blocking?: boolean };
 export type Eligibility = { canPublish: boolean | null; checks: EligibilityCheck[]; checkedAt: string };
 
 export class ApiError extends Error {}
@@ -318,3 +318,4 @@ export const api = {
     request<{ url?: string; endpoint?: string; fields?: Record<string, string> }>(
       `/billing/workspaces/${ws}/checkout?gateway=${gateway}`, { method: "POST", body: JSON.stringify({ planCode }) }),
 };
+
