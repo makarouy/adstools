@@ -89,6 +89,13 @@ for (const [file, mime, ext, duration] of [
   });
 }
 
+test("a .webm served as audio/webm (common server mislabel) is accepted by its real signature", async () => {
+  const f = makeFake("https://cdn.example.com/clip.webm");
+  const d = makeDeps({ file: "sample.webm", contentType: "audio/webm" });
+  assert.equal((await processImportJob(f.prisma as any, "asset1", d.deps)).status, "ready");
+  assert.equal(f.asset.mimeType, "video/webm");
+});
+
 test("a web page posing as a video is rejected (signature check)", async () => {
   const f = makeFake("https://example.com/watch.mp4");
   const d = makeDeps({ bytes: Buffer.from("<!doctype html><html>not a video</html>"), contentType: "video/mp4" });

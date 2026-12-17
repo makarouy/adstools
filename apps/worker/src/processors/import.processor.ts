@@ -47,7 +47,9 @@ const EXT_BY_MIME: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
-const ALLOWED_PREFIXES = ["video/", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream", "binary/octet-stream"];
+// Servers often mislabel video (e.g. .webm as audio/webm). These labels only
+// let the download through; the file signature check decides what it really is.
+const ALLOWED_PREFIXES = ["video/", "audio/webm", "audio/mp4", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream", "binary/octet-stream"];
 const GRAPH = () => `https://graph.facebook.com/${process.env.FB_API_VERSION ?? "v26.0"}`;
 
 /** Thrown when the platform gives no authorized access; becomes UNSUPPORTED_SOURCE. */
