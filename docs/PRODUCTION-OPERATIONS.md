@@ -51,7 +51,7 @@ Before every deployment that changes Prisma schema:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  exec api sh -c "cd /app && ./node_modules/.bin/prisma migrate deploy --schema packages/database/prisma/schema.prisma"
+  exec api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
 ```
 
 Do not use `prisma migrate reset` in production. Do not use `db push` as a substitute for the committed migration history. Review migration SQL before deployment. Recent social OAuth state, Meta data-deletion confirmation, and provider-scope diagnostics migrations are additive.
