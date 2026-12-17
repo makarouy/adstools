@@ -219,6 +219,12 @@ export const api = {
     request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
       method: "DELETE",
     }),
+  // carousel ads (Meta Marketing API, created PAUSED)
+  adsSetup: (ws: string) => request<AdsSetup>(`/workspaces/${ws}/ads/setup`),
+  createCarouselAd: (ws: string, data: CreateCarouselAdInput) =>
+    request<AdCreationView & { warnings: string[]; currency: string }>(`/workspaces/${ws}/ads/carousel`, { method: "POST", body: JSON.stringify(data) }),
+  getAdCreation: (ws: string, id: string) => request<AdCreationView>(`/workspaces/${ws}/ads/creations/${id}`),
+  listAdCreations: (ws: string) => request<{ items: AdCreationView[] }>(`/workspaces/${ws}/ads/creations`),
   createPost: (ws: string, data: unknown) =>
     request<{ id: string; status: string; targets: number }>(`/workspaces/${ws}/posts`, {
       method: "POST",
@@ -378,3 +384,30 @@ export const api = {
       `/billing/workspaces/${ws}/checkout?gateway=${gateway}`, { method: "POST", body: JSON.stringify({ planCode }) }),
 };
 
+
+export interface CtaOption { type: string; label: string; labelKm: string }
+export interface AdsSetup {
+  ctas: CtaOption[];
+  limits: { minCards: number; maxCards: number; headlineMax: number; headlineRecommended: number; descriptionMax: number; descriptionRecommended: number; primaryTextMax: number; primaryTextRecommended: number };
+  adsPermissionEnabled: boolean;
+  accounts: {
+    socialAccountId: string; name: string; hasAdsPermission: boolean;
+    pages: { profileId: string; pageId: string; name: string }[];
+    adAccounts: { id: string; name: string; currency: string; status: number }[] | null;
+    error: string | null;
+  }[];
+}
+export interface CreateCarouselAdInput {
+  socialAccountId: string; pageProfileId: string; adAccountId: string;
+  spec: {
+    name: string; primaryText: string; link: string; autoOrder: boolean; endCard: boolean;
+    dailyBudget: number; countries: string[]; ageMin: number; ageMax: number;
+    cards: { mediaAssetId: string; headline: string; description?: string; link: string; cta: string }[];
+  };
+}
+export interface AdCreationView {
+  id: string; status: "QUEUED" | "PROCESSING" | "CREATED" | "FAILED"; step: string | null; error: string | null;
+  name: string; cards: number; adAccountId: string; pageId: string;
+  adId: string | null; campaignId: string | null; adSetId: string | null; creativeId: string | null;
+  adsManagerUrl: string | null; createdAt: string;
+}

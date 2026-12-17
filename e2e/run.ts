@@ -280,6 +280,24 @@ async function main() {
     });
   }
 
+  // --- carousel ads: setup lists the buttons; nothing is created without a Facebook account with ads_management
+  await step("carousel ads: setup lists Meta's buttons; creating without a connected ad-capable account is refused", async () => {
+    const s = await api.adsSetup(ws);
+    expect(s.ctas.some((c) => c.type === "SHOP_NOW") && s.ctas.some((c) => c.type === "LEARN_MORE"), JSON.stringify(s.ctas.map((c) => c.type)));
+    expect(s.limits.maxCards === 10, JSON.stringify(s.limits));
+    try {
+      await api.createCarouselAd(ws, {
+        socialAccountId: "00000000-0000-4000-8000-000000000001", pageProfileId: "00000000-0000-4000-8000-000000000002", adAccountId: "act_1",
+        spec: { name: "e2e", primaryText: "x", link: "https://example.com", autoOrder: true, endCard: true, dailyBudget: 5, countries: ["KH"], ageMin: 18, ageMax: 65,
+          cards: [{ mediaAssetId: "00000000-0000-4000-8000-000000000003", headline: "a", link: "https://example.com", cta: "SHOP_NOW" }, { mediaAssetId: "00000000-0000-4000-8000-000000000004", headline: "b", link: "https://example.com", cta: "LEARN_MORE" }] },
+      });
+      throw new Error("an ad was accepted without a Facebook account");
+    } catch (e) {
+      expect(/Facebook account not found/.test((e as Error).message), (e as Error).message);
+    }
+    return `${s.ctas.length} buttons; ${s.accounts.length} Facebook account(s)`;
+  });
+
   // --- smart URL import: preview, duplicates, batch status, retry rules ----------------
   await step("smart import: preview detects platforms and normalizes links; private hosts rejected", async () => {
     const direct = FIXTURES ? `${FIXTURES}/sample.mp4` : "https://example.com/clip.mp4";

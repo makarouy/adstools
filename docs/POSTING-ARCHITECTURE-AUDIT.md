@@ -493,6 +493,71 @@ A private link, or a link whose owner turned off downloads, still returns 403 fr
 
 **Not verified.** Real downloads from YouTube or Facebook: this environment's network blocks them. The real yt-dlp was run only to check that it accepts the argument lists and to check format selection on offline format lists.
 
+### Phase 14: Facebook carousel ads with buttons (Marketing API)
+
+**Why an ad.** On Facebook, a carousel with video cards and a button on each card is only available as an ad created in an ad account.
+- Organic Page posts can't do it. Meta documents `child_attachments` with `call_to_action` as carousel *ad* data, and the Page post `call_to_action` field as ads-only.
+- Organic carousels stay as they were: Facebook multi-photo or link cards without buttons, and Instagram mixed photos and videos without buttons.
+
+**Flow** (Carousel editor, "Carousel ad · with buttons" tab; Create post → Carousel links to it):
+1. Choose the Facebook account, Page and ad account.
+2. Add 2–10 cards with the shared Add media panel: paste links (YouTube/Facebook videos via the extractor, direct files, Drive/Dropbox), upload, or pick from Recent.
+3. Set each card's headline, description, link and **button**.
+4. Set the primary text, website link, end card, auto-order, daily budget, countries and ages.
+5. The live preview approximates the Facebook feed ad.
+6. "Create paused ad" queues the `ads` BullMQ job. The worker creates, **all PAUSED**:
+   - images in `/act/adimages` and videos in `/act/advideos` (Meta fetches our public media URL; the worker waits for `video_status=ready`; our poster frame becomes the thumbnail);
+   - a creative with `object_story_spec.link_data.child_attachments` (per card: `link`, `name`, `description`, `image_hash` or `video_id`, and `call_to_action {type, value.link}`);
+   - an `OUTCOME_TRAFFIC` campaign with a campaign daily budget;
+   - a `LINK_CLICKS` ad set with countries, ages and `advantage_audience: 0`;
+   - the ad.
+7. Each id is saved as it's created, so a retry resumes and never duplicates a campaign.
+8. On success the UI shows "Open in Ads Manager". Nothing is spent until someone turns the campaign on.
+
+**Buttons offered** (`packages/shared/src/meta-ads.ts`, validated in the API and worker):
+
+| Button | Meta type |
+| --- | --- |
+| Learn more | `LEARN_MORE` |
+| Shop now | `SHOP_NOW` |
+| Buy now | `BUY_NOW` |
+| Order now | `ORDER_NOW` |
+| Sign up | `SIGN_UP` |
+| Subscribe | `SUBSCRIBE` |
+| Apply now | `APPLY_NOW` |
+| Book now | `BOOK_TRAVEL` |
+| Get offer | `GET_OFFER` |
+| Get quote | `GET_QUOTE` |
+| Contact us | `CONTACT_US` |
+| Download | `DOWNLOAD` |
+| Watch more | `WATCH_MORE` |
+| Listen now | `LISTEN_NOW` |
+| Donate now | `DONATE_NOW` |
+| Buy tickets | `BUY_TICKETS` |
+| Get showtimes | `GET_SHOWTIMES` |
+| Play game | `PLAY_GAME` |
+| No button | `NO_BUTTON` |
+
+All are values of Meta's `AdCreativeLinkDataCallToAction.type`. Meta accepts a subset per objective and validates at creation. Buttons that need a different campaign type (Send message / WhatsApp, Call now, Get directions, app installs, lead forms) are not offered.
+
+**Requirements (not verifiable from this sandbox):**
+- The Meta app must have **`ads_management`** approved (App Review, Advanced Access), with Business Verification.
+- An admin adds `ads_management` to Admin → Integrations → Meta scopes. Users then refresh the Facebook account's permissions.
+- The Facebook user needs an Advertiser role on the ad account and the Page.
+- The ad account needs an active payment method.
+- The public media URL must be reachable by Meta, so it can fetch videos.
+- Only workspace **ADMIN/OWNER** can create ads, and each creation is written to the audit log.
+
+**Data.** New table `ad_creations` (migration `20261221090000_ad_creations`: additive, idempotent, applied twice on Postgres 16 locally).
+
+**Tests.**
+- Worker (`ads.test.ts`, fake Graph API): payload shapes, PAUSED everywhere, button per card, video wait and poster thumbnail, currency units (USD cents, JPY), EU DSA fields, resume without duplicates, and permission/budget/inactive/video errors.
+- API (`ads.test.ts`): setup listing, role, scope, ad-account access, inactive account, Page ownership, card/button/link rules, workspace media isolation.
+- Shared: button list ⊂ Meta's enum, validation, scope opt-in.
+- e2e: setup lists buttons; creating without an ad-capable account is refused.
+- Mocked browser check of the editor and preview.
+- **Not verified:** a real ad creation against Meta (needs an approved app and a real ad account).
+
 ## Verification status
 
 What was actually executed on this branch, with results:

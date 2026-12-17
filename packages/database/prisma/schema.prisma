@@ -139,6 +139,7 @@ model Workspace {
   auditLogs   AuditLog[]
   autoReplyRules AutoReplyRule[]
   invites     WorkspaceInvite[]
+  adCreations AdCreation[]
   @@map("workspaces")
 }
 
@@ -481,6 +482,30 @@ model AuditLog {
   @@index([workspaceId, createdAt])
   @@index([actorId, createdAt])
   @@map("audit_logs")
+}
+
+/* ---------- Ads (Marketing API) ---------- */
+
+/// A carousel ad created in a Meta ad account as PAUSED (campaign → ad set →
+/// creative → ad). `result` holds each created id so a retry resumes instead
+/// of creating duplicates. status: QUEUED | PROCESSING | CREATED | FAILED.
+model AdCreation {
+  id              String   @id @default(uuid()) @db.Uuid
+  workspaceId     String   @db.Uuid @map("workspace_id")
+  createdById     String?  @db.Uuid @map("created_by_id")
+  socialAccountId String   @db.Uuid @map("social_account_id")
+  pageId          String   @map("page_id")
+  adAccountId     String   @map("ad_account_id")
+  status          String   @default("QUEUED")
+  step            String?
+  spec            Json
+  result          Json?
+  error           String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+  @@map("ad_creations")
 }
 
 /* ---------- Engagement (comments & auto-reply) ---------- */

@@ -27,6 +27,7 @@ export const SCOPE_CATALOG: Record<ScopeProvider, ScopeInfo[]> = {
     { scope: "business_management", required: false, purpose: "Pages owned through Business Manager" },
     { scope: "pages_read_user_content", required: false, purpose: "Read visitors' comments on Page posts" },
     { scope: "ads_read", required: false, purpose: "Instagram publishing limits when Page access comes through Business Manager" },
+    { scope: "ads_management", required: false, purpose: "Create carousel ads (with buttons) in your ad accounts, as paused drafts" },
   ],
   YOUTUBE: [
     { scope: "https://www.googleapis.com/auth/youtube.upload", required: true, purpose: "Upload videos" },

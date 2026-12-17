@@ -80,3 +80,4 @@ export type { CtaType, PublishKind, CarouselCard } from "./providers/facebook";
 export { YOUTUBE_SCOPES } from "./providers/youtube";
 export { TIKTOK_SCOPES } from "./providers/tiktok";
 export * from "./alerts";
+export * from "./meta-ads";

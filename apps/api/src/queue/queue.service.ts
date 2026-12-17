@@ -5,7 +5,7 @@ import {
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 import { loadConfig } from "../config/configuration";
-import { PUBLISHING_QUEUE, MEDIA_IMPORT_QUEUE, WORKER_HEARTBEAT_KEY, type PublishJobData, type ImportJobData } from "./queue.constants";
+import { PUBLISHING_QUEUE, MEDIA_IMPORT_QUEUE, ADS_QUEUE, WORKER_HEARTBEAT_KEY, type PublishJobData, type ImportJobData } from "./queue.constants";
 
 @Injectable()
 export class QueueService implements OnModuleDestroy {
@@ -18,6 +18,20 @@ export class QueueService implements OnModuleDestroy {
   private readonly imports = new Queue<ImportJobData>(MEDIA_IMPORT_QUEUE, {
     connection: this.connection,
   });
+  private readonly ads = new Queue<{ adCreationId: string }>(ADS_QUEUE, {
+    connection: this.connection,
+  });
+
+  /** Create a carousel ad in the worker (checkpointed steps; retries resume). */
+  async enqueueAdCreation(adCreationId: string): Promise<void> {
+    await this.ads.add("carousel", { adCreationId }, {
+      jobId: `ad_${adCreationId}`,
+      attempts: 4,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: 500,
+      removeOnFail: 1000,
+    });
+  }
 
   /** Enqueue a publish job. delayMs schedules it; idempotencyKey dedupes retries. */
   async enqueuePublish(
@@ -110,6 +124,7 @@ export class QueueService implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.publishing.close();
     await this.imports.close();
+    await this.ads.close();
     await this.connection.quit();
   }
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
 import { AddMedia, MediaRow, mediaBusy, readyIds, startUpload, type MediaItem } from "../add-media";
+import { CarouselAdEditor } from "./ad-editor";
 
 /**
  * Carousel Editor. Slides are ordered MediaAssets (images/videos) stored via
@@ -12,7 +13,7 @@ import { AddMedia, MediaRow, mediaBusy, readyIds, startUpload, type MediaItem } 
  * queues anything. Mirror of the shared capability table for instant feedback.
  */
 const CAP: Record<string, { min: number; max: number; image: boolean; video: boolean; mixed: boolean; note: string }> = {
-  facebook: { min: 2, max: 10, image: true, video: false, mixed: false, note: "Up to 10 photos (organic video carousels are ads-only)." },
+  facebook: { min: 2, max: 10, image: true, video: false, mixed: false, note: "Up to 10 photos. Videos and buttons: use the \"Carousel ad\" tab." },
   instagram: { min: 2, max: 10, image: true, video: true, mixed: true, note: "2–10 items, photos and videos can be mixed." },
   tiktok: { min: 2, max: 35, image: true, video: false, mixed: false, note: "Photo carousel only (2–35 images)." },
   youtube: { min: 0, max: 0, image: false, video: false, mixed: false, note: "YouTube has no carousel." },
@@ -35,6 +36,9 @@ function validate(platform: string, types: string[]): string[] {
 
 export default function CarouselPage() {
   const router = useRouter();
+  // "Post" publishes an organic carousel; "Carousel ad" creates a paused ad with buttons in an ad account.
+  const [mode, setMode] = useState<"post" | "ad">("post");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("mode") === "ad") setMode("ad"); }, []);
   const [profiles, setProfiles] = useState<{ id: string; name: string; platform: string }[]>([]);
   const [targets, setTargets] = useState<Set<string>>(new Set());
   const [slides, setSlides] = useState<MediaItem[]>([]);
@@ -88,6 +92,24 @@ export default function CarouselPage() {
     finally { setBusy(""); }
   }
 
+  const tabs = (
+    <div role="tablist" aria-label="Carousel type" style={{ display: "flex", gap: 6, margin: "4px 0 14px" }}>
+      {([["post", "Post (photos / Instagram mix)"], ["ad", "Carousel ad · with buttons"]] as const).map(([m, label]) => (
+        <button key={m} role="tab" type="button" aria-selected={mode === m} className={mode === m ? undefined : "ghost"}
+          onClick={() => { setMode(m); router.replace(m === "ad" ? "/dashboard/carousel?mode=ad" : "/dashboard/carousel"); }}>{label}</button>
+      ))}
+    </div>
+  );
+  if (mode === "ad") {
+    return (
+      <Shell active="carousel">
+        <div className="head"><div><span className="eyebrow">COMPOSE</span><h1>Carousel editor</h1></div></div>
+        {tabs}
+        <CarouselAdEditor />
+      </Shell>
+    );
+  }
+
   return (
     <Shell active="carousel">
       <div className="head">
@@ -98,6 +120,7 @@ export default function CarouselPage() {
         </div>
       </div>
 
+      {tabs}
       {msg && <p className={msg.t === "err" ? "err" : "ok"}>{msg.m}</p>}
 
       <div className="two">

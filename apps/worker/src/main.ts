@@ -3,6 +3,7 @@ import IORedis from "ioredis";
 import { PrismaClient } from "@socialflow/database";
 import { processPublishJob } from "./processors/publishing.processor";
 import { runAutoReplyPass } from "./processors/auto-reply.processor";
+import { processAdCreation } from "./processors/ads.processor";
 import { processImportJob } from "./processors/import.processor";
 import { runAnalyticsRefreshPass } from "./processors/analytics-refresh";
 import { enqueueReconciliationPass, recoverStuckImports, recoverStuckJobs } from "./processors/reconciliation-scheduler";
@@ -36,6 +37,19 @@ const importWorker = new Worker<ImportJobData>(
   { connection, concurrency: Math.min(20, Math.max(1, Number(process.env.IMPORT_CONCURRENCY ?? 3) || 3)) },
 );
 importWorker.on("failed", (job, error) => console.error("Import job failed", job?.id, error.message));
+
+// Carousel ads (Meta Marketing API), always created PAUSED. Steps are checkpointed,
+// so a retry resumes; the lock covers Meta's video processing wait.
+const adsWorker = new Worker<{ adCreationId: string }>(
+  "ads",
+  async (job) =>
+    processAdCreation(prisma, job.data.adCreationId, undefined, {
+      attemptsMade: job.attemptsMade,
+      maxAttempts: Math.max(1, job.opts.attempts ?? 1),
+    }),
+  { connection, concurrency: 2, lockDuration: 10 * 60_000, stalledInterval: 5 * 60_000, maxStalledCount: 1 },
+);
+adsWorker.on("failed", (job, error) => console.error("Ad creation job failed", job?.id, error.message));
 
 const worker = new Worker<PublishJobData>(
   "publishing",
@@ -166,6 +180,7 @@ async function shutdown(): Promise<void> {
   await worker.close();
   await importWorker.close();
   await importQueue.close();
+  await adsWorker.close();
   await prisma.$disconnect();
   await connection.quit();
   process.exit(0);

@@ -297,8 +297,9 @@ export default function CreatePage() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" onClick={() => { setCarouselMode("media"); setMedia([]); }} style={{ background: carouselMode === "media" ? "#6575f5" : "#1a2540" }}>Media Carousel</button>
                 <button type="button" onClick={() => { setCarouselMode("link"); setMedia([]); }} style={{ background: carouselMode === "link" ? "#6575f5" : "#1a2540" }}>Link Carousel</button>
+                <a href="/dashboard/carousel?mode=ad" className="mini-btn" style={{ alignSelf: "center" }}>Carousel ad with buttons (videos too) →</a>
               </div>
-              <p className="mini">Media Carousel: ordered photos/videos for Instagram; Facebook supports photos only. Link Carousel: Facebook link cards with external image URLs.</p>
+              <p className="mini">Media Carousel: ordered photos/videos for Instagram; Facebook supports photos only. Link Carousel: Facebook link cards with external image URLs. Buttons (Shop now, Learn more…) and video cards on Facebook are only possible as an ad, created in your ad account.</p>
             </fieldset>
           )}
 
