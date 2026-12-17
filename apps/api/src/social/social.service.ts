@@ -57,6 +57,23 @@ export class SocialService {
     private readonly settings: SettingsService,
   ) {}
 
+  /** Re-consent must not consume another account slot when the same provider identity reconnects. */
+  private async assertNewSocialAccountWithinLimit(
+    workspaceId: string,
+    provider: "FACEBOOK" | "YOUTUBE" | "TIKTOK",
+    providerUserId: string,
+  ): Promise<void> {
+    const existing = await this.prisma.socialAccount.findUnique({
+      where: { provider_providerUserId_workspaceId: { provider, providerUserId, workspaceId } },
+      select: { id: true },
+    });
+    if (existing) return;
+    const activeCount = await this.prisma.socialAccount.count({
+      where: { workspaceId, status: "ACTIVE" },
+    });
+    await this.entitlements.assertWithinCountLimit(workspaceId, "social_accounts", activeCount);
+  }
+
   private redirectUri(): string {
     return `${loadConfig().apiUrl}/v1/social/facebook/callback`;
   }
@@ -110,14 +127,7 @@ export class SocialService {
       );
     }
 
-    const existingAccounts = await this.prisma.socialAccount.count({
-      where: { workspaceId: pending.workspaceId, status: "ACTIVE" },
-    });
-    await this.entitlements.assertWithinCountLimit(
-      pending.workspaceId,
-      "social_accounts",
-      existingAccounts,
-    );
+    await this.assertNewSocialAccountWithinLimit(pending.workspaceId, "FACEBOOK", me.id);
 
     const key = loadConfig().tokenEncryptionKey;
     const expiresAt = long.expiresIn
@@ -406,10 +416,7 @@ export class SocialService {
       throw new BadRequestException("No YouTube channel is available on this Google account.");
     }
 
-    const existingAccounts = await this.prisma.socialAccount.count({
-      where: { workspaceId: pending.workspaceId, status: "ACTIVE" },
-    });
-    await this.entitlements.assertWithinCountLimit(pending.workspaceId, "social_accounts", existingAccounts);
+    await this.assertNewSocialAccountWithinLimit(pending.workspaceId, "YOUTUBE", primary.id);
 
     const key = loadConfig().tokenEncryptionKey;
     const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
@@ -515,10 +522,7 @@ export class SocialService {
     const openId = tokens.openId || creator.openId;
     if (!openId) throw new BadRequestException("TikTok did not return an account id.");
 
-    const existingAccounts = await this.prisma.socialAccount.count({
-      where: { workspaceId: pending.workspaceId, status: "ACTIVE" },
-    });
-    await this.entitlements.assertWithinCountLimit(pending.workspaceId, "social_accounts", existingAccounts);
+    await this.assertNewSocialAccountWithinLimit(pending.workspaceId, "TIKTOK", openId);
 
     const key = loadConfig().tokenEncryptionKey;
     const expiresAt = tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null;
