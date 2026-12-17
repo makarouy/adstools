@@ -124,3 +124,19 @@ export async function mergeAudioVideo(videoPath: string, audioPath: string, outP
     "-v", "error", "-y", "-i", videoPath, "-i", audioPath, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", outPath,
   ], 10 * 60_000);
 }
+
+/**
+ * Convert a local video to H.264/AAC MP4 (for "MP4 up to 1080p" when the
+ * platform only had VP9/AV1). Scales down to 1080p, keeps aspect ratio.
+ * Arguments are an array (no shell); input is a local file we produced.
+ */
+export async function convertToH264Mp4(inPath: string, outPath: string): Promise<void> {
+  await run(process.env.FFMPEG_PATH ?? "ffmpeg", [
+    "-v", "error", "-y", "-i", inPath,
+    "-map", "0:v:0", "-map", "0:a:0?",
+    "-vf", "scale='if(gt(ih,1080),-2,iw)':'if(gt(ih,1080),1080,ih)'",
+    "-c:v", "libx264", "-preset", process.env.IMPORT_X264_PRESET ?? "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "160k",
+    "-movflags", "+faststart", "-f", "mp4", outPath,
+  ], Number(process.env.IMPORT_TRANSCODE_TIMEOUT_MS ?? 60 * 60_000));
+}

@@ -49,7 +49,7 @@ test("preview detects every supported source and fetches YouTube oEmbed metadata
   assert.equal(by(0).platform, "youtube");
   assert.equal(by(0).normalizedUrl, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   assert.equal(by(0).title, "Never Gonna");
-  assert.equal(by(0).access, "original_file");
+  assert.equal(by(0).access, "extractor", "YouTube is read by the worker's media extractor");
   assert.deepEqual([by(1).kind, by(1).mediaType, by(1).title], ["direct", "video", "clip.MOV"]);
   assert.equal(by(2).mediaType, "image");
   assert.equal(by(3).cloud, "google_drive");
@@ -61,8 +61,8 @@ test("preview detects every supported source and fetches YouTube oEmbed metadata
 
 test("the same link twice (any form) reuses the first import instead of downloading again", async () => {
   const { svc, queued } = setup();
-  const a = await svc.createImport("ws", "u", "https://youtu.be/dQw4w9WgXcQ");
-  const b = await svc.createImport("ws", "u", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=share");
+  const a = await svc.createImport("ws", "u", "https://youtu.be/dQw4w9WgXcQ", undefined, true);
+  const b = await svc.createImport("ws", "u", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=share", undefined, true);
   assert.equal(a.duplicate, false);
   assert.equal(b.duplicate, true);
   assert.equal(b.mediaAssetId, a.mediaAssetId);
@@ -181,4 +181,26 @@ test("path traversal: a hostile URL file name is stored as a flat display name; 
   const r = rows[0];
   assert.ok(!r.fileName.includes("/") && !r.fileName.includes("\\"), `fileName ${r.fileName}`);
   assert.equal(r.objectKey ?? null, null, "nothing is stored until the worker writes under workspaces/<ws>/imports/<id>");
+});
+
+test("YouTube/Facebook: preview offers the two extractor presets; importing needs the rights confirmation, which is recorded", async () => {
+  (globalThis as any).fetch = async () => { throw new Error("offline"); }; // oEmbed unreachable: metadata unknown, not "removed"
+  const { svc, rows } = setup();
+  const r = await svc.previewImports("ws", "u", ["https://youtu.be/dQw4w9WgXcQ?si=x", "https://www.facebook.com/watch/?v=1234567890123"]);
+  for (const it of r.items as any[]) {
+    assert.equal(it.access, "extractor", JSON.stringify(it));
+    assert.deepEqual(it.formats.map((f: any) => f.id), ["mp4-1080", "best"]);
+    assert.equal(it.defaultFormatId, "mp4-1080");
+    assert.equal(it.requiresRightsConfirmation, true);
+  }
+  await assert.rejects(svc.createImport("ws", "u", "https://youtu.be/dQw4w9WgXcQ"), /own this video or have the owner's permission/);
+  assert.equal(rows.length, 0, "nothing queued without confirmation");
+  const batch = await svc.createImports("ws", "u", ["https://youtu.be/dQw4w9WgXcQ"], {});
+  assert.equal(batch.items[0]!.ok, false);
+  await svc.createImport("ws", "u", "https://youtu.be/dQw4w9WgXcQ", "best", true);
+  assert.equal(rows[0].metadata.rightsConfirmedBy, "u");
+  assert.equal(rows[0].metadata.formatId, "best");
+  // Other sources don't ask for it.
+  await svc.createImport("ws", "u", "https://media.example.com/clip.mp4");
+  assert.equal(rows[1].metadata.rightsConfirmedBy, undefined);
 });

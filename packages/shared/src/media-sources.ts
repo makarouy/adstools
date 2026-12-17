@@ -44,6 +44,7 @@ export type OriginalFileAccess =
   | "connected_account" // official API, for content owned by an account connected to this workspace
   | "page_public_content_access" // Graph API for public Page videos, only with Meta's PPCA feature approved
   | "platform_api" // the platform's official API returns media URLs with an app credential (X, Reddit)
+  | "extractor" // the worker's media extractor (yt-dlp) reads the public video page (YouTube, Facebook)
   | "none"; // no official API provides the file
 
 /** One retrievable rendition, as the platform's API lists it. Only formats that can actually be fetched are listed. */
@@ -93,7 +94,7 @@ export interface SourceMetadata {
 
 export type AccessDecision =
   | { access: "download"; reason: null }
-  | { access: "connected_account" | "page_public_content_access" | "platform_api"; reason: string | null }
+  | { access: "connected_account" | "page_public_content_access" | "platform_api" | "extractor"; reason: string | null }
   | { access: "original_file"; reason: string }
   | { access: "unavailable"; reason: string }
   | { access: "none"; reason: string };
@@ -113,6 +114,31 @@ export interface SourceContext {
   metaAppToken?: string;
   /** Operator declares that Meta approved Page Public Content Access for the app. */
   metaPageContentAccess?: boolean;
+  /** The worker's yt-dlp extractor handles public YouTube and Facebook video links. */
+  mediaExtractor?: boolean;
+}
+
+/**
+ * Output presets of the media extractor (yt-dlp + ffmpeg). The exact stream
+ * list is only known once the worker reads the video, so the choice offered
+ * up front is a preset; the worker records the formats it actually saw.
+ */
+export const EXTRACTOR_PRESETS: MediaFormat[] = [
+  { id: "mp4-1080", label: "MP4 up to 1080p (H.264)", ext: "mp4", mimeType: "video/mp4", width: null, height: 1080, fps: null, bitrate: null, sizeBytes: null, estimatedSizeBytes: null, hasVideo: true, hasAudio: true },
+  { id: "best", label: "Best quality (MP4)", ext: "mp4", mimeType: "video/mp4", width: null, height: null, fps: null, bitrate: null, sizeBytes: null, estimatedSizeBytes: null, hasVideo: true, hasAudio: true },
+];
+export type ExtractorPreset = "mp4-1080" | "best";
+export const isExtractorPreset = (v: unknown): v is ExtractorPreset => v === "mp4-1080" || v === "best";
+
+/** Facebook links the extractor can read: videos, reels, watch and share links. */
+export function facebookVideoLink(url: string): boolean {
+  if (facebookVideoId(url)) return true;
+  try {
+    const u = new URL(url);
+    return u.hostname === "fb.watch" || /^\/(reel|reels|watch|share\/[vr]|[^/]+\/videos)\b/.test(u.pathname);
+  } catch {
+    return false;
+  }
 }
 
 export interface MediaSourceAdapter {
@@ -220,8 +246,9 @@ export const SOURCE_ADAPTERS: MediaSourceAdapter[] = [
   {
     id: "youtube",
     label: "YouTube",
-    capabilities: { metadata: ["data_api", "oembed"], originalFile: ["none"], noFileReason: NO_FILE.youtube },
+    capabilities: { metadata: ["data_api", "oembed"], originalFile: ["extractor"], noFileReason: NO_FILE.youtube },
     detectSource: (c) => c.platform === "youtube",
+    getAvailableFormats: async () => EXTRACTOR_PRESETS,
     async extractMetadata(url, ctx) {
       const id = youtubeVideoId(url);
       if (id && ctx.youtubeApiKey) {
@@ -250,10 +277,12 @@ export const SOURCE_ADAPTERS: MediaSourceAdapter[] = [
       }
       return oembedMeta("youtube", url, ctx, id);
     },
-    checkAccess: (_url, meta) =>
+    checkAccess: (url, meta, ctx) =>
       meta?.available === false
         ? { access: "unavailable", reason: "YouTube says this video doesn't exist or isn't public (private, removed, or a wrong link)." }
-        : { access: "original_file", reason: NO_FILE.youtube },
+        : ctx.mediaExtractor && youtubeVideoId(url)
+          ? { access: "extractor", reason: null }
+          : { access: "original_file", reason: ctx.mediaExtractor ? "Paste the link of a single video (youtube.com/watch?v=…, youtu.be/…, or /shorts/…)." : NO_FILE.youtube },
   },
   {
     id: "tiktok",
@@ -269,10 +298,15 @@ export const SOURCE_ADAPTERS: MediaSourceAdapter[] = [
   {
     id: "facebook",
     label: "Facebook",
-    capabilities: { metadata: ["graph_oembed"], originalFile: ["connected_account", "page_public_content_access"] },
+    capabilities: { metadata: ["graph_oembed"], originalFile: ["extractor", "connected_account", "page_public_content_access"] },
     detectSource: (c) => c.platform === "facebook",
     extractMetadata: (url, ctx) => oembedMeta("facebook", url, ctx, facebookVideoId(url)),
+    getAvailableFormats: async (_url, _meta, ctx) => (ctx.mediaExtractor ? EXTRACTOR_PRESETS : []),
     checkAccess: (url, meta, ctx) => {
+      if (ctx.mediaExtractor && facebookVideoLink(url)) {
+        if (meta?.available === false) return { access: "unavailable", reason: "Facebook says this video doesn't exist or isn't public." };
+        return { access: "extractor", reason: null };
+      }
       if (!facebookVideoId(url)) {
         return { access: "original_file", reason: "Couldn't find a video id in this link. Open the video on Facebook and copy its full facebook.com/…/videos/… address (short fb.watch links can't be read)." };
       }
@@ -518,7 +552,7 @@ export async function inspectSource(rawUrl: string, ctx: SourceContext): Promise
   if (!adapter) throw new Error("Not a valid http(s) link.");
   const metadata = await adapter.extractMetadata(normalizedUrl, ctx).catch(() => ({ ...EMPTY }));
   const access: AccessDecision = c.access === "none" && c.reason ? { access: "none", reason: c.reason } : adapter.checkAccess(normalizedUrl, metadata, ctx);
-  const canFetch = access.access === "download" || access.access === "platform_api" || access.access === "connected_account" || access.access === "page_public_content_access";
+  const canFetch = access.access === "download" || access.access === "platform_api" || access.access === "extractor" || access.access === "connected_account" || access.access === "page_public_content_access";
   const formats = canFetch && adapter.getAvailableFormats ? await adapter.getAvailableFormats(normalizedUrl, metadata, ctx).catch(() => []) : [];
   return { normalizedUrl, resolvedFrom, classification: c, source: adapter.id, sourceLabel: adapter.label, capabilities: adapter.capabilities, metadata, access, formats };
 }

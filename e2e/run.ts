@@ -244,9 +244,7 @@ async function main() {
     }
   }
   for (const [name, url, reason] of [
-    ["YouTube", "https://www.youtube.com/watch?v=jNQXAC9IVRw", /YouTube's API doesn't provide video files/],
     ["TikTok", "https://www.tiktok.com/@scout2015/video/6718335390845095173", /TikTok's APIs don't provide video files/],
-    ["Facebook (no Page connected)", "https://www.facebook.com/watch/?v=1234567890123", /Page connected to this workspace/],
     ["Threads", "https://www.threads.net/@zuck/post/C9xyz12345", /Threads accounts can't be connected/],
     ["CapCut", "https://www.capcut.com/template-detail/7200000000000000000", /CapCut has no public API/],
   ] as const) {
@@ -257,8 +255,7 @@ async function main() {
         if (st.status === "UNSUPPORTED_SOURCE") {
           expect(reason.test(st.error ?? ""), `reason: ${st.error}`);
           expect(st.url === null, "an unsupported source must not have a stored file");
-          const want = name.startsWith("Facebook") ? "connected_account_required" : "original_required";
-          expect(st.importStatus === want, `importStatus ${st.importStatus}, expected ${want}`);
+          expect(st.importStatus === "original_required", `importStatus ${st.importStatus}, expected original_required`);
           return;
         }
         if (st.status === "READY") throw new Error("a social link was downloaded");
@@ -269,12 +266,27 @@ async function main() {
     });
   }
 
+  // YouTube/Facebook go through the media extractor (yt-dlp), which needs the user's rights
+  // confirmation. CI never downloads real third-party videos: only the refusal is exercised here;
+  // the extractor pipeline is covered by worker tests with a fake yt-dlp.
+  for (const url of ["https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://www.facebook.com/watch/?v=1234567890123"]) {
+    await step(`video import: ${new URL(url).hostname} without rights confirmation → refused, nothing queued`, async () => {
+      try {
+        await api.createImport(ws, url);
+        throw new Error("imported without rights confirmation");
+      } catch (e) {
+        expect(/own this video or have the owner's permission/.test((e as Error).message), (e as Error).message);
+      }
+    });
+  }
+
   // --- smart URL import: preview, duplicates, batch status, retry rules ----------------
   await step("smart import: preview detects platforms and normalizes links; private hosts rejected", async () => {
     const direct = FIXTURES ? `${FIXTURES}/sample.mp4` : "https://example.com/clip.mp4";
     const r = await api.previewImports(ws, ["https://youtu.be/jNQXAC9IVRw?si=share", direct, "http://127.0.0.1/x.mp4", "https://www.capcut.com/t/Zs8abc", "https://drive.google.com/file/d/FILEID/view"]);
     const [yt, d, priv, cc, drive] = r.items as any[];
-    expect(yt.valid && yt.platform === "youtube" && yt.access === "original_file", JSON.stringify(yt));
+    expect(yt.valid && yt.platform === "youtube" && yt.access === "extractor" && yt.requiresRightsConfirmation, JSON.stringify(yt));
+    expect(yt.formats.map((f: { id: string }) => f.id).join() === "mp4-1080,best" && yt.defaultFormatId === "mp4-1080", JSON.stringify(yt.formats));
     expect(yt.normalizedUrl === "https://www.youtube.com/watch?v=jNQXAC9IVRw", yt.normalizedUrl);
     expect(d.valid && d.kind === "direct" && d.mediaType === "video", JSON.stringify(d));
     if (FIXTURES && importedVideos.length) expect(d.existing?.status === "READY", `existing: ${JSON.stringify(d.existing)}`);

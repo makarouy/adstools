@@ -41,7 +41,7 @@ export type PreviewFormat = {
 };
 export type ImportView = {
   id: string; status: string; importStatus: ImportStatus; stage: string | null;
-  progress: { bytes: number; total: number | null; percent: number | null } | null;
+  progress: { bytes: number; total: number | null; percent: number | null; speedBps: number | null; etaSec: number | null; part: number | null } | null;
   fileName: string; mimeType: string; sizeBytes: number; error: string | null;
   title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
   sourceUrl: string | null; durationSec: number | null; format: string | null; authorizedVia: string | null;
@@ -55,7 +55,8 @@ export type ImportPreview =
   | {
     input: string; valid: true; normalizedUrl: string; kind: string; platform: string | null; cloud: string | null;
     mediaType: "video" | "image" | "unknown";
-    access: "download" | "connected_account" | "page_public_content_access" | "platform_api" | "original_file" | "unavailable" | "none";
+    access: "download" | "connected_account" | "page_public_content_access" | "platform_api" | "extractor" | "original_file" | "unavailable" | "none";
+    requiresRightsConfirmation: boolean;
     source: string; sourceLabel: string; durationSec: number | null; definition: "hd" | "sd" | null; available: boolean | null;
     formats: PreviewFormat[]; defaultFormatId: string | null; resolvedFrom: string | null;
     label: string; reason: string | null; title: string | null; thumbnail: string | null; author: string | null;
@@ -240,16 +241,16 @@ export const api = {
   deleteMedia: (ws: string, id: string) =>
     request(`/workspaces/${ws}/media/${id}`, { method: "DELETE" }),
   // url import
-  createImport: (ws: string, url: string) =>
+  createImport: (ws: string, url: string, opts: { formatId?: string; rightsConfirmed?: boolean } = {}) =>
     request<{ mediaAssetId: string; duplicate: boolean; kind: string; platform: string | null; cloud: string | null; label: string; downloadable: boolean; reason: string | null; access: string }>(
-      `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url }) }),
+      `/workspaces/${ws}/media/imports`, { method: "POST", body: JSON.stringify({ url, ...opts }) }),
   getImport: (ws: string, id: string) =>
     request<ImportView>(`/workspaces/${ws}/media/imports/${id}`),
   previewImports: (ws: string, urls: string[]) =>
     request<{ items: ImportPreview[] }>(`/workspaces/${ws}/media/imports/preview`, { method: "POST", body: JSON.stringify({ urls }) }),
-  createImports: (ws: string, urls: string[], formats: Record<string, string> = {}) =>
+  createImports: (ws: string, urls: string[], formats: Record<string, string> = {}, rightsConfirmed = false) =>
     request<{ items: ({ input: string; ok: true; mediaAssetId: string; duplicate: boolean } | { input: string; ok: false; error: string })[] }>(
-      `/workspaces/${ws}/media/imports/batch`, { method: "POST", body: JSON.stringify({ urls, formats }) }),
+      `/workspaces/${ws}/media/imports/batch`, { method: "POST", body: JSON.stringify({ urls, formats, rightsConfirmed }) }),
   cancelImport: (ws: string, id: string) =>
     request<ImportView>(`/workspaces/${ws}/media/imports/${id}/cancel`, { method: "POST" }),
   getImports: (ws: string, ids: string[]) =>

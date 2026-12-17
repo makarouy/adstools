@@ -23,12 +23,16 @@ import {
   redditAppToken,
   MEDIA_CDN_HOSTS,
   REDDIT_USER_AGENT,
+  EXTRACTOR_PRESETS,
+  isExtractorPreset,
+  type ExtractorPreset,
   type Classification,
   type SourceContext,
 } from "@socialflow/shared";
 import { setting } from "../settings";
 import { DownloadError, UnsafeUrlError, safeDownload, safeFetchJson, safeFetchText, safeRedirectLocation } from "../net/safe-fetch";
-import { makeThumbnail, mergeAudioVideo, mp4DurationSec, probeMedia, type MediaProbe } from "../media-probe";
+import { convertToH264Mp4, makeThumbnail, mergeAudioVideo, mp4DurationSec, probeMedia, type MediaProbe } from "../media-probe";
+import { ExtractorError, ytdlpDownload, ytdlpInfo, type ExtractProgress, type ExtractedInfo } from "../extractors/ytdlp";
 
 /**
  * Import one media URL into the workspace's media library as a real MediaAsset
@@ -78,6 +82,8 @@ export class PermanentImportError extends Error {}
 export class CancelledImportError extends Error {}
 
 const MAX_DURATION_SEC = Number(process.env.MAX_IMPORT_DURATION_SEC ?? 3 * 3600);
+/** How often live download progress (bytes, speed, ETA) is written for the UI to poll. */
+const progressIntervalMs = () => Number(process.env.IMPORT_PROGRESS_INTERVAL_MS ?? 1500);
 
 /** A media URL (and every redirect hop) must stay on the platform's own CDN. */
 function assertAllowedHost(url: string | undefined, hosts: string[] | undefined, what: string): void {
@@ -132,6 +138,12 @@ export interface ImportDeps {
   thumbnail?(path: string, outPath: string, durationSec: number | null): Promise<boolean>;
   /** Confirm the stored object exists with exactly `size` bytes. Optional in tests. */
   verifyStored?(objectKey: string, size: number): Promise<void>;
+  /** Media extractor (yt-dlp): metadata and real format list of a public YouTube/Facebook video. */
+  extractInfo?(url: string): Promise<ExtractedInfo>;
+  /** Media extractor: download with a preset into a temp dir the caller removes. */
+  extract?(url: string, preset: ExtractorPreset, onProgress: (p: ExtractProgress) => void, signal: AbortSignal): Promise<{ dir: string; path: string; usedFallback: boolean }>;
+  /** Re-encode to H.264/AAC MP4 (ffmpeg). */
+  toH264?(inPath: string, outPath: string): Promise<void>;
 }
 
 export const defaultImportDeps: ImportDeps = {
@@ -163,6 +175,9 @@ export const defaultImportDeps: ImportDeps = {
   merge: (v, a, out) => mergeAudioVideo(v, a, out),
   probe: (path) => probeMedia(path),
   thumbnail: (path, out, d) => makeThumbnail(path, out, d),
+  extractInfo: (url) => ytdlpInfo(url),
+  extract: (url, preset, onProgress, signal) => ytdlpDownload(url, preset, onProgress, { signal }),
+  toH264: (i, o) => convertToH264Mp4(i, o),
   async verifyStored(objectKey, size) {
     const res = await fetch(presign(s3ConfigFromEnv(), "HEAD", objectKey, 60), { method: "HEAD", signal: AbortSignal.timeout(15_000) });
     const len = Number(res.headers.get("content-length"));
@@ -191,6 +206,8 @@ type ResolvedSource = {
   audioUrl?: string;
   /** Hosts the media (and its redirects) must come from. */
   allowedHosts?: string[];
+  /** Fetch with the media extractor (yt-dlp) instead of a plain download. */
+  extractor?: { url: string; preset: ExtractorPreset };
 };
 
 export async function processImportJob(
@@ -232,6 +249,7 @@ export async function processImportJob(
   let thumbTmp: string | null = null;
   let audioTmp: string | null = null;
   let mergedTmp: string | null = null;
+  let extractDir: string | null = null;
   try {
     await setStage("resolving");
     if (c.kind === "invalid") throw new PermanentImportError("The link is not a valid http(s) URL.");
@@ -251,44 +269,87 @@ export async function processImportJob(
     if (Number.isFinite(knownDuration) && knownDuration > MAX_DURATION_SEC) {
       throw new PermanentImportError(`The video is ${Math.round(knownDuration / 60)} minutes long; imports are limited to ${Math.round(MAX_DURATION_SEC / 60)} minutes.`);
     }
-    assertAllowedHost(resolved.fetchUrl, resolved.allowedHosts, "media file");
-    tmp = join(tmpdir(), `sfimport-${randomUUID()}`);
-    await setStage("downloading", { progress: { bytes: 0, total: null } });
-    let lastSaved = 0;
-    let pending: Promise<unknown> = Promise.resolve();
-    const onProgress = (bytes: number, total: number | null) => {
-      if (canceled) throw new CancelledImportError("Import canceled"); // aborts the stream
-      const now = Date.now();
-      if (now - lastSaved < 2000) return;
-      lastSaved = now;
-      pending = pending.then(() => setStage("downloading", { progress: { bytes, total } })).catch(() => undefined);
-    };
-    const dl = await deps.download(resolved.fetchUrl, tmp, onProgress).catch((err) => {
-      if (err instanceof CancelledImportError || canceled) throw new CancelledImportError("Import canceled");
-      throw explainDownloadError(err, c);
-    });
-    await pending;
-    assertAllowedHost(dl.finalUrl, resolved.allowedHosts, "media file");
-    if (resolved.audioUrl) {
-      // Reddit-style DASH: audio is a separate file. Fetch it the same safe way, then merge locally.
-      assertAllowedHost(resolved.audioUrl, resolved.allowedHosts, "audio track");
-      audioTmp = `${tmp}.audio`;
-      const adl = await deps.download(resolved.audioUrl, audioTmp, onProgress).catch((err) => {
+    if (resolved.extractor) {
+      if (!deps.extract) throw new PermanentImportError("The media extractor isn't available on this worker.");
+      await setStage("downloading", { progress: { bytes: 0, total: null } });
+      const ac = new AbortController();
+      let lastSavedX = 0;
+      let pendingX: Promise<unknown> = Promise.resolve();
+      const onX = (p: ExtractProgress) => {
+        if (canceled) return ac.abort(); // stops yt-dlp; the job ends as canceled
+        const now = Date.now();
+        if (now - lastSavedX < progressIntervalMs()) return;
+        lastSavedX = now;
+        pendingX = pendingX
+          .then(() => setStage("downloading", { progress: { bytes: p.bytes, total: p.total, speedBps: p.speedBps, etaSec: p.etaSec, part: p.part } }))
+          .catch(() => { if (canceled) ac.abort(); });
+      };
+      const out = await deps.extract(resolved.extractor.url, resolved.extractor.preset, onX, ac.signal).catch((err) => {
+        if (canceled || ac.signal.aborted) throw new CancelledImportError("Import canceled");
+        throw extractorToImportError(err, stageMeta);
+      });
+      await pendingX;
+      extractDir = out.dir;
+      tmp = out.path;
+      if (out.usedFallback) stageMeta = { ...stageMeta, formatFallback: true };
+      await checkCanceled();
+      // "MP4 up to 1080p" promises H.264: convert when the platform only had other codecs or sizes.
+      if (resolved.extractor.preset === "mp4-1080" && deps.toH264) {
+        const p0 = (await deps.probe?.(tmp).catch(() => null)) ?? null;
+        if (p0 && (p0.videoCodec !== "h264" || (p0.height ?? 0) > 1080)) {
+          await setStage("converting");
+          const conv = `${tmp}.h264.mp4`;
+          await deps.toH264(tmp, conv).catch((err) => {
+            throw new PermanentImportError(`Couldn't convert the video to H.264 MP4 (${err instanceof Error ? err.message.slice(0, 200) : "ffmpeg failed"}).`);
+          });
+          tmp = conv;
+          stageMeta = { ...stageMeta, converted: `${p0.videoCodec ?? "video"} → h264` };
+        }
+      }
+    }
+    // Plain download (direct links, cloud shares, official-API file URLs), through the SSRF-safe client.
+    const dl = resolved.extractor ? { contentType: "video/mp4", finalUrl: undefined as string | undefined } : await (async () => {
+      assertAllowedHost(resolved.fetchUrl, resolved.allowedHosts, "media file");
+      tmp = join(tmpdir(), `sfimport-${randomUUID()}`);
+      await setStage("downloading", { progress: { bytes: 0, total: null } });
+      let lastSaved = 0;
+      let pending: Promise<unknown> = Promise.resolve();
+      const onProgress = (bytes: number, total: number | null) => {
+        if (canceled) throw new CancelledImportError("Import canceled"); // aborts the stream
+        const now = Date.now();
+        if (now - lastSaved < 2000) return;
+        lastSaved = now;
+        pending = pending.then(() => setStage("downloading", { progress: { bytes, total } })).catch(() => undefined);
+      };
+      const dl = await deps.download(resolved.fetchUrl, tmp, onProgress).catch((err) => {
         if (err instanceof CancelledImportError || canceled) throw new CancelledImportError("Import canceled");
         throw explainDownloadError(err, c);
       });
-      assertAllowedHost(adl.finalUrl, resolved.allowedHosts, "audio track");
-      if (!deps.merge) throw new PermanentImportError("ffmpeg is needed to combine this video with its audio, and it isn't available.");
-      await setStage("merging");
-      mergedTmp = `${tmp}.merged.mp4`;
-      await deps.merge(tmp, audioTmp, mergedTmp).catch((err) => {
-        throw new PermanentImportError(`Couldn't combine the video and audio tracks (${err instanceof Error ? err.message.slice(0, 200) : "ffmpeg failed"}).`);
-      });
-      await rm(tmp, { force: true });
-      tmp = mergedTmp;
-      mergedTmp = null;
-      dl.contentType = "video/mp4";
-    }
+      await pending;
+      assertAllowedHost(dl.finalUrl, resolved.allowedHosts, "media file");
+      if (resolved.audioUrl) {
+        // Reddit-style DASH: audio is a separate file. Fetch it the same safe way, then merge locally.
+        assertAllowedHost(resolved.audioUrl, resolved.allowedHosts, "audio track");
+        audioTmp = `${tmp}.audio`;
+        const adl = await deps.download(resolved.audioUrl, audioTmp, onProgress).catch((err) => {
+          if (err instanceof CancelledImportError || canceled) throw new CancelledImportError("Import canceled");
+          throw explainDownloadError(err, c);
+        });
+        assertAllowedHost(adl.finalUrl, resolved.allowedHosts, "audio track");
+        if (!deps.merge) throw new PermanentImportError("ffmpeg is needed to combine this video with its audio, and it isn't available.");
+        await setStage("merging");
+        mergedTmp = `${tmp}.merged.mp4`;
+        await deps.merge(tmp, audioTmp, mergedTmp).catch((err) => {
+          throw new PermanentImportError(`Couldn't combine the video and audio tracks (${err instanceof Error ? err.message.slice(0, 200) : "ffmpeg failed"}).`);
+        });
+        await rm(tmp, { force: true });
+        tmp = mergedTmp;
+        mergedTmp = null;
+        dl.contentType = "video/mp4";
+      }
+      return dl;
+    })();
+    if (!tmp) throw new Error("No file was downloaded.");
     const size = (await stat(tmp)).size;
     if (size === 0) throw new PermanentImportError("The link returned an empty file.");
     await setStage("verifying", { progress: { bytes: size, total: size } });
@@ -348,6 +409,8 @@ export async function processImportJob(
           ...(probed?.audioCodec ? { audioCodec: probed.audioCodec } : {}),
           ...(thumbnailKey ? { thumbnailKey } : {}),
           ...(duplicateOf ? { duplicateOf } : {}),
+          ...(stageMeta.converted ? { converted: stageMeta.converted } : {}),
+          ...(stageMeta.formatFallback ? { formatFallback: true } : {}),
           ...(durationSec ?? resolved.meta.durationSec ? { durationSec: durationSec ?? resolved.meta.durationSec } : {}),
         } as Prisma.InputJsonValue,
       },
@@ -389,6 +452,7 @@ export async function processImportJob(
   } finally {
     // Never leave partial downloads or thumbnails behind, whatever happened.
     for (const f of [tmp, thumbTmp, audioTmp, mergedTmp]) if (f) await rm(f, { force: true });
+    if (extractDir) await rm(extractDir, { recursive: true, force: true });
   }
 }
 
@@ -451,6 +515,23 @@ async function resolveSocial(
   const a = report.access;
   if (a.access === "unavailable") throw new UnsupportedSourceError(a.reason, { ...display, needs: "unavailable" });
   if (a.access === "original_file" || a.access === "none") throw new UnsupportedSourceError(a.reason ?? SOCIAL_REASON.youtube, { ...display, needs: "original_file" });
+  if (a.access === "extractor" && deps.extractInfo && deps.extract) {
+    try {
+      return await resolveWithExtractor(report.normalizedUrl, report.source, display, prev, deps);
+    } catch (err) {
+      // Facebook: when the extractor can't read the video, the official Graph API
+      // may still return it (a Page connected to this workspace, or PPCA).
+      if (report.source === "facebook" && err instanceof ExtractorError && ["permission", "unavailable", "unsupported", "format_unavailable"].includes(err.kind)) {
+        try {
+          return { ...(await resolveFacebook(prisma, workspaceId, report.normalizedUrl, deps, ctx.metaPageContentAccess === true, display)), allowedHosts: MEDIA_CDN_HOSTS.facebook };
+        } catch (graphErr) {
+          if (!(graphErr instanceof UnsupportedSourceError)) throw graphErr;
+          /* report the extractor's reason, which is about the video itself */
+        }
+      }
+      throw extractorToImportError(err, display);
+    }
+  }
   if (report.source === "facebook") return { ...(await resolveFacebook(prisma, workspaceId, report.normalizedUrl, deps, a.access === "page_public_content_access", display)), allowedHosts: MEDIA_CDN_HOSTS.facebook };
   if (report.source === "instagram") return { ...(await resolveInstagram(prisma, workspaceId, report.normalizedUrl, deps)), allowedHosts: MEDIA_CDN_HOSTS.instagram };
   if (a.access === "platform_api") {
@@ -471,6 +552,55 @@ async function resolveSocial(
   throw new UnsupportedSourceError("This source doesn't provide the file. Upload the original file instead.", { ...display, needs: "original_file" });
 }
 
+/** Read the video with the extractor: real metadata, format list, and the chosen preset. */
+async function resolveWithExtractor(
+  url: string, source: string, display: Record<string, unknown>, prev: Record<string, unknown>, deps: ImportDeps,
+): Promise<ResolvedSource> {
+  const info = await deps.extractInfo!(url);
+  if (info.isLive) throw new ExtractorError("Live streams and upcoming premieres can't be imported until they've finished. Try again after the broadcast.", "live");
+  const preset: ExtractorPreset = isExtractorPreset(prev.formatId) ? prev.formatId : "mp4-1080";
+  const heights = info.formats.map((f) => f.height ?? 0);
+  // A compact, de-duplicated summary of what the platform offered (shown in the UI, kept for support).
+  const seen = new Set<string>();
+  const offered = info.formats
+    .filter((f) => f.height && f.vcodec)
+    .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.bitrateKbps ?? 0) - (a.bitrateKbps ?? 0))
+    .filter((f) => { const k = `${f.height}-${(f.vcodec ?? "").split(".")[0]}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 12)
+    .map((f) => ({ height: f.height, fps: f.fps, ext: f.ext, vcodec: (f.vcodec ?? "").split(".")[0], sizeBytes: f.sizeBytes }));
+  return {
+    fetchUrl: "",
+    extractor: { url, preset },
+    meta: {
+      ...display,
+      kind: "social", platform: source, authorizedVia: "extractor",
+      title: info.title ?? display.title ?? null,
+      author: info.author ?? display.author ?? null,
+      thumbnail: info.thumbnail ?? display.thumbnail ?? null,
+      ...(info.durationSec != null ? { durationSec: info.durationSec } : {}),
+      sourceMediaId: info.id ?? display.sourceMediaId ?? null,
+      formatId: preset,
+      formatLabel: EXTRACTOR_PRESETS.find((p) => p.id === preset)?.label ?? preset,
+      sourceMaxHeight: heights.length ? Math.max(...heights) : null,
+      availableFormats: offered,
+      extractor: "yt-dlp",
+    },
+  };
+}
+
+/** An extractor failure → what the import should become (status, retry or not). */
+function extractorToImportError(err: unknown, display: Record<string, unknown>): Error {
+  if (!(err instanceof ExtractorError)) return err instanceof Error ? err : new Error(String(err));
+  switch (err.kind) {
+    case "permission": return new UnsupportedSourceError(err.message, { ...display, needs: "permission" });
+    case "unavailable": return new UnsupportedSourceError(err.message, { ...display, needs: "unavailable" });
+    case "unsupported": return new UnsupportedSourceError(err.message, { ...display, needs: "original_file" });
+    case "rate_limited":
+    case "transient": return new Error(err.message); // retried with backoff
+    default: return new PermanentImportError(err.message);
+  }
+}
+
 /** Adapter context in the worker: settings from Admin → Integrations, SSRF-safe JSON fetch. */
 async function workerSourceContext(prisma: PrismaClient, deps: ImportDeps): Promise<SourceContext> {
   const [id, secret, ytKey, ppca, xToken, rId, rSecret] = await Promise.all(
@@ -486,6 +616,7 @@ async function workerSourceContext(prisma: PrismaClient, deps: ImportDeps): Prom
     metaPageContentAccess: /^(yes|true|1)$/i.test(ppca ?? ""),
     xBearerToken: xToken || undefined,
     ...(rId && rSecret && deps.postForm ? { redditAccessToken: () => redditAppToken(rId, rSecret, deps.postForm!) } : {}),
+    mediaExtractor: !!(deps.extract && deps.extractInfo),
   };
 }
 

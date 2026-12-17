@@ -49,7 +49,7 @@ export class MediaController {
     @Body() dto: ImportUrlsDto,
   ) {
     const formats = Object.fromEntries(Object.entries(dto.formats ?? {}).filter(([k, v]) => typeof k === "string" && typeof v === "string" && /^[\w.-]{1,64}$/.test(v)));
-    return this.media.createImports(workspaceId, user.userId, dto.urls, formats);
+    return this.media.createImports(workspaceId, user.userId, dto.urls, formats, dto.rightsConfirmed === true);
   }
 
   /** Status of several imports: ?ids=a,b,c (max 50). */
@@ -89,7 +89,7 @@ export class MediaController {
     @Param("workspaceId") workspaceId: string,
     @Body() dto: ImportUrlDto,
   ) {
-    return this.media.createImport(workspaceId, user.userId, dto.url, dto.formatId);
+    return this.media.createImport(workspaceId, user.userId, dto.url, dto.formatId, dto.rightsConfirmed === true);
   }
 
   @Get("imports/:mediaAssetId")

@@ -23,11 +23,12 @@ test("ISO 8601 durations", () => {
 
 test("every adapter declares its real capabilities; only file-bearing sources claim a file", () => {
   const t = Object.fromEntries(sourceCapabilityTable().map((r) => [r.source, r]));
-  for (const s of ["youtube", "tiktok", "threads", "capcut"]) {
+  for (const s of ["tiktok", "threads", "capcut"]) {
     assert.deepEqual(t[s]!.originalFile, ["none"], s);
     assert.ok(t[s]!.noFileReason, s);
   }
-  assert.deepEqual(t.facebook!.originalFile, ["connected_account", "page_public_content_access"]);
+  assert.deepEqual(t.youtube!.originalFile, ["extractor"]);
+  assert.deepEqual(t.facebook!.originalFile, ["extractor", "connected_account", "page_public_content_access"]);
   assert.deepEqual(t.instagram!.originalFile, ["connected_account"]);
   for (const s of ["google_drive", "dropbox", "direct"]) assert.deepEqual(t[s]!.originalFile, ["direct"], s);
 });

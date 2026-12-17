@@ -130,3 +130,21 @@ test("quality labels and default format choice (≤1080p MP4 with video)", () =>
   const mk = (id: string, h: number, mime = "video/mp4") => ({ id, label: "", ext: "mp4", mimeType: mime, width: null, height: h, fps: null, bitrate: h, sizeBytes: null, estimatedSizeBytes: null, hasVideo: true, hasAudio: true });
   assert.equal(bestFormat([mk("a", 2160), mk("b", 1080), mk("c", 720)])!.id, "b");
 });
+
+test("media extractor: YouTube/Facebook video links get the two presets; non-video links don't", async () => {
+  const { inspectSource, EXTRACTOR_PRESETS, facebookVideoLink } = await import("../src/media-sources");
+  const ctx = { fetchJson: async () => { throw new Error("offline"); }, mediaExtractor: true };
+  const yt = await inspectSource("https://youtu.be/dQw4w9WgXcQ", ctx);
+  assert.equal(yt.access.access, "extractor");
+  assert.deepEqual(yt.formats.map((f) => f.id), ["mp4-1080", "best"]);
+  const fb = await inspectSource("https://www.facebook.com/reel/1234567890", ctx);
+  assert.equal(fb.access.access, "extractor");
+  assert.equal(facebookVideoLink("https://www.facebook.com/brand"), false);
+  const page = await inspectSource("https://www.facebook.com/brand", ctx);
+  assert.notEqual(page.access.access, "extractor");
+  const channel = await inspectSource("https://www.youtube.com/@brand", ctx);
+  assert.equal(channel.access.access, "original_file");
+  const off = await inspectSource("https://youtu.be/dQw4w9WgXcQ", { fetchJson: ctx.fetchJson });
+  assert.equal(off.access.access, "original_file", "without the extractor the old behaviour holds");
+  assert.equal(EXTRACTOR_PRESETS[0]!.id, "mp4-1080");
+});

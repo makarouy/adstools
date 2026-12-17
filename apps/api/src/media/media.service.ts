@@ -70,6 +70,7 @@ export class MediaService {
           capabilities: r.capabilities,
           formats: publicFormats(r.formats),
           defaultFormatId: bestFormat(r.formats)?.id ?? null,
+          requiresRightsConfirmation: c.platform === "youtube" || c.platform === "facebook",
           existing: existing ? { mediaAssetId: existing.id, status: existing.status } : null,
         };
       })),
@@ -77,13 +78,13 @@ export class MediaService {
   }
 
   /** Import several links; each succeeds or fails on its own. */
-  async createImports(workspaceId: string, userId: string, rawUrls: string[], formats: Record<string, string> = {}) {
+  async createImports(workspaceId: string, userId: string, rawUrls: string[], formats: Record<string, string> = {}, rightsConfirmed = false) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const urls = this.limitBatch(rawUrls);
     const items = [];
     for (const input of urls) {
       try {
-        items.push({ input, ok: true as const, ...(await this.createImport(workspaceId, userId, input, formats[input])) });
+        items.push({ input, ok: true as const, ...(await this.createImport(workspaceId, userId, input, formats[input], rightsConfirmed)) });
       } catch (err) {
         items.push({ input, ok: false as const, error: err instanceof Error ? err.message : "Import failed" });
       }
@@ -92,7 +93,7 @@ export class MediaService {
   }
 
   /** Start importing a video or image from a URL (direct, cloud, or social). */
-  async createImport(workspaceId: string, userId: string, rawUrl: string, formatId?: string) {
+  async createImport(workspaceId: string, userId: string, rawUrl: string, formatId?: string, rightsConfirmed = false) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
     const normalized = normalizeImportUrl(String(rawUrl ?? ""));
     const u = normalized ? parseHttpUrl(normalized) : null;
@@ -101,6 +102,12 @@ export class MediaService {
       throw new BadRequestException("That host is not allowed.");
     }
     const c = classifyUrl(normalized);
+    // YouTube and Facebook videos are read by the media extractor from public pages;
+    // that is only allowed for videos the user owns or may reuse, which they confirm.
+    const extractorSource = c.platform === "youtube" || c.platform === "facebook";
+    if (extractorSource && !rightsConfirmed) {
+      throw new BadRequestException("Confirm that you own this video or have the owner's permission to reuse it before importing it.");
+    }
     const summary = {
       kind: c.kind,
       platform: c.platform ?? null,
@@ -132,6 +139,7 @@ export class MediaService {
           stage: "queued", jobId, retries: 0,
           ...(normalized !== rawUrl ? { inputUrl: String(rawUrl).slice(0, 2048) } : {}),
           ...(formatId && /^[\w.-]{1,64}$/.test(formatId) ? { formatId } : {}),
+          ...(extractorSource ? { rightsConfirmedBy: userId, rightsConfirmedAt: new Date().toISOString() } : {}),
         },
       },
     });
@@ -278,6 +286,8 @@ export class MediaService {
       metaAppToken: id && secret ? `${id}|${secret}` : undefined,
       youtubeApiKey: ytKey || undefined,
       metaPageContentAccess: /^(yes|true|1)$/i.test(ppca ?? ""),
+      // The worker's yt-dlp extractor reads public YouTube/Facebook videos (always on).
+      mediaExtractor: true,
       xBearerToken: xToken || undefined,
       fetchJson: async (url, init) => JSON.parse(await call(url, init?.headers)),
       fetchText: (url, init) => call(url, init?.headers),
@@ -467,7 +477,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 type ImportMeta = {
   title?: string; thumbnail?: string; author?: string; platform?: string; kind?: string; durationSec?: number;
-  format?: string; authorizedVia?: string; stage?: string; progress?: { bytes: number; total: number | null } | null;
+  format?: string; authorizedVia?: string; stage?: string; progress?: { bytes: number; total: number | null; speedBps?: number | null; etaSec?: number | null; part?: number } | null;
   needs?: "permission" | "connected_account" | "public_content_access" | "original_file" | "unavailable" | null;
   canceled?: boolean | null; formatId?: string; formatLabel?: string; audioMerged?: boolean; resolvedFrom?: string; source?: string; retries?: number; jobId?: string; duplicateOf?: { id: string; fileName: string } | null;
   width?: number; height?: number; definition?: string; thumbnailKey?: string; publicPageId?: string;
@@ -516,7 +526,13 @@ function importView(a: MediaAsset) {
     status: a.status,
     importStatus: importStatus(a.status, meta),
     stage: meta.stage ?? null,
-    progress: p && typeof p.bytes === "number" ? { bytes: p.bytes, total: p.total ?? null, percent: p.total ? Math.min(100, Math.round((p.bytes / p.total) * 100)) : null } : null,
+    progress: p && typeof p.bytes === "number"
+      ? {
+          bytes: p.bytes, total: p.total ?? null, percent: p.total ? Math.min(100, Math.round((p.bytes / p.total) * 100)) : null,
+          speedBps: typeof p.speedBps === "number" ? p.speedBps : null, etaSec: typeof p.etaSec === "number" ? p.etaSec : null,
+          part: typeof p.part === "number" ? p.part : null,
+        }
+      : null,
     fileName: a.fileName,
     mimeType: a.mimeType,
     sizeBytes: Number(a.sizeBytes),

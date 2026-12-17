@@ -1,4 +1,4 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
 
 const ALLOWED = [
   "video/mp4",
@@ -29,9 +29,13 @@ export class ImportUrlDto {
   @IsString() @MaxLength(2048)
   url!: string;
 
-  /** A format id from the preview (X/Reddit); omitted → best available. */
+  /** A format id from the preview (X/Reddit formats, or an extractor preset); omitted → default. */
   @IsOptional() @IsString() @Matches(/^[\w.-]{1,64}$/)
   formatId?: string;
+
+  /** The user confirms they own the video or may reuse it (required for YouTube/Facebook links). */
+  @IsOptional() @IsBoolean()
+  rightsConfirmed?: boolean;
 }
 
 /** Several links in one request (preview or import). */
@@ -43,4 +47,8 @@ export class ImportUrlsDto {
   /** Chosen format per link: { "<url>": "<formatId>" }. */
   @IsOptional() @IsObject()
   formats?: Record<string, string>;
+
+  /** The user confirms they own these videos or may reuse them (required for YouTube/Facebook links). */
+  @IsOptional() @IsBoolean()
+  rightsConfirmed?: boolean;
 }

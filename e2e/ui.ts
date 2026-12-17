@@ -137,9 +137,9 @@ async function main() {
     if (await importAll.count()) await importAll.click();
     if (await waitReady(3, "import by link")) console.log(`  ok   Add media: link checked and previewed, then ${how}`);
     // An unsupported source offers the original-file fallback, which replaces it in place.
-    await page.getByLabel(/Paste links/).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
+    await page.getByLabel(/Paste links/).fill("https://www.threads.net/@zuck/post/C9xyz12345");
     await page.getByRole("button", { name: /Check links/ }).click();
-    // YouTube is previewed but never downloaded: the row asks for the original file.
+    // Threads has no file API: the row asks for the original file.
     await page.getByText("Original file unavailable", { exact: true }).waitFor({ timeout: 30_000 });
     await page.locator("label", { hasText: "Upload original file" }).locator('input[type="file"]').setInputFiles({ name: "original.png", mimeType: "image/png", buffer: PNG });
     if (await waitReady(4, "upload original for an unsupported link")) console.log("  ok   Add media: unsupported link → upload original file works");

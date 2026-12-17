@@ -428,6 +428,71 @@ The import does have three real Dropbox fixes:
 
 A private link, or a link whose owner turned off downloads, still returns 403 from Dropbox and is shown as *Failed* with that status.
 
+### Phase 13: Media extraction engine (yt-dlp) for YouTube and Facebook
+
+**Decision.** The owner decided this, overriding the Phase 12 "official APIs only" rule.
+
+- yt-dlp is **always on** for public YouTube and Facebook video links.
+- For Facebook it is tried **first**. The Graph API (connected Page / PPCA) is the fallback when yt-dlp can't read the video.
+- YouTube's Terms of Service prohibit downloading except where YouTube expressly authorizes it. Using this feature is the operator's and the user's responsibility.
+- adstools requires, server-side, that the user confirm they own each video or have the owner's permission (`rightsConfirmed`). The confirming user and the time are recorded on the import (`metadata.rightsConfirmedBy/At`).
+
+**Licensing.**
+- yt-dlp 2026.12.12 is Unlicense (public domain), installed with the `default` extras: `yt-dlp-ejs` 0.9.0, requests, certifi, brotli, mutagen, pycryptodomex, websockets.
+- It runs as a separate process and isn't linked, so there is no copyleft impact.
+- The `curl-cffi` browser-impersonation extra is **not** installed.
+
+**What it never does.**
+- It never signs in: no cookies, no browser cookies, no username/password, no netrc.
+- It uses no impersonation, proxy rotation or PO-token providers.
+- Private, members-only, age-gated, paid and "confirm you're not a bot" videos fail with a clear reason:
+  - private, members-only, age-gated, paid → *Permission required*;
+  - removed → *Unavailable*;
+  - bot check → retried later with backoff, then *Failed*.
+- YouTube's JavaScript challenges are solved by the scripts bundled in `yt-dlp-ejs`, run with Node (`--js-runtimes node`). `--no-remote-components` stops yt-dlp from downloading solver code at runtime.
+
+**Pipeline** (BullMQ `media-import`, unchanged queue, retries and recovery):
+1. **Preview.** The API offers two presets: *MP4 up to 1080p (H.264)*, the default and the most compatible for posting, and *Best quality (MP4)*. Metadata comes from oEmbed, or the YouTube Data API when a key is set. The API image does not run yt-dlp.
+2. **Worker:**
+   - `yt-dlp --dump-single-json` reads the title, channel, duration, thumbnail and the real format list. A summary is kept in `metadata.availableFormats` and `sourceMaxHeight`.
+   - Live streams and premieres are refused. The duration limit is checked.
+3. **Download** with the preset:
+   - **mp4-1080:** `bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]/…`.
+   - **best:** `bv*+ba/b -S res,fps,br`.
+   - Both are merged or remuxed to MP4 by ffmpeg (stream copy).
+   - "Requested format is not available" → one fallback try with `bv*+ba/b` (`metadata.formatFallback`).
+   - Format choice was checked offline with real yt-dlp against YouTube-like and Facebook-like format lists: 1080p → 137+140 (H.264+AAC); best → 2160p VP9+Opus; Facebook → the H.264 HD file.
+4. **Conversion.** If *MP4 up to 1080p* came back as VP9/AV1 or above 1080p, ffmpeg re-encodes to H.264/AAC ≤1080p (`metadata.converted`).
+5. **Progress.**
+   - Live bytes, total, speed, ETA and stream (video/audio) come from yt-dlp's progress template. They are saved every 1.5 s, and the UI shows e.g. "Downloading 43% · 6.2 MB/s · 9 s left".
+   - Cancel kills yt-dlp (SIGKILL) and removes the temp dir.
+6. **Verify and store** (same as every import):
+   - ffprobe and a signature check;
+   - SHA-256 dedupe;
+   - poster frame;
+   - S3 upload;
+   - a HEAD size check;
+   - the row is marked READY only after the stored object's size matches.
+
+**Security.**
+- The URL is validated before yt-dlp runs: https, YouTube/Facebook host, single video, no credentials. YouTube links are rewritten to the canonical `watch?v=<id>`.
+- The URL is passed after `--`, through `spawn` with an argument array (no shell).
+- `--ignore-config --no-plugin-dirs --no-exec --no-batch-file` keep any config file, plugin or batch file from adding behaviour.
+- `--use-extractors youtube,facebook,facebook:reel` keeps the generic extractor off, so a link can't make yt-dlp fetch arbitrary or internal hosts.
+- Output goes to a fresh `sfextract-*` temp dir with fixed name `media.<ext>` and `--restrict-filenames`.
+- Messages are stripped of signed URLs and paths before storage.
+- `--max-filesize`, `MAX_IMPORT_DURATION_SEC`, and info/download timeouts apply.
+
+**Image.** `Dockerfile.worker` installs `python3` and a venv at `/opt/yt-dlp` pinned to `YTDLP_VERSION`, and sets `YTDLP_PATH`. To update yt-dlp, change the build arg and rebuild the worker; YouTube changes often break older versions.
+
+**Tests.**
+- `apps/worker/test/extractor.test.ts`: URL validation, hardened arguments, progress parsing, failure classification, message sanitizing, info, download with progress and format fallback, not-installed, and the full pipeline to verified READY. Also private/unavailable/bot outcomes, Facebook fallback, a storage mismatch never marked COMPLETED, cancel, and VP9→H.264 conversion with real ffmpeg.
+- These tests use `test/fixtures/fake-ytdlp.mjs` and never download real third-party videos.
+- API tests cover the presets in preview and the rights confirmation requirement.
+- e2e checks the confirmation is enforced.
+
+**Not verified.** Real downloads from YouTube or Facebook: this environment's network blocks them. The real yt-dlp was run only to check that it accepts the argument lists and to check format selection on offline format lists.
+
 ## Verification status
 
 What was actually executed on this branch, with results:

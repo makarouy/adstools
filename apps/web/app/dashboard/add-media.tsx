@@ -40,6 +40,10 @@ export type MediaItem = {
   formats?: PreviewFormat[]; // retrievable formats, when the platform lists them
   formatId?: string; // chosen format
   canCancel?: boolean;
+  needsRights?: boolean; // YouTube/Facebook: the user must confirm they may reuse the video
+  speedBps?: number | null; // live download speed and time left (extractor and plain downloads)
+  etaSec?: number | null;
+  part?: number | null; // 2 = the separate audio stream
 };
 
 type Accept = "video" | "image" | "both";
@@ -131,7 +135,7 @@ const retryableFailed = (i: MediaItem) =>
 /** "1080p (Full HD) · MP4 · ~45 MB" */
 function formatOption(f: PreviewFormat): string {
   const size = f.sizeBytes ?? f.estimatedSizeBytes;
-  return [f.label, f.ext.toUpperCase(), f.fps ? `${Math.round(f.fps)} fps` : "", !f.hasAudio && f.hasVideo ? "no audio" : "", size ? `${f.sizeBytes ? "" : "~"}${fmtSize(size)}` : ""].filter(Boolean).join(" · ");
+  return [f.label, f.label.toUpperCase().includes(f.ext.toUpperCase()) ? "" : f.ext.toUpperCase(), f.fps ? `${Math.round(f.fps)} fps` : "", !f.hasAudio && f.hasVideo ? "no audio" : "", size ? `${f.sizeBytes ? "" : "~"}${fmtSize(size)}` : ""].filter(Boolean).join(" · ");
 }
 
 /** Merge the server's view of an import into the item. */
@@ -162,6 +166,9 @@ function applyImportView(x: MediaItem, v: ImportView): MediaItem {
         ...x, ...common, status, canCancel: v.canCancel, error: undefined,
         progress: v.importStatus === "downloading" ? v.progress?.percent ?? undefined : undefined,
         sizeBytes: v.progress?.total ?? x.sizeBytes,
+        speedBps: v.importStatus === "downloading" ? v.progress?.speedBps ?? null : null,
+        etaSec: v.importStatus === "downloading" ? v.progress?.etaSec ?? null : null,
+        part: v.progress?.part ?? null,
       };
     }
     case "permission_required":
@@ -195,6 +202,7 @@ export function AddMedia(props: {
   const [urls, setUrls] = useState("");
   const [recent, setRecent] = useState<Awaited<ReturnType<typeof api.listMedia>> | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [rightsOk, setRightsOk] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const ws = auth.workspace!;
@@ -266,6 +274,7 @@ export function AddMedia(props: {
         source: p.sourceLabel ?? PLATFORM_NAME[platform] ?? p.label, type: p.mediaType === "image" ? "image" : "video",
         author: p.author, durationSec: p.durationSec, definition: p.definition, access: p.access,
         formats: p.formats?.length ? p.formats : undefined, formatId: p.defaultFormatId ?? undefined,
+        needsRights: p.requiresRightsConfirmation,
         ...(p.resolvedFrom ? { note: "Short link resolved to the full post" } : {}),
       };
       if (p.existing) {
@@ -285,10 +294,14 @@ export function AddMedia(props: {
   async function startImports(list: MediaItem[]) {
     const todo = list.filter((i) => i.status === "preview_ready" && i.sourceUrl);
     if (!todo.length) return;
+    if (todo.some((t) => t.needsRights) && !rightsOk) {
+      setNote("To import YouTube or Facebook videos, first confirm you own them or have the owner's permission (checkbox above the list).");
+      return;
+    }
     for (const t of todo) update(t.key, { status: "checking_access", note: undefined });
     try {
       const formats = Object.fromEntries(todo.filter((t) => t.formatId).map((t) => [t.sourceUrl!, t.formatId!]));
-      const r = await api.createImports(ws, [...new Set(todo.map((t) => t.sourceUrl!))], formats);
+      const r = await api.createImports(ws, [...new Set(todo.map((t) => t.sourceUrl!))], formats, rightsOk);
       const res = new Map(r.items.map((i) => [i.input, i]));
       for (const t of todo) {
         const it = res.get(t.sourceUrl!);
@@ -395,9 +408,9 @@ export function AddMedia(props: {
             </label>
             <p className="mini" style={{ margin: "8px 0 14px" }}>
               Imported as real files: direct MP4, MOV, WebM and image links; Google Drive and Dropbox links shared as “anyone with the link”;
-              videos from a Facebook Page or Instagram account connected to this workspace; X and Reddit videos through their official APIs
-              (when an admin has added the API keys), with a choice of quality. YouTube, TikTok, Threads, Pinterest and CapCut don't provide
-              their video files through an API — those links show a preview and ask you to upload the original file. Up to 20 links at once;
+              public YouTube and Facebook videos (best quality, or MP4 up to 1080p) — only videos you own or may reuse; Instagram from a connected
+              account; X and Reddit through their official APIs (when an admin has added the API keys). TikTok, Threads, Pinterest and CapCut
+              links show a preview and ask you to upload the original file. Private or members-only videos can't be imported. Up to 20 links at once;
               each is checked and previewed first, then imported when you choose Import. Only import media you have the right to use — being public
               doesn't grant permission to republish.
             </p>
@@ -447,6 +460,12 @@ export function AddMedia(props: {
         {items.some((i) => i.sourceUrl) && (
           <div className="import-bar" data-status="import-summary">
             <span className="mini">{importSummary(items)}</span>
+            {items.some((i) => i.status === "preview_ready" && i.needsRights) && (
+              <label className="mini" style={{ display: "flex", gap: 8, alignItems: "flex-start", flexBasis: "100%", order: 3, color: "#c9d4ea" }}>
+                <input type="checkbox" checked={rightsOk} onChange={(e) => { setRightsOk(e.target.checked); setNote(null); }} style={{ width: "auto", marginTop: 2 }} />
+                <span>I own the YouTube / Facebook videos in this list, or have the owner&apos;s permission to download and reuse them.</span>
+              </label>
+            )}
             <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {items.some((i) => i.status === "preview_ready") && (
                 <button type="button" className="mini-btn" onClick={() => void startImports(items)}>
@@ -551,7 +570,10 @@ export function MediaRow(props: {
         <div className="mini" style={{ display: "grid", gap: 2, marginTop: 2 }}>
           <span>
             <span style={{ color: STATUS_COLOR[it.status], fontWeight: 600 }}>{statusLabel(it)}</span>
+            {it.status === "downloading" && it.part && it.part > 1 ? " audio" : ""}
             {(it.status === "uploading" || it.status === "downloading") && it.progress !== undefined ? ` ${it.progress}%` : ""}
+            {it.status === "downloading" && it.speedBps ? ` · ${fmtSize(it.speedBps)}/s` : ""}
+            {it.status === "downloading" && it.etaSec != null && it.etaSec > 0 ? ` · ${fmtDuration(it.etaSec)} left` : ""}
             {it.status === "ready" && mediaDetails(it) ? ` · ${mediaDetails(it)}` : ""}
             {it.status !== "ready" && res ? ` · ${res}` : ""}
             {it.status !== "ready" && it.sizeBytes ? ` · ${fmtSize(it.sizeBytes)}` : ""}
