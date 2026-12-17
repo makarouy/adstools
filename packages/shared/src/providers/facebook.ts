@@ -236,7 +236,7 @@ export async function getPages(userToken: string, version?: string): Promise<Fac
           id: p.id,
           name: p.name,
           accessToken: p.access_token,
-          tasks: p.tasks ?? [],
+          tasks: p.tasks ?? null,
           instagram: p.instagram_business_account
             ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username ?? p.instagram_business_account.id }
             : undefined,
