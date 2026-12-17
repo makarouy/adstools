@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueueReconciliationPass } from "../src/processors/reconciliation-scheduler";
 
-test("reconciliation scheduler queues ambiguous Facebook and Instagram jobs with stable minute-bucket ids", async () => {
+test("reconciliation scheduler queues ambiguous Facebook and Instagram jobs with stable deduplication ids", async () => {
   const calls: Array<{ name: string; data: { publishJobId: string }; options: { jobId: string } }> = [];
   const prisma = {
     publishJob: {
@@ -23,7 +23,7 @@ test("reconciliation scheduler queues ambiguous Facebook and Instagram jobs with
   const result = await enqueueReconciliationPass(prisma as any, queue as any);
   assert.deepEqual(result, { found: 2, enqueued: 2, failed: 0 });
   assert.deepEqual(calls.map((c) => c.options.jobId), ["reconcile_fb-job", "reconcile_ig-job"]);
-  assert.ok(calls.every((c) => c.name === "publish" && c.options.attempts === 1 && options.removeOnComplete === true && options.removeOnFail === true));
+  assert.ok(calls.every((c) => c.name === "publish" && c.c.options.attempts === 1 && c.options.removeOnComplete === true && c.options.removeOnFail === true));
 });
 
 test("reconciliation scheduler counts queue failures and continues with remaining jobs", async () => {
