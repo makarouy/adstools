@@ -116,7 +116,7 @@ jobs:
       - name: Build images
         run: $COMPOSE build api worker web
       - name: Start stack
-        run: $COMPOSE up -d postgres redis minio minio-init api worker web caddy
+        run: $COMPOSE up -d postgres redis storage storage-init api worker web caddy
       - name: Apply migrations
         run: |
           for i in $(seq 1 30); do $COMPOSE exec -T api true && break; sleep 2; done
@@ -135,4 +135,4 @@ jobs:
         run: $COMPOSE ps -a
       - name: Logs on failure
         if: failure()
-        run: $COMPOSE logs --no-color --tail=150 api worker web caddy minio-init
+        run: $COMPOSE logs --no-color --tail=150 api worker web caddy storage-init

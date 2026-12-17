@@ -158,7 +158,7 @@ your video from it. On a 20 GB disk, don't store lots of video locally. Options:
 - **Recommended:** external object storage (Cloudflare R2 / Backblaze B2). Set
   `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and
   `MEDIA_PUBLIC_BASE_URL` to the bucket's public/CDN URL.
-- **Test only:** run the bundled MinIO (`--profile storage`) and expose it behind
+- **Test only:** run the bundled storage (`--profile storage`) and expose it behind
   the domain; fine for trials, fills the disk quickly with real video.
 
 ---
@@ -170,10 +170,10 @@ start the dev-only nginx, so there is no fight for port 80):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  up -d --build postgres redis minio minio-init api web worker caddy
+  up -d --build postgres redis storage storage-init api web worker caddy
 ```
 
-Add `minio` to the list if you are using the bundled storage for testing.
+`storage` and `storage-init` run the bundled media storage (SeaweedFS), served at `https://tools.adsadviser.com/adstools-media/…`.
 
 The web image builds with swap active (Step 2a). First build on 2 GB RAM takes a
 while — that's normal.
@@ -228,7 +228,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api work
 # Update to the latest code
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-  up -d --build postgres redis minio minio-init api web worker caddy
+  up -d --build postgres redis storage storage-init api web worker caddy
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   exec api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"   # if new migrations
 

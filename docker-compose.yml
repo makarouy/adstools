@@ -95,38 +95,50 @@ services:
       web: { condition: service_healthy }
       api: { condition: service_healthy }
 
-  minio:
-    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
+  # Bundled S3-compatible media storage (SeaweedFS). The app account can read,
+  # write and list; anonymous visitors can only GET a single object by its URL
+  # (no listing), which is what social platforms need to fetch media.
+  storage:
+    image: chrislusf/seaweedfs:3.80
     profiles: ["storage"]
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minio}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-replace-me}
     restart: unless-stopped
-    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
-    volumes: ["minio_data:/data"]
-
-  # One-shot: create the media bucket and allow anonymous GET of single objects
-  # (no listing), so social platforms can fetch media by its URL. Re-runnable.
-  minio-init:
-    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
-    profiles: ["storage"]
-    depends_on: [minio]
-    restart: "no"
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minio}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-replace-me}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-adstools}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-replace-me}
       S3_BUCKET: ${S3_BUCKET:-socialflow}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do sleep 2; done
-        mc mb --ignore-existing "local/$$S3_BUCKET"
-        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' "$$S3_BUCKET" > /tmp/policy.json
-        mc anonymous set-json /tmp/policy.json "local/$$S3_BUCKET"
+        cat > /tmp/s3.json <<EOF
+        {"identities":[
+          {"name":"app","credentials":[{"accessKey":"$$S3_ACCESS_KEY","secretKey":"$$S3_SECRET_KEY"}],"actions":["Admin","Read","List","Write","Tagging"]},
+          {"name":"anonymous","actions":["Read:$$S3_BUCKET"]}
+        ]}
+        EOF
+        exec weed server -dir=/data -master.volumeSizeLimitMB=1024 -volume.max=0 -s3 -s3.port=9000 -s3.config=/tmp/s3.json
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["storage_data:/data"]
+
+  # One-shot: create the media bucket if it doesn't exist. Safe to re-run.
+  storage-init:
+    image: amazon/aws-cli:2.15.0
+    profiles: ["storage"]
+    depends_on: [storage]
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-adstools}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-replace-me}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-socialflow}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        S3="aws --endpoint-url http://storage:9000 s3api"
+        for i in $$(seq 1 60); do $$S3 list-buckets >/dev/null 2>&1 && break; sleep 2; done
+        $$S3 head-bucket --bucket "$$S3_BUCKET" 2>/dev/null || $$S3 create-bucket --bucket "$$S3_BUCKET"
         echo "bucket $$S3_BUCKET ready"
 
 volumes:
   postgres_data:
   redis_data:
-  minio_data:
+  storage_data:

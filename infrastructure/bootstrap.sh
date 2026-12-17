@@ -93,7 +93,7 @@ if [ ! -f .env ]; then
 else
   warn ".env already exists — keeping your values"; fi
 
-# --- 4b. media storage (bundled MinIO behind Caddy) --------------------------
+# --- 4b. media storage (bundled storage behind Caddy) --------------------------
 # Upgrades an .env that still has the unused local-dev storage placeholders.
 env_get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
 DOMAIN="$(env_get DOMAIN)"; DOMAIN="${DOMAIN:-tools.adsadviser.com}"
@@ -110,7 +110,7 @@ fi
 
 # --- 5. build & start (explicit services: starts Caddy, not the dev nginx) ---
 log "Building and starting the stack (first build on 2 GB RAM is slow)"
-sudo "${COMPOSE[@]}" up -d --build postgres redis minio minio-init api web worker caddy
+sudo "${COMPOSE[@]}" up -d --build postgres redis storage storage-init api web worker caddy
 
 # --- 6. wait for the API, then run migrations -------------------------------
 log "Waiting for the API to become healthy"

@@ -4,7 +4,7 @@
 # ports 80/443 and proxies straight to web + api):
 #
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-#     up -d --build postgres redis minio minio-init api web worker caddy
+#     up -d --build postgres redis storage storage-init api web worker caddy
 #
 # Caddy terminates TLS and gets/renews Let's Encrypt certificates automatically
 # once the domain's DNS points to this server.

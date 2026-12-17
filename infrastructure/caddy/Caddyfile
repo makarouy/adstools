@@ -14,11 +14,11 @@
 		reverse_proxy api:4000
 	}
 
-	# Media storage (bundled MinIO). Presigned uploads and public media URLs use
+	# Media storage (bundled SeaweedFS). Presigned uploads and public media URLs use
 	# path-style addresses: https://<domain>/<bucket>/<key>. Caddy keeps the Host
 	# header, so upload signatures made for the public domain stay valid.
 	handle /{$S3_BUCKET:adstools-media}/* {
-		reverse_proxy minio:9000
+		reverse_proxy storage:9000
 	}
 
 	# Everything else is the Next.js web app.
