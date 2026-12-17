@@ -24,7 +24,11 @@ export const publishingQueue = new Queue<PublishJobData>("publishing", { connect
 interface ImportJobData { mediaAssetId: string; }
 const importWorker = new Worker<ImportJobData>(
   "media-import",
-  async (job) => processImportJob(prisma, job.data.mediaAssetId),
+  async (job) =>
+    processImportJob(prisma, job.data.mediaAssetId, undefined, {
+      attemptsMade: job.attemptsMade,
+      maxAttempts: Math.max(1, job.opts.attempts ?? 1),
+    }),
   { connection, concurrency: 3 },
 );
 importWorker.on("failed", (job, error) => console.error("Import job failed", job?.id, error.message));
