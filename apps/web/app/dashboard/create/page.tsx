@@ -24,6 +24,7 @@ export default function CreatePage() {
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [kind, setKind] = useState<Kind>("text");
+  const [targetKinds, setTargetKinds] = useState<Record<string, Kind>>({});
   const [caption, setCaption] = useState("");
   const [title, setTitle] = useState("");
   const [link, setLink] = useState("");
@@ -61,7 +62,8 @@ export default function CreatePage() {
     if (selectedKind === "story") return provider === "FACEBOOK" || provider === "INSTAGRAM";
     return ["FACEBOOK", "INSTAGRAM", "TIKTOK", "YOUTUBE"].includes(provider);
   };
-  const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, kind));
+  const effectiveKind = (profileId: string) => targetKinds[profileId] ?? kind;
+  const incompatibleProfiles = selectedProfiles.filter((p) => !supportsKind(p.provider, effectiveKind(p.id)));
   const needsMedia = kind === "photos" || kind === "video" || kind === "reel" || kind === "story";
   const single = kind === "reel" || kind === "story";
   const multiVideo = kind === "video" && media.length > 1;
@@ -131,6 +133,7 @@ export default function CreatePage() {
       const body: Record<string, unknown> = {
         kind,
         socialProfileIds: [...selected],
+        targetKinds: Object.fromEntries(selectedProfiles.filter((p) => targetKinds[p.id] && targetKinds[p.id] !== kind).map((p) => [p.id, targetKinds[p.id]])),
         caption: caption || undefined,
         title: title || undefined,
       };
@@ -183,6 +186,7 @@ export default function CreatePage() {
                 title={selectedProfiles.length > 0 && selectedProfiles.some((p) => !supportsKind(p.provider, k)) ? "Not supported by one or more selected platforms" : undefined}
                 onClick={() => {
                   setKind(k);
+                  setTargetKinds({});
                   setMedia([]);
                 }}
                 style={{ background: kind === k ? "#6575f5" : "#1a2540" }}
@@ -281,6 +285,22 @@ export default function CreatePage() {
             </p>
           )}
 
+          {(kind === "video" || kind === "reel") && selectedProfiles.length > 0 && (
+            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+              <legend style={{ padding: "0 8px" }}>Format per platform</legend>
+              <p className="mini" style={{ marginTop: 0 }}>Choose Video or Reel independently for each selected target. The uploaded video and caption are shared.</p>
+              <div style={{ display: "grid", gap: 10 }}>
+                {selectedProfiles.map((p) => (
+                  <label key={p.id} style={{ display: "grid", gridTemplateColumns: "1fr 150px", gap: 12, alignItems: "center", fontWeight: 400 }}>
+                    <span>{p.name} <span className="mini">· {p.provider}</span></span>
+                    <select value={effectiveKind(p.id)} onChange={(e) => setTargetKinds((current) => ({ ...current, [p.id]: e.target.value as Kind }))} style={inp}>
+                      {(["video", "reel"] as Kind[]).filter((option) => supportsKind(p.provider, option)).map((option) => <option key={option} value={option}>{KIND_LABEL[option]}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
             <legend style={{ padding: "0 8px" }}>Post to</legend>
             <div style={{ display: "grid", gap: 8 }}>
