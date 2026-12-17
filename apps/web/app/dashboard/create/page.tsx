@@ -28,6 +28,7 @@ export default function CreatePage() {
   const [carouselMode, setCarouselMode] = useState<"media" | "link">("media");
   const [caption, setCaption] = useState("");
   const [title, setTitle] = useState("");
+  const [youtubePrivacy, setYoutubePrivacy] = useState<"public" | "unlisted" | "private">("public");
   const [link, setLink] = useState("");
   const [cta, setCta] = useState("");
   const [firstComment, setFirstComment] = useState("");
@@ -155,6 +156,7 @@ export default function CreatePage() {
         if (link && cta) body.cta = cta;
       }
       if (needsMedia) body.mediaAssetIds = mediaIds;
+      if (selectedProfiles.some((p) => p.provider === "YOUTUBE")) body.youtubePrivacy = youtubePrivacy;
       if (kind === "carousel" && carouselMode === "link") body.cards = cards;
       if (!schedule && firstComment) body.firstComment = firstComment;
       if (schedule) body.scheduledAt = Math.floor(new Date(when).getTime() / 1000);
@@ -208,6 +210,17 @@ export default function CreatePage() {
               </button>
             ))}
           </div>
+
+          {selectedProfiles.some((p) => p.provider === "YOUTUBE") && (
+            <L label="YouTube visibility">
+              <select value={youtubePrivacy} onChange={(e) => setYoutubePrivacy(e.target.value as typeof youtubePrivacy)} style={inp}>
+                <option value="public">Public</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Private</option>
+              </select>
+              <span className="mini">This setting applies to selected YouTube channels. Scheduled videos are kept private until their publish time.</span>
+            </L>
+          )}
 
           {(kind === "video" || kind === "reel") && (
             <L label="Title">
