@@ -150,6 +150,13 @@ export const api = {
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/tiktok/connect`, {
       method: "POST",
     }),
+  accountDiagnostics: (ws: string, accountId: string) =>
+    request<{
+      accountId: string; provider: string; connectionStatus: string;
+      tokenValidity: "valid" | "invalid" | "unknown";
+      grantedScopes: string[]; requiredScopes: string[]; missingScopes: string[];
+      scopesCheckedAt: string | null; diagnosticError: string | null; note: string;
+    }>(`/social/workspaces/${ws}/accounts/${accountId}/diagnostics`),
   disconnectAccount: (ws: string, accountId: string) =>
     request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
       method: "DELETE",
