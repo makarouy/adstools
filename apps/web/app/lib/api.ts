@@ -150,6 +150,10 @@ export const api = {
     request<{ authorizeUrl: string }>(`/social/workspaces/${ws}/tiktok/connect`, {
       method: "POST",
     }),
+  disconnectAccount: (ws: string, accountId: string) =>
+    request<{ ok: true }>(`/social/workspaces/${ws}/accounts/${accountId}`, {
+      method: "DELETE",
+    }),
   createPost: (ws: string, data: unknown) =>
     request<{ id: string; status: string; targets: number }>(`/workspaces/${ws}/posts`, {
       method: "POST",
