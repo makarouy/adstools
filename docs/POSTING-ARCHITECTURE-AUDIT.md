@@ -1,0 +1,48 @@
+# SocialFlow Posting Architecture Audit
+
+Branch: `refactor/posting-architecture`
+
+## Scope and safety
+
+This refactor is incremental. Existing Prisma records, legacy `Post.kind` values, `PostTarget.providerOptions` JSON, queue records, OAuth credentials, and provider adapters are retained. No database reset or destructive migration is part of this work.
+
+## Current architecture observations
+
+- The create-post API accepts one legacy `kind` for all selected social profiles.
+- Publishing is executed per `PostTarget`, and the worker already has provider-specific adapter branches.
+- Facebook and Instagram have different media and carousel rules; TikTok and YouTube currently publish single videos through their official APIs.
+- Scheduling is implemented natively for Facebook and YouTube, while Instagram and TikTok use worker-delayed jobs.
+- Carousel persistence uses the legacy `kind: "carousel"` plus `carouselMode: "media" | "link"` in each target's `providerOptions`.
+- Upload finalization previously trusted the browser's claim that its PUT completed and marked the object READY without checking storage.
+
+## Changes made in this branch
+
+1. Added `packages/shared/src/publishing-capabilities.ts` as a central registry describing currently implemented formats, media counts/types, and scheduling strategy per platform.
+2. Added a legacy-format resolver so existing carousel payloads are interpreted as either media carousel or link carousel without changing stored records.
+3. Exported the capability registry from the shared package.
+4. Added unit tests for capability resolution, media type rejection, unsupported formats, and scheduling strategy.
+5. Added API preflight validation against every selected target. Unsupported target/format combinations are rejected before posts, targets, or jobs are written.
+6. Added explicit rejection of ambiguous carousel requests that submit both media assets and link cards.
+7. Added MIME allow-list validation before format validation; unknown MIME values are no longer silently classified as video.
+8. Added S3 upload finalization checks: object existence, exact content length, and initial file-signature checks for JPEG, PNG, GIF, MP4, QuickTime, and WebM. An asset is marked READY only after those checks pass.
+
+## Important implementation distinctions
+
+- The registry describes SocialFlow adapter implementation, not blanket guarantees about platform APIs, account permissions, app review, or user eligibility.
+- TikTok's current `reel` label is treated as a compatibility alias for video publishing, not a separate native TikTok Reel format.
+- Instagram multi-item `photos` requests are implemented by the current adapter as a carousel; the registry reflects that behavior.
+- Provider-side publishing has not been live-tested by this refactor. Credentials, app review, platform limits, and public media reachability still affect production behavior.
+
+## Remaining work
+
+- Refactor the composer to select formats and metadata per target instead of forcing one global format.
+- Add platform-specific previews and account capability/permission checks.
+- Separate the media-carousel and link-carousel UI flows explicitly.
+- Add API integration tests for mixed-target submissions and media finalization failures.
+- Test S3 HEAD and byte-range behavior against the actual configured S3-compatible provider.
+- Run workspace typecheck/build/test in CI and fix any regressions.
+- Review provider-specific scheduling, privacy defaults, and upload constraints against current official documentation before production rollout.
+
+## Verification status
+
+The shared capability unit test file is committed. GitHub Actions did not report a workflow run for the latest branch commit at the time this document was written. No local build or test execution is claimed here.
