@@ -131,6 +131,16 @@ export class SocialController {
     return this.social.getMetaDataDeletionStatus(code);
   }
 
+  @Get("workspaces/:workspaceId/accounts/:accountId/diagnostics")
+  @UseGuards(JwtAuthGuard)
+  diagnostics(
+    @CurrentUser() user: AuthContext,
+    @Param("workspaceId") workspaceId: string,
+    @Param("accountId") accountId: string,
+  ) {
+    return this.social.getAccountDiagnostics(workspaceId, user.userId, accountId);
+  }
+
   @Delete("workspaces/:workspaceId/accounts/:accountId")
   @UseGuards(JwtAuthGuard)
   async disconnect(
