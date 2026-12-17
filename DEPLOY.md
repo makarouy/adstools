@@ -15,6 +15,30 @@ web, worker, proxy) runs on one host under one public domain.
 
 ---
 
+## Quick start (one command)
+
+After the DNS record (Step 1) is in place, SSH in and run the bootstrap script —
+it does swap, Docker, secrets, `.env`, build, and migrations automatically:
+
+```bash
+ssh ubuntu@208.122.28.240
+
+sudo mkdir -p /opt/adstools && sudo chown "$USER":"$USER" /opt/adstools
+git clone https://github.com/makarouy/adstools.git /opt/adstools
+cd /opt/adstools
+ADMIN_EMAIL=you@adsadviser.com ACME_EMAIL=you@adsadviser.com bash infrastructure/bootstrap.sh
+```
+
+Replace `you@adsadviser.com` with your real email (the `ADMIN_EMAIL` becomes the
+platform admin). The script is idempotent — safe to re-run. When it finishes,
+open `https://tools.adsadviser.com`, register with that email, and add provider
+keys in **Admin → Integrations**.
+
+The manual steps below explain what the script does, for when you want to run or
+adjust them by hand.
+
+---
+
 ## 1. DNS — point the subdomain at the VPS
 
 In your dpdatacenter **cPanel → Zone Editor → adsadviser.com → Manage → + Add Record**:
