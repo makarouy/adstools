@@ -152,6 +152,39 @@ export async function exchangeForLongLivedToken(opts: {
   return { accessToken: r.access_token, expiresIn: r.expires_in };
 }
 
+export interface FacebookTokenDebug {
+  isValid: boolean;
+  scopes: string[];
+  expiresAt: number | null;
+  dataAccessExpiresAt: number | null;
+}
+
+/** Inspect a user token using Meta's official debug_token edge. */
+export async function debugAccessToken(opts: {
+  appId: string;
+  appSecret: string;
+  inputToken: string;
+  version?: string;
+}): Promise<FacebookTokenDebug> {
+  const appAccessToken = `${opts.appId}|${opts.appSecret}`;
+  const response = await graph<{ data: {
+    is_valid?: boolean;
+    scopes?: string[];
+    expires_at?: number;
+    data_access_expires_at?: number;
+  } }>(
+    "GET",
+    `${GRAPH(opts.version ?? DEFAULT_VERSION)}/debug_token`,
+    { input_token: opts.inputToken, access_token: appAccessToken },
+  );
+  return {
+    isValid: response.data.is_valid === true,
+    scopes: response.data.scopes ?? [],
+    expiresAt: response.data.expires_at ?? null,
+    dataAccessExpiresAt: response.data.data_access_expires_at ?? null,
+  };
+}
+
 export interface FacebookUser {
   id: string;
   name: string;
