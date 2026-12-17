@@ -125,7 +125,7 @@ jobs:
       - name: Start a test mail server (Mailpit)
         run: docker run -d --name mailpit --network adstools_default -p 8025:8025 axllent/mailpit:latest
       - name: Wait for media storage
-        run: timeout 240 $COMPOSE --profile storage wait storage-init
+        run: bash infrastructure/wait-storage.sh $COMPOSE
       - name: Wait for the site through Caddy
         run: |
           for i in $(seq 1 60); do

@@ -114,7 +114,7 @@ sudo "${COMPOSE[@]}" up -d --build postgres redis storage storage-init api web w
 
 # --- 5b. wait for media storage to create its bucket ------------------------
 log "Waiting for media storage"
-sudo timeout 300 "${COMPOSE[@]}" --profile storage wait storage-init >/dev/null 2>&1 \
+sudo bash infrastructure/wait-storage.sh "${COMPOSE[@]}" \
   || warn "Storage setup didn't finish — check: ${COMPOSE[*]} logs storage storage-init"
 
 # --- 6. wait for the API, then run migrations -------------------------------
