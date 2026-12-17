@@ -68,7 +68,7 @@ test("refresh records a per-target failure without aborting the batch", async ()
   const r = await f.svc.refresh("ws", "u");
   assert.equal(r.refreshed, 0);
   assert.equal(r.failed, 1);
-  assert.equal(r.failures[0].postTargetId, "a");
+  assert.equal(r.failures[0]!.postTargetId, "a");
 });
 
 test("summary returns latest snapshot per target and sums the metrics", async () => {

@@ -79,7 +79,7 @@ test("createPost: Facebook immediate → enqueued now, no delay, status PENDING"
   await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"] } as any);
   assert.equal(h.createdJobs.length, 1);
   assert.equal(h.createdJobs[0].scheduledAt, null, "FB job has no BullMQ delay");
-  assert.equal(h.enqueued[0].delayMs, 0, "FB enqueued immediately");
+  assert.equal(h.enqueued[0]!.delayMs, 0, "FB enqueued immediately");
   assert.equal(h.get().postStatus, "PENDING");
 });
 
@@ -88,7 +88,7 @@ test("createPost: Facebook scheduled → enqueued now (delay 0) + native schedul
   const when = NOW() + 3600;
   await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], scheduledAt: when } as any);
   assert.equal(h.createdJobs[0].scheduledAt, null, "FB uses native scheduling, not a worker delay");
-  assert.equal(h.enqueued[0].delayMs, 0, "FB job enqueued immediately");
+  assert.equal(h.enqueued[0]!.delayMs, 0, "FB job enqueued immediately");
   // native scheduled_publish_time is carried in providerOptions for the worker → facebook.publish
   assert.equal((h.createdTargets[0].providerOptions as any).scheduledAt, when);
   assert.equal(h.get().postStatus, "SCHEDULED");
@@ -99,7 +99,7 @@ test("createPost: Instagram immediate → enqueued now, status PENDING", async (
   const h = makeService("INSTAGRAM");
   await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"] } as any);
   assert.equal(h.createdJobs[0].scheduledAt, null);
-  assert.equal(h.enqueued[0].delayMs, 0);
+  assert.equal(h.enqueued[0]!.delayMs, 0);
   assert.equal(h.get().postStatus, "PENDING");
 });
 
@@ -109,7 +109,7 @@ test("createPost: Instagram scheduled → BullMQ delay until the time, target SC
   await h.svc.createPost("ws1", "u1", { kind: "text", caption: "hi", socialProfileIds: ["prof1"], scheduledAt: when } as any);
   assert.notEqual(h.createdJobs[0].scheduledAt, null, "IG job is worker-delayed");
   assert.equal(new Date(h.createdJobs[0].scheduledAt).getTime(), when * 1000);
-  assert.ok((h.enqueued[0].delayMs ?? 0) > 0, "IG enqueued with a positive delay");
+  assert.ok((h.enqueued[0]!.delayMs ?? 0) > 0, "IG enqueued with a positive delay");
   assert.equal(h.createdTargets[0].status, "SCHEDULED");
   assert.notEqual(h.createdTargets[0].status, "PUBLISHED");
 });

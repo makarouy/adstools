@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { randomToken, decryptSecret, facebook } from "@socialflow/shared";
 import { validateCarousel, needsWorkerDelay, type CarouselPlatform, type MediaType } from "@socialflow/shared";
+import type { Prisma } from "@socialflow/database";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
@@ -164,7 +165,7 @@ export class PublishingService {
                 cards: dto.cards ?? null,
                 firstComment: dto.scheduledAt ? null : dto.firstComment ?? null,
                 scheduledAt: dto.scheduledAt ?? null,
-              },
+              } as Prisma.InputJsonValue,
             })),
           },
         },

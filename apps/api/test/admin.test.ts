@@ -37,7 +37,7 @@ test("overview aggregates totals, queue health, revenue and failures", async () 
   assert.equal(o.queue.FAILED, 1);
   assert.equal(o.needsReconciliation, 2);
   assert.equal(o.recentFailures.length, 1);
-  assert.equal(o.recentFailures[0].error, "token expired");
+  assert.equal(o.recentFailures[0]!.error, "token expired");
 });
 
 test("listUsers projects membership counts and flags (no secrets)", async () => {
@@ -50,9 +50,9 @@ test("listUsers projects membership counts and flags (no secrets)", async () => 
     },
   };
   const rows = await new AdminService(prisma).listUsers();
-  assert.equal(rows[0].workspaces, 2);
-  assert.equal(rows[0].emailVerified, true);
-  assert.equal(rows[0].twoFactor, false);
+  assert.equal(rows[0]!.workspaces, 2);
+  assert.equal(rows[0]!.emailVerified, true);
+  assert.equal(rows[0]!.twoFactor, false);
   assert.equal(JSON.stringify(rows[0]).includes("passwordHash"), false);
   assert.equal(JSON.stringify(rows[0]).includes("twoFactorSecret"), false);
 });

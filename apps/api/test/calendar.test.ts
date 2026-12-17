@@ -54,9 +54,9 @@ test("getCalendar: returns in-window items, filters out-of-window, sorts by time
   const f = makeFake([post("a", "INSTAGRAM", soon), post("b", "FACEBOOK", far)]);
   const r = await f.svc.getCalendar("ws", "u", NOW() - 86400, NOW() + 7 * 86400);
   assert.equal(r.items.length, 1);
-  assert.equal(r.items[0].postId, "a");
-  assert.equal(r.items[0].scheduledFor, soon);
-  assert.equal(r.items[0].targets[0].provider, "INSTAGRAM");
+  assert.equal(r.items[0]!.postId, "a");
+  assert.equal(r.items[0]!.scheduledFor, soon);
+  assert.equal(r.items[0]!.targets[0]!.provider, "INSTAGRAM");
 });
 
 test("reschedule: Instagram → job gets worker delay + queue reschedule with positive delay", async () => {
