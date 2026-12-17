@@ -576,3 +576,8 @@ What was actually executed on this branch, with results:
   - provider-portal callback registration;
   - off-host backup copies;
   - alert delivery to a real webhook.
+
+### Admin-system dashboard layout (commits 9b7948d, a63d1e5)
+- Shared building blocks in `apps/web/app/dashboard/ui.tsx`: PageHeader, StatStrip, Panel, EmptyState.
+- Members, Manage posts, Auto-reply and Social accounts are now data tables with status pills and row actions; every page has a described header; form fieldsets render as titled panels.
+- No API or data changes. Verified: shared 145, worker 136, API 120 passing; web tsc and `next build` OK; CI 86/86 e2e, restore drill OK, browser check on every page.
