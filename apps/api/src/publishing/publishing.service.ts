@@ -132,6 +132,19 @@ export class PublishingService {
       const targetKind = dto.targetKinds?.[profile.id] ?? dto.kind;
       this.validateShape({ ...dto, kind: targetKind });
       const providerName = profile.socialAccount.provider;
+      if (providerName === "FACEBOOK" || providerName === "INSTAGRAM") {
+        const metadata = profile.metadata && typeof profile.metadata === "object" && !Array.isArray(profile.metadata)
+          ? profile.metadata as Record<string, unknown>
+          : {};
+        const pageTasks = Array.isArray(metadata.pageTasks)
+          ? metadata.pageTasks.filter((task): task is string => typeof task === "string")
+          : null;
+        // Older connections have no task snapshot; preserve their existing behavior.
+        // For newly inspected Pages, enforce Meta's explicit CREATE_CONTENT task.
+        if (pageTasks && !pageTasks.includes("CREATE_CONTENT")) {
+          throw new BadRequestException(profile.name + ": this Meta Page has no CREATE_CONTENT task, so publishing is not available for this connection.");
+        }
+      }
       if (!PUBLISHABLE.has(providerName)) throw new BadRequestException("Publishing to " + providerName + " is not implemented yet.");
       if (VIDEO_ONLY.has(providerName) && ((targetKind !== "video" && targetKind !== "reel") || mediaIds.length !== 1 || mediaTypes[0] !== "video")) {
         const label = providerName === "TIKTOK" ? "TikTok" : "YouTube";
