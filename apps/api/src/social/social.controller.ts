@@ -117,6 +117,20 @@ export class SocialController {
     return this.social.handleMetaDeauthorization(signedRequest);
   }
 
+  @Post("meta/data-deletion")
+  async metaDataDeletion(
+    @Body("signed_request") signedRequest: string,
+  ): Promise<{ url: string; confirmation_code: string }> {
+    return this.social.handleMetaDataDeletion(signedRequest);
+  }
+
+  @Get("meta/data-deletion/status")
+  async metaDataDeletionStatus(
+    @Query("code") code: string,
+  ): Promise<{ status: "completed" | "not_found"; completed_at?: string }> {
+    return this.social.getMetaDataDeletionStatus(code);
+  }
+
   @Delete("workspaces/:workspaceId/accounts/:accountId")
   @UseGuards(JwtAuthGuard)
   async disconnect(
