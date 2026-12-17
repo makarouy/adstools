@@ -17,7 +17,22 @@ A multi-tenant social media management SaaS monorepo.
 - pnpm 10+
 - Docker Engine + Docker Compose
 
-## Local setup
+## Local preview (one command)
+
+Runs the full production stack on your computer at `http://adstools.localhost`
+(needs Docker Desktop; Chrome, Edge or Firefox):
+
+```bash
+git clone https://github.com/makarouy/adstools.git && cd adstools
+ADMIN_EMAIL=you@example.com bash infrastructure/local.sh
+```
+
+Then open http://adstools.localhost and create an account with that email to
+get admin access. `bash infrastructure/local.sh stop` stops it; `reset` wipes
+the local data. Connecting real Facebook/YouTube/TikTok accounts needs the
+public HTTPS site, since the providers won't redirect back to a local address.
+
+## Local setup (development)
 
 1. Copy environment variables:
 

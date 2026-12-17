@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-socialflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-socialflow_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-socialflow}
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"]
     volumes: ["postgres_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-socialflow} -d ${POSTGRES_DB:-socialflow}"]
@@ -18,7 +18,7 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
-    ports: ["127.0.0.1:6379:6379"]
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"]
     volumes: ["redis_data:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -116,7 +116,7 @@ services:
         ]}
         EOF
         exec weed server -dir=/data -master.volumeSizeLimitMB=1024 -volume.max=0 -s3 -s3.port=9000 -s3.config=/tmp/s3.json
-    ports: ["127.0.0.1:9000:9000"]
+    ports: ["127.0.0.1:${STORAGE_HOST_PORT:-9000}:9000"]
     volumes: ["storage_data:/data"]
 
   # One-shot: create the media bucket if it doesn't exist. Safe to re-run.

@@ -90,42 +90,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Resolve the test hostname to this runner
         run: echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts
-      - name: Write a production-like .env
-        run: |
-          cp .env.example .env
-          {
-            echo "NODE_ENV=production"
-            echo "DOMAIN=$HOST"
-            echo "SITE_ADDRESS=http://$HOST"
-            echo "APP_URL=http://$HOST"
-            echo "API_URL=http://$HOST"
-            echo "NEXT_PUBLIC_API_URL=http://$HOST/v1"
-            echo "ADMIN_EMAILS=e2e-admin@example.com"
-            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
-            echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)"
-            echo "TOKEN_ENCRYPTION_KEY=$(openssl rand -hex 32)"
-            echo "S3_ENDPOINT=http://$HOST"
-            echo "S3_BUCKET=adstools-media"
-            echo "S3_ACCESS_KEY=adstools"
-            echo "S3_SECRET_KEY=$(openssl rand -hex 24)"
-            echo "S3_FORCE_PATH_STYLE=true"
-            echo "MEDIA_PUBLIC_BASE_URL=http://$HOST/adstools-media"
-            echo "ALLOW_INSECURE_MEDIA_URLS=1"
-            echo "HTTPS_PORT=8443"   # the runner already uses 443
-          } >> .env
-      - name: Build images
-        run: $COMPOSE build api worker web
-      - name: Start stack
-        run: $COMPOSE up -d postgres redis storage storage-init api worker web caddy
-      - name: Apply migrations
-        run: |
-          for i in $(seq 1 30); do $COMPOSE exec -T api true && break; sleep 2; done
-          $COMPOSE exec -T api sh -c "cd /app/packages/database && ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma"
+      # Same script a developer uses for a local preview (infrastructure/local.sh).
+      - name: Start the stack with the local-preview script
+        run: bash infrastructure/local.sh
+        env:
+          LOCAL_HOST: ${{ env.HOST }}
+          ADMIN_EMAIL: e2e-admin@example.com
+          HTTPS_PORT: "8443"   # the runner already uses 443
       - name: Start a test mail server (Mailpit)
         run: docker run -d --name mailpit --network adstools_default -p 8025:8025 axllent/mailpit:latest
-      - name: Wait for media storage
-        run: bash infrastructure/wait-storage.sh $COMPOSE
       - name: Wait for the site through Caddy
         run: |
           for i in $(seq 1 60); do
