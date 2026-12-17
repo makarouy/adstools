@@ -39,6 +39,13 @@ export function Icon({ name, size }: { name: string; size?: number }) {
 
 type Theme = "light" | "dark";
 type Link = { label: string; href: string; icon: string; hint: string };
+
+/** Each feature has its own colour: menu icon, active item, page badge and page glow. */
+export const FEATURE_COLOR: Record<string, string> = {
+  overview: "#6366f1", create: "#2563eb", import: "#059669", carousel: "#ea580c", calendar: "#7c3aed",
+  media: "#0891b2", posts: "#64748b", analytics: "#d97706", reply: "#db2777",
+  accounts: "#1877f2", members: "#0d9488", billing: "#65a30d", security: "#e11d48", admin: "#475569",
+};
 const SECTIONS: { label: string; links: Link[] }[] = [
   { label: "Publish", links: [
     { label: "Overview", href: "/dashboard", icon: "overview", hint: "Your workspace at a glance" },
@@ -116,7 +123,7 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
   const wsName = workspaces.find((w) => w.id === current)?.name ?? "Workspace";
 
   return (
-    <div className={`app${collapsed ? " rail" : ""}${drawer ? " drawer-open" : ""}`}>
+    <div className={`app${collapsed ? " rail" : ""}${drawer ? " drawer-open" : ""}`} style={{ ["--feature" as string]: FEATURE_COLOR[here?.icon ?? "overview"] }}>
       <aside className="sidebar" aria-label="Main menu">
         <div className="sb-top">
           <a href="/dashboard" className="brand" aria-label="adstools home"><span className="brand-text">adstools</span></a>
@@ -131,7 +138,7 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
             <div key={s.label} className="nav-group">
               <div className="nav-label">{s.label}</div>
               {s.links.map((l) => (
-                <a key={l.href} href={l.href} className={isActive(l.href) ? "active" : ""} aria-current={isActive(l.href) ? "page" : undefined} title={l.label} onClick={() => setDrawer(false)}>
+                <a key={l.href} href={l.href} className={isActive(l.href) ? "active" : ""} aria-current={isActive(l.href) ? "page" : undefined} title={l.label} onClick={() => setDrawer(false)} style={{ ["--c" as string]: FEATURE_COLOR[l.icon] }}>
                   <Icon name={l.icon} /><span>{l.label}</span>
                 </a>
               ))}
@@ -155,7 +162,15 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
         <header className="topbar">
           <button type="button" className="icon-btn menu-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" size={20} /></button>
           <div className="crumbs">
-            {here ? <><span className="crumb-section">{here.section}</span><span className="crumb-sep">/</span><span className="crumb-page">{here.label}</span></> : <span className="crumb-page">adstools</span>}
+            {here ? (
+              <>
+                <span className="feature-badge"><Icon name={here.icon} size={18} /></span>
+                <span className="crumb-text">
+                  <span className="crumb-page">{here.label}</span>
+                  <span className="crumb-hint">{here.hint}</span>
+                </span>
+              </>
+            ) : <span className="crumb-page">adstools</span>}
           </div>
           <button type="button" className="search-btn" onClick={() => setPalette(true)} aria-label="Search pages and actions">
             <Icon name="search" size={16} /><span>Search or jump to…</span><kbd>Ctrl K</kbd>

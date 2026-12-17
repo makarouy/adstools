@@ -24,7 +24,7 @@ function Sparkline({ points }: { points: number[] }) {
     .join(" ");
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} style={{ display: "block", margin: "6px 0" }}>
-      <polyline points={d} fill="none" stroke="#2563eb" strokeWidth={2} />
+      <polyline points={d} fill="none" stroke="var(--feature)" strokeWidth={2} />
     </svg>
   );
 }

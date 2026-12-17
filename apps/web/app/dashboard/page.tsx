@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth } from "../lib/api";
-import { Icon, Shell, StatusPill } from "./shell";
+import { FEATURE_COLOR, Icon, Shell, StatusPill } from "./shell";
 
 type Post = { id: string; status: string; caption: string | null; targetCount: number; createdAt: string };
 type Account = Awaited<ReturnType<typeof api.listAccounts>>[number];
@@ -16,10 +16,10 @@ const PLATFORM: Record<string, { bg: string; letter: string; name: string }> = {
   TIKTOK: { bg: "#111", letter: "♪", name: "TikTok" },
 };
 const QUICK = [
-  { href: "/dashboard/create", icon: "create", color: "#3155f6", title: "Create a post", hint: "Text, photos, video or reel — publish now or schedule." },
-  { href: "/dashboard/import", icon: "import", color: "#0d9467", title: "Import from links", hint: "Paste YouTube, Facebook, Drive or Dropbox links." },
-  { href: "/dashboard/carousel", icon: "carousel", color: "#c2410c", title: "Carousel with buttons", hint: "Swipeable cards with Follow or Like Page." },
-  { href: "/dashboard/calendar", icon: "calendar", color: "#7c3aed", title: "Plan the week", hint: "See what's scheduled and drag to move it." },
+  { href: "/dashboard/create", icon: "create", color: FEATURE_COLOR.create, title: "Create a post", hint: "Text, photos, video or reel — publish now or schedule." },
+  { href: "/dashboard/import", icon: "import", color: FEATURE_COLOR.import, title: "Import from links", hint: "Paste YouTube, Facebook, Drive or Dropbox links." },
+  { href: "/dashboard/carousel", icon: "carousel", color: FEATURE_COLOR.carousel, title: "Carousel with buttons", hint: "Swipeable cards with Follow or Like Page." },
+  { href: "/dashboard/calendar", icon: "calendar", color: FEATURE_COLOR.calendar, title: "Plan the week", hint: "See what's scheduled and drag to move it." },
 ];
 
 function greeting() {
@@ -77,8 +77,8 @@ export default function Dashboard() {
 
       <div className="quick">
         {QUICK.map((q) => (
-          <a key={q.href} href={q.href}>
-            <span className="q-icon" style={{ background: q.color }}><Icon name={q.icon} size={20} /></span>
+          <a key={q.href} href={q.href} style={{ ["--c" as string]: q.color }}>
+            <span className="q-icon"><Icon name={q.icon} size={20} /></span>
             <strong>{q.title}</strong>
             <span className="q-hint">{q.hint}</span>
           </a>
