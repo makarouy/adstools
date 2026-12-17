@@ -39,13 +39,22 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 ## Remaining work
 
-- Extend per-target composer selection beyond Video/Reel to photos and stories; add platform-specific metadata and previews.
-- Add a visible media-carousel preview; the current editor reuses the existing ordered media-list controls.
-- Add API integration tests for mixed-target submissions and media finalization failures.
-- Add platform-specific previews and account capability/permission checks.
-- Test S3 HEAD and byte-range behavior against the actual configured S3-compatible provider.
-- Run workspace typecheck/build/test in CI and fix any regressions.
-- Review provider-specific scheduling, privacy defaults, and upload constraints against current official documentation before production rollout.
+1. Complete the Docker stack / browser E2E pipeline. The user requested implementation-first and does not want repeated test runs; CI status is tracked separately and is not represented as a completed product feature.
+2. Add platform-specific account permission and capability diagnostics in the account connection UI (the registry currently validates adapter format support, not account-level eligibility).
+3. Add durable OAuth state storage for multi-instance API deployments. The current OAuth callback state cache is process-local and expires after 10 minutes; deployments must remain single API instance until this is replaced.
+4. Add Meta deauthorization / data-deletion webhook handling and provider disconnect cleanup.
+5. Add provider-specific metadata controls where the official API and granted scopes support them. TikTok remains private-only in the current adapter because unaudited apps are restricted; YouTube privacy is currently public by default.
+6. Complete production operations: real public S3/CDN reachability, backups, monitoring/alerts, token revocation handling, and documented app-review / permission prerequisites.
+
+## Latest composer implementation
+
+- Added per-target Photos / Story format selection alongside the existing Video / Reel selection.
+- Story targets are treated as immediate-only and single-media in the composer; a mixed Photos + Story selection is constrained to one image.
+- Added a live content preview showing target-specific format labels, caption, title, link, and selected media thumbnails. It is explicitly approximate because final rendering is provider-controlled.
+- Preserved the existing global kind contract and additive targetKinds payload so older clients remain compatible.
+- Existing media carousel selection/order controls remain the source of truth for PostMedia.position.
+
+targetKinds is persisted through the existing PostTarget.providerOptions JSON. No schema migration is needed for these composer changes.
 
 ## Verification status
 
