@@ -28,6 +28,7 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 9. Added optional `targetKinds` to the create-post API. Each selected `PostTarget` can now persist its own format in the existing `providerOptions.kind`; requests without `targetKinds` retain the legacy global `kind` behavior.
 10. Added API validation per target, including format/media compatibility, video-only platform requirements, carousel validation, and per-target scheduling limits.
 11. Added per-target Video/Reel selection to the composer, including the split-multiple-video submission path. The media file and caption remain shared across the selected targets.
+12. Split the composer carousel flow into Media Carousel and Link Carousel. Media carousel uses the existing ordered `mediaAssetIds` / `PostMedia.position` path; Facebook is restricted to photos, while Instagram can use photos/videos. Link carousel retains the existing card payload and is Facebook-only in the composer.
 
 ## Important implementation distinctions
 
@@ -38,14 +39,14 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 ## Remaining work
 
-- Extend per-target composer selection beyond Video/Reel to photos, stories, media carousel, and link carousel; add platform-specific metadata and previews.
+- Extend per-target composer selection beyond Video/Reel to photos and stories; add platform-specific metadata and previews.
+- Add a visible media-carousel preview; the current editor reuses the existing ordered media-list controls.
 - Add API integration tests for mixed-target submissions and media finalization failures.
 - Add platform-specific previews and account capability/permission checks.
-- Separate the media-carousel and link-carousel UI flows explicitly.
 - Test S3 HEAD and byte-range behavior against the actual configured S3-compatible provider.
 - Run workspace typecheck/build/test in CI and fix any regressions.
 - Review provider-specific scheduling, privacy defaults, and upload constraints against current official documentation before production rollout.
 
 ## Verification status
 
-The shared capability unit test file is committed. GitHub Actions did not report a workflow run for the latest branch commit at the time this document was written. No local build or test execution is claimed here. The per-target format changes are committed, but have not yet been typechecked or exercised against provider APIs.
+The shared capability unit test file is committed. GitHub Actions did not report a workflow run for the latest branch commit at the time this document was written. No local build or test execution is claimed here. The per-target format and carousel-composer changes are committed, but have not yet been typechecked or exercised against provider APIs.
