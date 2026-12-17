@@ -5,7 +5,7 @@ import {
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 import { loadConfig } from "../config/configuration";
-import { PUBLISHING_QUEUE, MEDIA_IMPORT_QUEUE, type PublishJobData, type ImportJobData } from "./queue.constants";
+import { PUBLISHING_QUEUE, MEDIA_IMPORT_QUEUE, WORKER_HEARTBEAT_KEY, type PublishJobData, type ImportJobData } from "./queue.constants";
 
 @Injectable()
 export class QueueService implements OnModuleDestroy {
@@ -60,6 +60,21 @@ export class QueueService implements OnModuleDestroy {
       removeOnComplete: true,
       removeOnFail: true,
     });
+  }
+
+  /** Redis round trip (readiness). */
+  async ping(): Promise<boolean> {
+    return (await this.connection.ping()) === "PONG";
+  }
+
+  /** Last heartbeat the worker wrote (ISO time), or null if none is current. */
+  async workerHeartbeat(): Promise<string | null> {
+    return this.connection.get(WORKER_HEARTBEAT_KEY);
+  }
+
+  /** Counts per BullMQ state for the publishing queue (backlog monitoring). */
+  async publishingCounts(): Promise<Record<string, number>> {
+    return this.publishing.getJobCounts("waiting", "active", "delayed", "failed");
   }
 
   /** Remove a delayed/queued publish job (cancel). No-op if already gone. */

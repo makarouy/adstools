@@ -6,6 +6,8 @@ import { runAutoReplyPass } from "./processors/auto-reply.processor";
 import { processImportJob } from "./processors/import.processor";
 import { runAnalyticsRefreshPass } from "./processors/analytics-refresh";
 import { enqueueReconciliationPass, recoverStuckJobs } from "./processors/reconciliation-scheduler";
+import { collectAlertFindings, sendAlerts } from "./processors/alerts";
+import { setting } from "./settings";
 
 interface PublishJobData {
   publishJobId: string;
@@ -80,6 +82,12 @@ async function runReconciliationScheduler(): Promise<void> {
 }
 void runReconciliationScheduler();
 
+// Heartbeat for GET /v1/health/ready (key name: WORKER_HEARTBEAT_KEY in the API).
+const HEARTBEAT_KEY = "adstools:worker:heartbeat";
+const beat = () => connection.set(HEARTBEAT_KEY, new Date().toISOString(), "EX", 90).catch(() => undefined);
+void beat();
+const heartbeatTimer = setInterval(() => void beat(), 30_000);
+
 // Recover jobs nothing will pick up again (worker died mid-job, or the queue
 // entry was lost). Started publishes are parked for a status check; others are
 // re-enqueued. See recoverStuckJobs.
@@ -91,6 +99,13 @@ async function runStuckJobSweep(): Promise<void> {
   try {
     const r = await recoverStuckJobs(prisma, publishingQueue, { stuckMs: STUCK_JOB_MS });
     if (r.parked || r.requeued || r.failed) console.warn("Recovered stuck publish jobs", r);
+    // Alerts ride on the same 5-minute pass.
+    const webhook = await setting(prisma, "ALERT_WEBHOOK_URL");
+    if (webhook) {
+      const findings = await collectAlertFindings(prisma, new Date(), { parked: r.parked, requeued: r.requeued });
+      const sent = await sendAlerts(webhook, findings, connection);
+      if (sent.length) console.info("Alerts sent", sent);
+    }
   } catch (err) {
     console.error("Stuck publish job sweep failed", err);
   } finally {
@@ -142,6 +157,8 @@ async function shutdown(): Promise<void> {
   if (analyticsTimer) clearInterval(analyticsTimer);
   clearInterval(reconciliationTimer);
   clearInterval(stuckSweepTimer);
+  clearInterval(heartbeatTimer);
+  await connection.del(HEARTBEAT_KEY).catch(() => undefined);
   await worker.close();
   await importWorker.close();
   await prisma.$disconnect();

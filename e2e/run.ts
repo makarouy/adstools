@@ -479,6 +479,34 @@ async function main() {
     await api.adminSettingsSave({ META_APP_ID: "", META_APP_SECRET: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", TIKTOK_CLIENT_KEY: "", TIKTOK_CLIENT_SECRET: "" });
   });
 
+  await step("readiness: database, Redis, storage and worker heartbeat are all up", async () => {
+    const r = await raw("/health/ready");
+    const body = (await r.json()) as { ready: boolean; checks: Record<string, { ok: boolean; detail?: string }> };
+    expect(r.status === 200 && body.ready, `ready → ${r.status} ${JSON.stringify(body)}`);
+    expect(Object.values(body.checks).every((c) => c.detail === undefined), "public readiness must not expose error details");
+  });
+  await step("admin deployment: callback URLs match what OAuth sends; readiness detail", async () => {
+    const d = await api.adminDeployment();
+    const fb = d.callbacks.find((c) => c.url.endsWith("/facebook/callback"));
+    expect(fb?.url === `${BASE}/v1/social/facebook/callback`, JSON.stringify(d.callbacks));
+    expect(d.callbacks.length === 5, `${d.callbacks.length} callbacks`);
+    expect(d.readiness.ready, JSON.stringify(d.readiness));
+    return `${d.callbacks.length} callback URLs; worker ${d.readiness.checks.worker.detail}`;
+  });
+  await step("admin storage check: probe uploaded, fetched anonymously via the public media URL, deleted", async () => {
+    const c = await api.adminStorageCheck();
+    expect(c.upload.ok, `upload: ${JSON.stringify(c.upload)}`);
+    expect(c.publicFetch.ok && c.publicFetch.bytesMatch, `public fetch: ${JSON.stringify(c.publicFetch)}`);
+    expect(c.cleanup.ok, `cleanup: ${JSON.stringify(c.cleanup)}`);
+    // CI serves plain HTTP on a .test host, which providers can't reach — the check must say so.
+    expect(c.warnings.some((w) => /HTTPS/.test(w)), `warnings: ${c.warnings.join(" | ")}`);
+    return `public URL ${c.publicUrl} → HTTP ${c.publicFetch.status}`;
+  });
+  await step("test alert without a webhook explains what's missing", async () => {
+    const r = await api.adminTestAlert();
+    expect(!r.sent && /ALERT_WEBHOOK_URL/.test(r.error ?? ""), JSON.stringify(r));
+  });
+
   // --- a second, non-admin user ------------------------------------------------------------
   await step("non-admin user is refused admin access", async () => {
     const t = await api.register({ name: "E2E User", email: "e2e-user2@example.com", password: PASSWORD });
@@ -486,6 +514,8 @@ async function main() {
     expect(r.status === 403, `expected 403, got ${r.status}`);
     const access = await raw("/admin/access", {}, t.accessToken);
     expect(access.status === 403, `admin link check for non-admin → ${access.status}`);
+    const dep = await raw("/admin/deployment/storage-check", { method: "POST" }, t.accessToken);
+    expect(dep.status === 403, `storage check for non-admin → ${dep.status}`);
   });
 
   // --- email: SMTP settings, verification, password reset, invite (needs Mailpit) -----------

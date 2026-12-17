@@ -27,6 +27,7 @@ export const SETTING_KEYS = [
   { key: "META_OPTIONAL_SCOPES", group: "OAuth scopes", secret: false },
   { key: "TIKTOK_OPTIONAL_SCOPES", group: "OAuth scopes", secret: false },
   { key: "ADMIN_EMAILS", group: "Access", secret: false },
+  { key: "ALERT_WEBHOOK_URL", group: "Monitoring", secret: true },
 ] as const;
 
 const KEY_SET = new Set<string>(SETTING_KEYS.map((s) => s.key));
@@ -80,6 +81,9 @@ export class SettingsService {
     };
     if (key === "META_OPTIONAL_SCOPES") return scopeHint("META");
     if (key === "TIKTOK_OPTIONAL_SCOPES") return scopeHint("TIKTOK");
+    if (key === "ALERT_WEBHOOK_URL") {
+      return "Incoming-webhook URL (Slack, Discord, Mattermost, Google Chat). The worker posts here when publishing needs attention: jobs parked for a status check over an hour, stuck jobs recovered, failures in the last hour.";
+    }
     if (key === "TIKTOK_APP_AUDITED") {
       return 'Set to "yes" only after TikTok approves your app in the Content Posting API audit. TikTok\'s API has no way to read this, so diagnostics rely on it. ' +
         "Until then TikTok limits the app to private (SELF_ONLY) posts, to private accounts, and to 5 posting users per 24 hours.";

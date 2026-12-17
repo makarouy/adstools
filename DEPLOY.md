@@ -214,6 +214,11 @@ keys into **Admin → Integrations**:
 | YouTube (Google)    | `https://tools.adsadviser.com/v1/social/youtube/callback`        |
 | TikTok              | `https://tools.adsadviser.com/v1/social/tiktok/callback`         |
 
+Meta also needs its **Deauthorize callback URL** (`…/v1/social/meta/deauthorize`)
+and **Data deletion request URL** (`…/v1/social/meta/data-deletion`).
+**Admin → Deployment** lists all five URLs, generated from your `API_URL`, with
+copy buttons and the portal field each one goes in.
+
 Also set each provider's app domain / allowed origin to `tools.adsadviser.com`.
 
 ---
@@ -240,11 +245,11 @@ without a payment (useful for your own workspace and for manual invoicing).
 ## Operations
 
 ```bash
-# Logs
-docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f caddy
+# Logs (capped at 5 × 10 MB per container)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api worker
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f caddy
 
-# Update to the latest code
+# Update to the latest code (take a backup first if there are new migrations)
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   up -d --build postgres redis storage storage-init api web worker caddy
@@ -253,7 +258,22 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 
 # Stop
 docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+
+# Health: 200 when database, Redis, storage and the worker are all up (503 otherwise)
+curl -s https://tools.adsadviser.com/v1/health/ready
+
+# Database backup, and a full restore drill into a scratch database
+infrastructure/scripts/backup-db.sh
+infrastructure/scripts/verify-backup.sh
 ```
+
+Then in **Admin → Deployment**, run **Check media storage**. In Admin →
+Integrations → Monitoring, set `ALERT_WEBHOOK_URL` for alerts. The full runbook,
+covering restore, alerts, the incident procedure and the release checklist, is
+in `docs/PRODUCTION-OPERATIONS.md`.
+
+Nightly backups: `crontab -e` and add
+`15 3 * * * cd /opt/adstools && infrastructure/scripts/backup-db.sh >> backups/backup.log 2>&1`
 
 ### Troubleshooting
 

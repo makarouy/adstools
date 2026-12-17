@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../lib/api";
+import { DeploymentPanel, TestAlert } from "./deployment";
 
 type Overview = Awaited<ReturnType<typeof api.adminOverview>>;
 type User = Awaited<ReturnType<typeof api.adminUsers>>[number];
@@ -62,7 +63,9 @@ export default function AdminPage() {
       setReconNote(
         r.reconciled
           ? `Job ${jobId.slice(0, 8)}: recovered (provider ${r.providerStatus}${r.alreadyRecovered ? ", already recovered" : ""}).`
-          : `Job ${jobId.slice(0, 8)}: still ${r.providerStatus} — kept for reconciliation.`,
+          : r.providerStatus === "CHECK_QUEUED"
+            ? `Job ${jobId.slice(0, 8)}: status check queued. Refresh in a few seconds to see the result.`
+            : `Job ${jobId.slice(0, 8)}: still ${r.providerStatus} — kept for reconciliation.`,
       );
       await load();
     } catch (e) {
@@ -145,14 +148,17 @@ export default function AdminPage() {
             ))}
           </div>
           {group.startsWith("Email") && <TestEmail />}
+          {group === "Monitoring" && <TestAlert />}
         </div>
       ))}
       <button onClick={saveSettings} disabled={savingSettings} style={{ width: "auto", marginBottom: 24 }}>
         {savingSettings ? "Saving…" : "Save integrations"}
       </button>
 
+      <DeploymentPanel />
+
       <h2 style={{ fontSize: 16 }}>Reconciliation</h2>
-      <p className="mini">Ambiguous Instagram publishes awaiting a provider status check. Recheck asks Meta for the container status; it never re-publishes.</p>
+      <p className="mini">Publishes whose result was unclear, waiting for a provider status check. Recheck only asks the provider what happened; it never publishes again. The worker also rechecks these every minute.</p>
       {reconNote && <p className="mini" style={{ color: "#2563eb" }}>{reconNote}</p>}
       {recon.length === 0 ? (
         <p className="muted">Nothing awaiting reconciliation. 🎉</p>

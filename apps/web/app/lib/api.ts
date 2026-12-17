@@ -31,6 +31,25 @@ export const auth = {
 
 /** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
 export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string; blocking?: boolean };
+export type OpsCheck = { ok: boolean; ms?: number; detail?: string };
+export type Deployment = {
+  apiUrl: string;
+  webUrl: string | null;
+  callbacks: { provider: string; field: string; url: string }[];
+  credentials: { meta: boolean; youtube: boolean; tiktok: boolean };
+  queue: Record<string, number> | null;
+  warnings: string[];
+  readiness: { ready: boolean; checks: Record<"database" | "redis" | "storage" | "worker", OpsCheck>; timestamp: string };
+};
+export type StorageCheck = {
+  ok: boolean;
+  publicUrl: string;
+  upload: OpsCheck;
+  publicFetch: OpsCheck & { status?: number; contentType?: string | null; bytesMatch?: boolean };
+  cleanup: OpsCheck;
+  warnings: string[];
+  note: string;
+};
 export type Eligibility = { canPublish: boolean | null; checks: EligibilityCheck[]; checkedAt: string };
 
 export class ApiError extends Error {}
@@ -311,6 +330,9 @@ export const api = {
   adminSettingsSave: (values: Record<string, string>) =>
     request<{ key: string; group: string; secret: boolean; configured: boolean; source: "db" | "env" | "unset"; value: string | null; hint: string | null }[]>(
       `/admin/settings`, { method: "PUT", body: JSON.stringify(values) }),
+  adminDeployment: () => request<Deployment>(`/admin/deployment`),
+  adminStorageCheck: () => request<StorageCheck>(`/admin/deployment/storage-check`, { method: "POST" }),
+  adminTestAlert: () => request<{ sent: boolean; error?: string }>(`/admin/deployment/test-alert`, { method: "POST" }),
   adminTestEmail: (to: string) =>
     request<{ sent: boolean; error?: string }>(`/admin/settings/test-email`, { method: "POST", body: JSON.stringify({ to }) }),
   // billing gateway

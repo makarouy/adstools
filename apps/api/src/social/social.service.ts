@@ -13,6 +13,7 @@ import { WorkspacesService } from "../workspaces/workspaces.service";
 import { EntitlementsService } from "../billing/entitlements.service";
 import { SettingsService } from "../settings/settings.service";
 import { loadConfig } from "../config/configuration";
+import { providerCallbackUrls } from "./callback-urls";
 import { facebookPageEligibility, instagramEligibility, tiktokEligibility, youtubeEligibility, type Eligibility, type MetaScopeView } from "./eligibility";
 
 /**
@@ -152,15 +153,15 @@ export class SocialService {
   }
 
   private redirectUri(): string {
-    return `${loadConfig().apiUrl}/v1/social/facebook/callback`;
+    return providerCallbackUrls(loadConfig().apiUrl).facebookOAuth;
   }
 
   private googleRedirectUri(): string {
-    return `${loadConfig().apiUrl}/v1/social/youtube/callback`;
+    return providerCallbackUrls(loadConfig().apiUrl).youtubeOAuth;
   }
 
   private tiktokRedirectUri(): string {
-    return `${loadConfig().apiUrl}/v1/social/tiktok/callback`;
+    return providerCallbackUrls(loadConfig().apiUrl).tiktokOAuth;
   }
 
   async startFacebookConnect(
@@ -472,7 +473,7 @@ export class SocialService {
       }
       await tx.socialDataDeletionRequest.create({ data: { confirmationCode } });
     });
-    const statusUrl = `${loadConfig().apiUrl}/v1/social/meta/data-deletion/status?code=${encodeURIComponent(confirmationCode)}`;
+    const statusUrl = `${providerCallbackUrls(loadConfig().apiUrl).metaDataDeletionStatus}?code=${encodeURIComponent(confirmationCode)}`;
     return { url: statusUrl, confirmation_code: confirmationCode };
   }
 

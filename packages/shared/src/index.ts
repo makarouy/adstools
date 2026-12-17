@@ -66,7 +66,7 @@ export * from "./oauth-scopes";
 export * from "./carousel";
 export * from "./publishing-capabilities";
 export * from "./scheduling";
-export { presign, s3ConfigFromEnv } from "./s3";
+export { presign, s3ConfigFromEnv, mediaPublicUrl } from "./s3";
 export type { S3Config } from "./s3";
 
 export * from "./jwt";
@@ -78,3 +78,4 @@ export { CTA_TYPES, FACEBOOK_SCOPES } from "./providers/facebook";
 export type { CtaType, PublishKind, CarouselCard } from "./providers/facebook";
 export { YOUTUBE_SCOPES } from "./providers/youtube";
 export { TIKTOK_SCOPES } from "./providers/tiktok";
+export * from "./alerts";

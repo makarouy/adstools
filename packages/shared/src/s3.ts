@@ -53,7 +53,7 @@ function objectUrl(cfg: S3Config, key: string): { url: URL; host: string } {
  */
 export function presign(
   cfg: S3Config,
-  method: "PUT" | "GET" | "HEAD",
+  method: "PUT" | "GET" | "HEAD" | "DELETE",
   key: string,
   expiresSeconds = 900,
 ): string {
@@ -104,4 +104,17 @@ export function presign(
 
   url.searchParams.set("X-Amz-Signature", signature);
   return url.toString();
+}
+
+/**
+ * URL that social platforms (and browsers) fetch a stored object from. A
+ * configured MEDIA_PUBLIC_BASE_URL (public bucket path or CDN) is used as-is;
+ * otherwise a 1-hour presigned GET keeps a private bucket private. Shared by the
+ * API and the worker so both always hand out the same kind of URL.
+ */
+export function mediaPublicUrl(objectKey: string, env: Record<string, string | undefined> = process.env): string {
+  const encoded = objectKey.split("/").map(encodeURIComponent).join("/");
+  const base = env.MEDIA_PUBLIC_BASE_URL;
+  if (base) return `${base.replace(/\/$/, "")}/${encoded}`;
+  return presign(s3ConfigFromEnv(), "GET", objectKey, 60 * 60);
 }

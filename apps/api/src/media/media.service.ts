@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { randomToken, classifyUrl, parseHttpUrl, isForbiddenHostname } from "@socialflow/shared";
+import { randomToken, classifyUrl, parseHttpUrl, isForbiddenHostname, mediaPublicUrl } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { presign, s3ConfigFromEnv } from "./s3";
@@ -242,10 +242,5 @@ export class MediaService {
 
 /** Public URL of a stored object (same rule the worker uses for providers). */
 function publicMediaUrl(objectKey: string): string {
-  const encoded = objectKey.split("/").map(encodeURIComponent).join("/");
-  const base = process.env.MEDIA_PUBLIC_BASE_URL;
-  // A configured CDN is intentionally public. Otherwise the bucket stays
-  // private and the browser receives a scoped, short-lived signed GET URL.
-  if (base) return `${base.replace(/\/$/, "")}/${encoded}`;
-  return presign(s3ConfigFromEnv(), "GET", objectKey, 60 * 60);
+  return mediaPublicUrl(objectKey);
 }

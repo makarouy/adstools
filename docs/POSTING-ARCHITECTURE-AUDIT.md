@@ -204,6 +204,20 @@ Tests (mocked providers, in-memory Prisma):
 - API recheck routing: +1.
 - Two existing tests were updated: an interrupted YouTube/TikTok upload is now parked rather than permanently failed.
 
+### Phase 6 — Production readiness (done)
+
+| Area | What exists now | How it's verified |
+| --- | --- | --- |
+| Public media reachability | `POST /v1/admin/deployment/storage-check`: uploads a probe with app credentials, GETs the public media URL anonymously (exactly the URL providers receive, via the shared `mediaPublicUrl`), compares bytes, deletes the probe; flags non-HTTPS and private hosts. Admin → Deployment → **Check media storage**. The API and worker now share one public-URL rule; it was duplicated before. | unit tests (`apps/api/test/ops.test.ts`); e2e step against the real Caddy + SeaweedFS stack |
+| Backup / restore | `infrastructure/scripts/backup-db.sh`, `restore-db.sh`, `verify-backup.sh` (restore drill with exact per-table row counts); restores default to a separate database, and production restore refuses while api/worker run | executed locally against PostgreSQL 16 (drill OK; refusal, checksum, production-restore and retention paths); CI step "Backup and restore drill" |
+| Monitoring | `GET /v1/health/ready` (database, Redis, storage, worker heartbeat; 503 when down; public body shows up/down only); worker heartbeat key in Redis (30 s refresh, 90 s expiry); Admin → Deployment shows details and queue counts | unit tests; e2e asserts ready and that no error detail leaks publicly |
+| Alerts | `ALERT_WEBHOOK_URL` (Slack/Discord/Mattermost/Google Chat body); the worker posts parked-over-1h, failed-last-hour and stuck-recovered findings, each at most hourly (Redis NX throttle); **Send test alert** | `apps/worker/test/alerts.test.ts`; e2e checks the not-configured path |
+| Logs | `x-logging` json-file 5 × 10 MB on every production service | `docker compose config` shows the limits on all services |
+| OAuth callbacks | `apps/api/src/social/callback-urls.ts` is the single source for redirect and Meta callback URLs; Admin → Deployment lists all five with portal field names, copy buttons and credential status | unit test; e2e asserts the listed Facebook URL equals what OAuth uses |
+| Docs | `docs/PRODUCTION-OPERATIONS.md` (sections 2, 4, 5, 7, 8, 9), `DEPLOY.md` (callbacks, operations), `infrastructure/scripts/README.md` (was a placeholder), `.env.example` (worker reliability variables) all describe files and endpoints that exist | reviewed against the repository |
+
+Not verifiable from here, so it's on the operator: that the public media URL is reachable from the internet, not just from the server; that provider portals contain the URLs; that an uptime monitor watches `/v1/health/ready`; and that backups are copied off-host.
+
 ## Verification status
 
 The shared capability unit tests and existing API/worker tests are committed. Composer and durable OAuth-state changes are implementation commits; per user instruction, no additional test run is being initiated in this work segment. Provider APIs, configured S3/CDN reachability, and production credentials remain unverified.
