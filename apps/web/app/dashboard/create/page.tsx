@@ -45,6 +45,8 @@ export default function CreatePage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Profiles the user chose to publish to despite a failed eligibility check (explicit second click).
+  const [overrideBlocked, setOverrideBlocked] = useState("");
 
   useEffect(() => {
     if (!auth.access || !auth.workspace) {
@@ -72,7 +74,7 @@ export default function CreatePage() {
   }, [router]);
 
   const profiles = accounts.flatMap((a) =>
-    a.profiles.map((p) => ({ id: p.id, name: p.name, account: a.displayName, provider: a.provider })),
+    a.profiles.map((p) => ({ id: p.id, name: p.name, account: a.displayName, provider: a.provider, eligibility: p.eligibility })),
   );
   const selectedProfiles = profiles.filter((p) => selected.has(p.id));
   const supportsKind = (provider: string, selectedKind: Kind) => {
@@ -107,6 +109,13 @@ export default function CreatePage() {
     setError(null);
     setResult(null);
     if (selected.size === 0) return setError("Choose at least one Page.");
+    // The last eligibility check (Social accounts → Check permissions) found a blocking problem: say so before submitting.
+    const blocked = selectedProfiles.filter((p) => p.eligibility?.canPublish === false);
+    const blockedKey = blocked.map((p) => p.id).sort().join(",");
+    if (blocked.length && overrideBlocked !== blockedKey) {
+      setOverrideBlocked(blockedKey);
+      return setError(`The last permission check found problems for ${blocked.map((p) => `${p.name} (${p.eligibility!.problems[0] ?? "see Social accounts"})`).join("; ")}. Fix them in Social accounts → Check permissions and publishing eligibility, or unselect them. If you've fixed it since, submit again to try anyway.`);
+    }
     if (incompatibleProfiles.length) {
       return setError(`${kind} is not available for: ${incompatibleProfiles.map((p) => `${p.name} (${p.provider})`).join(", ")}. Remove those targets or choose a compatible format.`);
     }
@@ -418,6 +427,9 @@ export default function CreatePage() {
                 <label key={p.id} style={{ display: "flex", gap: 10, alignItems: "center", fontWeight: 400 }}>
                   <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} style={{ width: 18, height: 18 }} />
                   {p.name} <span style={{ color: "#71809f" }}>· {p.account}</span>
+                  {p.eligibility?.canPublish === false && (
+                    <span data-status="eligibility" className="mini" style={{ color: "#ffcf6b" }} title={p.eligibility.problems.join("\n")}>· can't publish — check Social accounts</span>
+                  )}
                 </label>
               ))}
             </div>

@@ -28,7 +28,7 @@ export default function ImportPage() {
       <p className="muted" style={{ marginTop: 0 }}>
         Paste up to 20 links. Each one is checked, previewed and imported into your media library — then start a post with them.
       </p>
-      <AddMedia items={items} setItems={setItems} accept="both" max={20} initialTab="urls" />
+      <AddMedia items={items} setItems={setItems} accept="both" max={20} initialTab="urls" allowClearCompleted />
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
         <button
           type="button"

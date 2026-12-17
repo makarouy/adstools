@@ -127,11 +127,14 @@ async function main() {
     if (await waitReady(2, "upload from device")) console.log("  ok   Add media: 2 files uploaded from the device");
     await page.getByRole("tab", { name: /URLs/ }).click();
     await page.getByLabel(/Paste links/).fill("https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png");
-    await page.getByRole("button", { name: /Check and import links/ }).click();
-    if (await waitReady(3, "import by link")) console.log("  ok   Add media: link detected, previewed and imported");
+    await page.getByRole("button", { name: /Check links/ }).click();
+    // Checked and previewed first; nothing is imported until the user chooses Import.
+    await page.getByText("Preview ready", { exact: true }).waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: /Import all \(1\)/ }).click();
+    if (await waitReady(3, "import by link")) console.log("  ok   Add media: link checked, previewed, then imported on Import all");
     // An unsupported source offers the original-file fallback, which replaces it in place.
     await page.getByLabel(/Paste links/).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
-    await page.getByRole("button", { name: /Check and import links/ }).click();
+    await page.getByRole("button", { name: /Check links/ }).click();
     // YouTube is previewed but never downloaded: the row asks for the original file.
     await page.getByText("Requires original file", { exact: true }).waitFor({ timeout: 30_000 });
     await page.locator("label", { hasText: "Upload original file" }).locator('input[type="file"]').setInputFiles({ name: "original.png", mimeType: "image/png", buffer: PNG });
@@ -159,6 +162,10 @@ async function main() {
     for (let i = 0; i < 60 && (await ready.count()) < 2; i++) await page.waitForTimeout(1000);
     await page.getByText("Separate video posts").waitFor({ timeout: 10_000 });
     await page.getByLabel(/E2E Page/).check();
+    await page.getByRole("button", { name: "Create 2 video posts" }).click();
+    // E2E Page has no token, so its last permission check failed: the composer warns first,
+    // and only a second, explicit click submits anyway.
+    await page.getByText(/The last permission check found problems for E2E Page/).waitFor({ timeout: 10_000 });
     await page.getByRole("button", { name: "Create 2 video posts" }).click();
     await page.getByText("Created 2 separate video posts.").waitFor({ timeout: 20_000 });
     console.log("  ok   Create post: 2 videos → 2 separate video posts");

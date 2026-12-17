@@ -13,6 +13,8 @@ import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { encryptSecret } from "@socialflow/shared";
 import { processImportJob, type ImportDeps } from "../src/processors/import.processor";
+import { execFileSync } from "node:child_process";
+import { probeMedia, makeThumbnail } from "../src/media-probe";
 
 process.env.TOKEN_ENCRYPTION_KEY = process.env.TOKEN_ENCRYPTION_KEY ?? "0".repeat(64);
 const FIX = join(__dirname, "../../../e2e/fixtures");
@@ -365,4 +367,40 @@ test("YouTube oEmbed 404 → Unavailable (deleted/private), metadata only", asyn
   await processImportJob(f.prisma as any, "asset1", d);
   assert.equal(f.asset.status, "UNSUPPORTED_SOURCE");
   assert.equal(f.asset.metadata.needs, "unavailable");
+});
+
+/* ---- media processing: ffprobe metadata, ffmpeg poster frame, storage verification ---- */
+const HAVE_FFMPEG = (() => { try { execFileSync("ffprobe", ["-version"], { stdio: "ignore" }); execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+
+for (const [file, mime] of [["sample.mp4", "video/mp4"], ["sample.mov", "video/quicktime"], ["sample.webm", "video/webm"]] as const) {
+  test(`${file}: real ffprobe gives duration + resolution; ffmpeg makes a poster frame that is stored`, { skip: !HAVE_FFMPEG && "ffmpeg/ffprobe not installed" }, async () => {
+    const f = makeFake(`https://cdn.example.com/${file}`);
+    const base = makeDeps({ file, contentType: mime });
+    const verified: string[] = [];
+    const deps = { ...base.deps, probe: probeMedia, thumbnail: makeThumbnail, verifyStored: async (key: string) => { verified.push(key); } };
+    await processImportJob(f.prisma as any, "asset1", deps);
+    assert.equal(f.asset.status, "READY", f.asset.importError);
+    assert.ok(f.asset.metadata.width > 0 && f.asset.metadata.height > 0, `resolution ${f.asset.metadata.width}x${f.asset.metadata.height}`);
+    assert.ok(f.asset.metadata.durationSec > 0, `duration ${f.asset.metadata.durationSec}`);
+    assert.match(f.asset.metadata.thumbnailKey, /\.thumb\.jpg$/);
+    const thumbUpload = base.calls.uploads.find((u) => u.key.endsWith(".thumb.jpg"));
+    assert.ok(thumbUpload && thumbUpload.type === "image/jpeg" && thumbUpload.size > 0, "poster frame uploaded");
+    assert.deepEqual(verified, [`workspaces/ws1/imports/asset1.${file.split(".")[1]}`], "the stored video was verified");
+  });
+}
+
+test("storage verification failure after upload is retried, not reported as success", async () => {
+  const f = makeFake("https://cdn.example.com/sample.mp4");
+  const deps = { ...makeDeps({ file: "sample.mp4" }).deps, verifyStored: async () => { throw new Error("Storage check failed after upload (HTTP 404, ? of 9 bytes)"); } };
+  await assert.rejects(processImportJob(f.prisma as any, "asset1", deps, { attemptsMade: 0, maxAttempts: 3 }), /Storage check failed/);
+  assert.equal(f.asset.status, "PROCESSING");
+});
+
+test("probe missing (no ffprobe) → built-in MP4 duration still used; no thumbnail, import succeeds", async () => {
+  const f = makeFake("https://cdn.example.com/sample.mp4");
+  const deps = { ...makeDeps({ file: "sample.mp4" }).deps, probe: async () => null, thumbnail: async () => false };
+  await processImportJob(f.prisma as any, "asset1", deps);
+  assert.equal(f.asset.status, "READY");
+  assert.equal(f.asset.metadata.durationSec, 3);
+  assert.equal(f.asset.metadata.thumbnailKey, undefined);
 });

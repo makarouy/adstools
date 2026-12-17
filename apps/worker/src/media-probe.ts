@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 
 /**
@@ -52,5 +53,63 @@ export async function mp4DurationSec(path: string): Promise<number | null> {
     return d !== null && Number.isFinite(d) && d > 0 ? Math.round(d * 10) / 10 : null;
   } finally {
     await fh.close();
+  }
+}
+
+
+export interface MediaProbe {
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  audioCodec: string | null;
+}
+
+function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+/**
+ * Duration, resolution and codecs via ffprobe (reads headers only). Returns null
+ * if ffprobe isn't installed or can't parse the file — callers fall back to the
+ * built-in MP4 parser. Nothing is invented: absent values stay null.
+ */
+export async function probeMedia(path: string): Promise<MediaProbe | null> {
+  try {
+    const out = await run(process.env.FFPROBE_PATH ?? "ffprobe", [
+      "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path,
+    ], 30_000);
+    const j = JSON.parse(out) as { format?: { duration?: string }; streams?: { codec_type?: string; codec_name?: string; width?: number; height?: number; duration?: string }[] };
+    const v = j.streams?.find((s) => s.codec_type === "video");
+    const a = j.streams?.find((s) => s.codec_type === "audio");
+    const d = Number(j.format?.duration ?? v?.duration);
+    return {
+      durationSec: Number.isFinite(d) && d > 0 ? Math.round(d * 10) / 10 : null,
+      width: v?.width ?? null,
+      height: v?.height ?? null,
+      videoCodec: v?.codec_name ?? null,
+      audioCodec: a?.codec_name ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A JPEG poster frame (640 px wide) from our own stored copy of the video, at
+ * 1 s or the first frame for shorter clips. Returns false if ffmpeg is missing
+ * or fails; the import still succeeds without a thumbnail.
+ */
+export async function makeThumbnail(path: string, outPath: string, durationSec: number | null): Promise<boolean> {
+  const at = durationSec && durationSec > 2 ? "1" : "0";
+  try {
+    await run(process.env.FFMPEG_PATH ?? "ffmpeg", [
+      "-v", "error", "-y", "-ss", at, "-i", path, "-frames:v", "1", "-vf", "scale='min(640,iw)':-2", "-q:v", "4", outPath,
+    ], 60_000);
+    return true;
+  } catch {
+    return false;
   }
 }

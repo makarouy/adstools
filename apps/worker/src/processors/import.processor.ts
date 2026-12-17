@@ -23,7 +23,7 @@ import {
 } from "@socialflow/shared";
 import { setting } from "../settings";
 import { DownloadError, UnsafeUrlError, safeDownload, safeFetchJson } from "../net/safe-fetch";
-import { mp4DurationSec } from "../media-probe";
+import { makeThumbnail, mp4DurationSec, probeMedia, type MediaProbe } from "../media-probe";
 
 /**
  * Import one media URL into the workspace's media library as a real MediaAsset
@@ -98,6 +98,12 @@ export interface ImportDeps {
   graph(path: string, params: Record<string, string>, token: string): Promise<unknown>;
   /** Public JSON (oEmbed metadata). */
   fetchJson(url: string): Promise<unknown>;
+  /** Duration/resolution/codecs (ffprobe). Optional: absent → built-in MP4 parser only. */
+  probe?(path: string): Promise<MediaProbe | null>;
+  /** Write a JPEG poster frame (ffmpeg). Optional: absent → no generated thumbnail. */
+  thumbnail?(path: string, outPath: string, durationSec: number | null): Promise<boolean>;
+  /** Confirm the stored object exists with exactly `size` bytes. Optional in tests. */
+  verifyStored?(objectKey: string, size: number): Promise<void>;
 }
 
 export const defaultImportDeps: ImportDeps = {
@@ -119,7 +125,28 @@ export const defaultImportDeps: ImportDeps = {
     return body;
   },
   fetchJson: (url) => safeFetchJson(url),
+  probe: (path) => probeMedia(path),
+  thumbnail: (path, out, d) => makeThumbnail(path, out, d),
+  async verifyStored(objectKey, size) {
+    const res = await fetch(presign(s3ConfigFromEnv(), "HEAD", objectKey, 60), { method: "HEAD", signal: AbortSignal.timeout(15_000) });
+    const len = Number(res.headers.get("content-length"));
+    if (!res.ok || len !== size) throw new Error(`Storage check failed after upload (HTTP ${res.status}, ${Number.isFinite(len) ? len : "?"} of ${size} bytes)`);
+  },
 };
+
+/** validateMedia: what the file really is, by its first bytes, against what the server claimed. */
+export function validateMedia(head: Uint8Array, claimedContentType: string, expected: "video" | "image" | "unknown" = "unknown"): string {
+  const sniffed = sniffMediaType(head);
+  if (!sniffed) throw new PermanentImportError(`This isn't a video or image file (the server sent ${claimedContentType || "an unknown type"}).`);
+  const claimed = claimedContentType.split(";")[0]!.trim().toLowerCase();
+  if ((claimed.startsWith("video/") || claimed.startsWith("image/")) && claimed.split("/")[0] !== sniffed.split("/")[0]) {
+    throw new PermanentImportError(`The file content (${sniffed}) doesn't match what the server claimed (${claimed}).`);
+  }
+  if (expected !== "unknown" && sniffed.split("/")[0] !== expected) {
+    throw new PermanentImportError(`The link points to ${sniffed.startsWith("image/") ? "an image" : "a video"}, not ${expected === "image" ? "an image" : "a video"}.`);
+  }
+  return sniffed;
+}
 
 type ResolvedSource = {
   fetchUrl: string;
@@ -152,6 +179,7 @@ export async function processImportJob(
   };
 
   let tmp: string | null = null;
+  let thumbTmp: string | null = null;
   try {
     await setStage("resolving");
     if (c.kind === "invalid") throw new PermanentImportError("The link is not a valid http(s) URL.");
@@ -181,27 +209,34 @@ export async function processImportJob(
     const size = (await stat(tmp)).size;
     if (size === 0) throw new PermanentImportError("The link returned an empty file.");
     await setStage("verifying", { progress: { bytes: size, total: size } });
-    const head = await readHead(tmp, 64);
-    const sniffed = sniffMediaType(head);
-    if (!sniffed) {
-      throw new PermanentImportError(`This isn't a video or image file (the server sent ${dl.contentType || "an unknown type"}).`);
-    }
-    const claimed = dl.contentType.split(";")[0]!.trim().toLowerCase();
-    if ((claimed.startsWith("video/") || claimed.startsWith("image/")) && claimed.split("/")[0] !== sniffed.split("/")[0]) {
-      throw new PermanentImportError(`The file content (${sniffed}) doesn't match what the server claimed (${claimed}).`);
-    }
+    const sniffed = validateMedia(await readHead(tmp, 64), dl.contentType);
+    const probed = (await deps.probe?.(tmp).catch(() => null)) ?? null;
     const durationSec =
-      sniffed === "video/mp4" || sniffed === "video/quicktime"
-        ? await mp4DurationSec(tmp).catch(() => null)
-        : null;
+      probed?.durationSec ??
+      (sniffed === "video/mp4" || sniffed === "video/quicktime" ? await mp4DurationSec(tmp).catch(() => null) : null);
     const sha256 = await hashFile(tmp);
     const duplicateOf = await findSameFile(prisma, asset.workspaceId, asset.id, sha256);
 
     const ext = EXT_BY_MIME[sniffed] ?? "bin";
     const objectKey = `workspaces/${asset.workspaceId}/imports/${asset.id}.${ext}`;
+
+    // Poster frame from our own copy of the video (not the platform's thumbnail).
+    let thumbnailKey: string | null = null;
+    if (sniffed.startsWith("video/") && deps.thumbnail) {
+      await setStage("thumbnail");
+      thumbTmp = `${tmp}.jpg`;
+      if (await deps.thumbnail(tmp, thumbTmp, durationSec).catch(() => false)) {
+        const thumbSize = (await stat(thumbTmp).catch(() => null))?.size ?? 0;
+        if (thumbSize > 0) {
+          thumbnailKey = `workspaces/${asset.workspaceId}/imports/${asset.id}.thumb.jpg`;
+          await deps.upload(thumbnailKey, thumbTmp, thumbSize, "image/jpeg").catch(() => { thumbnailKey = null; });
+        }
+      }
+    }
+
     console.log(`Import ${asset.id}: downloaded ${size} bytes (${sniffed}), uploading`);
     await setStage("uploading");
-    await deps.upload(objectKey, tmp, size, sniffed);
+    await storeMedia(deps, objectKey, tmp, size, sniffed);
     console.log(`Import ${asset.id}: stored as ${objectKey}`);
 
     const baseName = asset.fileName.replace(/\.[a-z0-9]{2,4}$/i, "");
@@ -221,6 +256,10 @@ export async function processImportJob(
           format: ext,
           sha256,
           stage: "done",
+          ...(probed?.width && probed?.height ? { width: probed.width, height: probed.height } : {}),
+          ...(probed?.videoCodec ? { videoCodec: probed.videoCodec } : {}),
+          ...(probed?.audioCodec ? { audioCodec: probed.audioCodec } : {}),
+          ...(thumbnailKey ? { thumbnailKey } : {}),
           ...(duplicateOf ? { duplicateOf } : {}),
           ...(durationSec ?? resolved.meta.durationSec ? { durationSec: durationSec ?? resolved.meta.durationSec } : {}),
         } as Prisma.InputJsonValue,
@@ -258,8 +297,16 @@ export async function processImportJob(
     });
     return { status: "failed" };
   } finally {
+    // Never leave partial downloads or thumbnails behind, whatever happened.
     if (tmp) await rm(tmp, { force: true });
+    if (thumbTmp) await rm(thumbTmp, { force: true });
   }
+}
+
+/** storeMedia: upload to object storage, then confirm the stored object is complete. */
+export async function storeMedia(deps: ImportDeps, objectKey: string, path: string, size: number, contentType: string): Promise<void> {
+  await deps.upload(objectKey, path, size, contentType);
+  await deps.verifyStored?.(objectKey, size);
 }
 
 /** Title/thumbnail/author/platform, for showing a link while it downloads. */

@@ -14,7 +14,8 @@ RUN pnpm --filter "@socialflow/worker..." build
 
 # --- runner: non-root, production env ---
 FROM node:22-alpine AS runner
-RUN apk add --no-cache openssl
+# ffmpeg/ffprobe: duration, resolution and poster frames for imported videos.
+RUN apk add --no-cache openssl ffmpeg
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=builder --chown=node:node /app /app

@@ -31,21 +31,24 @@ export const auth = {
 
 /** Per-profile publishing eligibility (see apps/api/src/social/eligibility.ts). */
 export type EligibilityCheck = { id: string; label: string; status: "pass" | "warn" | "fail" | "unknown"; detail: string; fix?: string; blocking?: boolean };
-export type ImportStatus = "importing" | "processing" | "completed" | "original_required" | "permission_required" | "failed";
+export type ImportStatus = "checking_access" | "importing" | "processing" | "completed" | "original_required" | "permission_required" | "unavailable" | "failed";
 export type ImportView = {
   id: string; status: string; importStatus: ImportStatus; stage: string | null;
   progress: { bytes: number; total: number | null; percent: number | null } | null;
   fileName: string; mimeType: string; sizeBytes: number; error: string | null;
   title: string | null; thumbnail: string | null; author: string | null; platform: string | null; sourceKind: string | null;
   sourceUrl: string | null; durationSec: number | null; format: string | null; authorizedVia: string | null;
-  needs: "permission" | "original_file" | null; retries: number; canRetry: boolean;
+  width: number | null; height: number | null; definition: string | null;
+  needs: "permission" | "original_file" | "unavailable" | null; retries: number; canRetry: boolean;
   duplicateOf: { id: string; fileName: string } | null; url: string | null;
 };
 export type ImportPreview =
   | { input: string; valid: false; error: string }
   | {
     input: string; valid: true; normalizedUrl: string; kind: string; platform: string | null; cloud: string | null;
-    mediaType: "video" | "image" | "unknown"; access: "download" | "connected_account" | "original_file" | "none";
+    mediaType: "video" | "image" | "unknown";
+    access: "download" | "connected_account" | "page_public_content_access" | "original_file" | "unavailable" | "none";
+    source: string; sourceLabel: string; durationSec: number | null; definition: "hd" | "sd" | null; available: boolean | null;
     label: string; reason: string | null; title: string | null; thumbnail: string | null; author: string | null;
     existing: { mediaAssetId: string; status: string } | null;
   };

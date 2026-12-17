@@ -214,7 +214,7 @@ async function main() {
   const FIXTURES = process.env.E2E_FIXTURE_BASE;
   const importedVideos: string[] = [];
   if (FIXTURES) {
-    for (const [file, mime, duration] of [["sample.mp4", "video/mp4", 3], ["sample.mov", "video/quicktime", 2], ["sample.webm", "video/webm", null]] as const) {
+    for (const [file, mime, duration] of [["sample.mp4", "video/mp4", 3], ["sample.mov", "video/quicktime", 2], ["sample.webm", "video/webm", 2]] as const) {
       await step(`video import: direct ${file.split(".")[1]!.toUpperCase()} → real file in storage`, async () => {
         const src = `${FIXTURES}/${file}`;
         const original = Buffer.from(await (await fetch(src)).arrayBuffer());
@@ -227,8 +227,14 @@ async function main() {
             expect(st.durationSec === (duration ?? null), `duration ${st.durationSec}`);
             const stored = Buffer.from(await (await fetch(st.url!)).arrayBuffer());
             expect(stored.equals(original), "stored file differs from the source");
+            // ffprobe in the worker image: real resolution; ffmpeg poster frame stored next to the file.
+            expect(st.width === 320 && st.height === 240, `resolution ${st.width}x${st.height}`);
+            expect(!!st.thumbnail, "no generated thumbnail");
+            const thumb = await fetch(st.thumbnail!);
+            const thumbBytes = Buffer.from(await thumb.arrayBuffer());
+            expect(thumb.ok && thumbBytes[0] === 0xff && thumbBytes[1] === 0xd8, `thumbnail not a JPEG (HTTP ${thumb.status})`);
             importedVideos.push(imp.mediaAssetId);
-            return `${st.format} · ${st.durationSec ?? "?"} s · ${st.sizeBytes} bytes, identical`;
+            return `${st.format} · ${st.durationSec ?? "?"} s · ${st.width}x${st.height} · ${st.sizeBytes} bytes, identical; poster frame ${thumbBytes.length} bytes`;
           }
           if (st.status === "FAILED" || st.status === "UNSUPPORTED_SOURCE") throw new Error(`${st.status}: ${st.error}`);
           await sleep(2000);
