@@ -500,6 +500,15 @@ export class SocialService {
       where: { id: accountId, workspaceId },
     });
     if (!account) throw new NotFoundException("Account not found");
-    await this.prisma.socialAccount.delete({ where: { id: account.id } });
+    await this.prisma.$transaction([
+      this.prisma.socialAccount.update({
+        where: { id: account.id },
+        data: { status: "REVOKED", tokenCiphertext: null, refreshCiphertext: null, tokenExpiresAt: null },
+      }),
+      this.prisma.socialProfile.updateMany({
+        where: { socialAccountId: account.id },
+        data: { metadata: {} },
+      }),
+    ]);
   }
 }
