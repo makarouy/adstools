@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { randomToken, decryptSecret, facebook } from "@socialflow/shared";
-import { validateCarousel, needsWorkerDelay, type CarouselPlatform, type MediaType } from "@socialflow/shared";
+import { validateCarousel, needsWorkerDelay, resolvePublishingFormat, validateFormatCapability, type CarouselPlatform, type MediaType, type PublishingPlatform } from "@socialflow/shared";
 import type { Prisma } from "@socialflow/database";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
@@ -51,9 +51,15 @@ export class PublishingService {
     if (dto.kind === "story" && media.length !== 1) {
       throw new BadRequestException("a story requires exactly one photo or video");
     }
+    if (dto.kind !== "carousel" && dto.cards?.length) {
+      throw new BadRequestException("Link cards can only be used with carousel posts");
+    }
     if (dto.kind === "carousel") {
       const mediaCount = dto.mediaAssetIds?.length ?? 0;
       const cardCount = dto.cards?.length ?? 0;
+      if (mediaCount > 0 && cardCount > 0) {
+        throw new BadRequestException("Choose either media carousel items or link cards, not both");
+      }
       if (mediaCount < 2 && cardCount < 2) {
         throw new BadRequestException("a carousel needs at least 2 slides (media) or 2 link cards");
       }
@@ -114,6 +120,22 @@ export class PublishingService {
       // Preserve the editor's slide order for type validation.
       const typeById = new Map(assets.map((a) => [a.id, a.mimeType.startsWith("image/") ? "image" : "video"] as const));
       mediaTypes = mediaIds.map((id) => typeById.get(id) as MediaType);
+    }
+
+    // Validate the requested format against every selected target independently.
+    // The shared composer may still submit one legacy kind, but unsupported
+    // platform/format combinations are rejected before any rows or jobs are created.
+    const publishingFormat = resolvePublishingFormat({
+      kind: dto.kind,
+      mediaCount: mediaIds.length,
+      cardCount: dto.cards?.length ?? 0,
+    });
+    for (const profile of profiles) {
+      const provider = profile.socialAccount.provider as PublishingPlatform;
+      const validation = validateFormatCapability(provider, publishingFormat, mediaTypes);
+      if (!validation.ok) {
+        throw new BadRequestException(`${profile.name}: ${validation.errors.join(" ")}`);
+      }
     }
 
     // A video post is exactly one real video file (published natively, never as a link).
