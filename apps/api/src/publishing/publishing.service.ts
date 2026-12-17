@@ -84,27 +84,12 @@ export class PublishingService {
 
   async createPost(workspaceId: string, userId: string, dto: CreatePostDto) {
     await this.workspaces.requireMember(workspaceId, userId, "EDITOR");
-    this.validateShape(dto);
-
     const profiles = await this.prisma.socialProfile.findMany({
       where: { id: { in: dto.socialProfileIds }, socialAccount: { workspaceId } },
       include: { socialAccount: true },
     });
     if (profiles.length !== dto.socialProfileIds.length) {
       throw new BadRequestException("One or more targets are not in this workspace");
-    }
-
-    // YouTube and TikTok publish videos only: those targets require a single
-    // video post (kind video or reel). Reject early rather than fail in the worker.
-    const videoOnlyTarget = profiles.find((p) => VIDEO_ONLY.has(p.socialAccount.provider));
-    if (videoOnlyTarget) {
-      const name = videoOnlyTarget.socialAccount.provider === "TIKTOK" ? "TikTok" : "YouTube";
-      if (dto.kind !== "video" && dto.kind !== "reel") {
-        throw new BadRequestException(`${name} targets accept a single video (kind "video" or "reel").`);
-      }
-      if ((dto.mediaAssetIds?.length ?? 0) !== 1) {
-        throw new BadRequestException(`A ${name} video requires exactly one video file.`);
-      }
     }
 
     const mediaIds = dto.mediaAssetIds ?? [];
@@ -134,50 +119,41 @@ export class PublishingService {
       mediaTypes = mediaIds.map((id) => typeById.get(id) as MediaType);
     }
 
-    // Validate the requested format against every selected target independently.
-    // The shared composer may still submit one legacy kind, but unsupported
-    // platform/format combinations are rejected before any rows or jobs are created.
-    const publishingFormat = resolvePublishingFormat({
-      kind: dto.kind,
-      mediaCount: mediaIds.length,
-      cardCount: dto.cards?.length ?? 0,
-    });
+    // Resolve and validate a format independently for each selected profile.
+    // targetKinds is additive; legacy clients continue using dto.kind.
+    const kindByProfile = new Map<string, PostKind>();
+    const mediaCarouselByProfile = new Map<string, boolean>();
+    for (const [profileId, requestedKind] of Object.entries(dto.targetKinds ?? {})) {
+      if (!dto.socialProfileIds.includes(profileId) || !(["text", "photos", "video", "reel", "story", "carousel"] as string[]).includes(requestedKind)) {
+        throw new BadRequestException("targetKinds contains an unknown profile or unsupported post kind.");
+      }
+    }
     for (const profile of profiles) {
-      if (!PUBLISHABLE.has(profile.socialAccount.provider)) {
-        throw new BadRequestException(`Publishing to ${profile.socialAccount.provider} is not implemented yet.`);
+      const targetKind = dto.targetKinds?.[profile.id] ?? dto.kind;
+      this.validateShape({ ...dto, kind: targetKind });
+      const providerName = profile.socialAccount.provider;
+      if (!PUBLISHABLE.has(providerName)) throw new BadRequestException("Publishing to " + providerName + " is not implemented yet.");
+      if (VIDEO_ONLY.has(providerName) && ((targetKind !== "video" && targetKind !== "reel") || mediaIds.length !== 1 || mediaTypes[0] !== "video")) {
+        const label = providerName === "TIKTOK" ? "TikTok" : "YouTube";
+        throw new BadRequestException(label + " targets require exactly one video file and a video or reel format.");
       }
-      const provider = profile.socialAccount.provider as PublishingPlatform;
-      const validation = validateFormatCapability(provider, publishingFormat, mediaTypes);
-      if (!validation.ok) {
-        throw new BadRequestException(`${profile.name}: ${validation.errors.join(" ")}`);
+      const publishingFormat = resolvePublishingFormat({ kind: targetKind, mediaCount: mediaIds.length, cardCount: dto.cards?.length ?? 0 });
+      const validation = validateFormatCapability(providerName as PublishingPlatform, publishingFormat, mediaTypes);
+      if (!validation.ok) throw new BadRequestException(profile.name + ": " + validation.errors.join(" "));
+      if ((targetKind === "video" || targetKind === "reel") && (mediaTypes.length !== 1 || mediaTypes[0] !== "video")) {
+        throw new BadRequestException(profile.name + ": video and reel formats need exactly one video file.");
       }
-    }
-
-    // A video post is exactly one real video file (published natively, never as a link).
-    if ((dto.kind === "video" || dto.kind === "reel") && (mediaTypes.length !== 1 || mediaTypes[0] !== "video")) {
-      throw new BadRequestException("A video post needs exactly one imported or uploaded video file. To post several videos, create one post per video.");
-    }
-
-    // Media carousel: enforce each target platform's real API limits, and that
-    // the platform has a working publishing adapter. No fake success.
-    const isMediaCarousel = dto.kind === "carousel" && mediaIds.length >= 2;
-    if (isMediaCarousel) {
-      const items = mediaTypes.map((type) => ({ type }));
-      for (const p of profiles) {
-        const provider = p.socialAccount.provider;
-        if (!PUBLISHABLE.has(provider)) {
-          throw new BadRequestException(
-            `Carousel publishing to ${provider} isn't connected yet — connect it or remove that target.`,
-          );
-        }
-        const key = PLATFORM_KEY[provider];
+      const isMediaCarousel = targetKind === "carousel" && mediaIds.length >= 2;
+      if (isMediaCarousel) {
+        const key = PLATFORM_KEY[providerName];
         if (key) {
-          const v = validateCarousel(key, items);
-          if (!v.ok) throw new BadRequestException(`${p.name}: ${v.errors.join(" ")}`);
+          const v = validateCarousel(key, mediaTypes.map((type) => ({ type })));
+          if (!v.ok) throw new BadRequestException(profile.name + ": " + v.errors.join(" "));
         }
       }
+      kindByProfile.set(profile.id, targetKind);
+      mediaCarouselByProfile.set(profile.id, isMediaCarousel);
     }
-
     const draft = !!dto.draft;
     if (!draft) {
       await this.entitlements.assertWithinMonthlyLimit(workspaceId, "monthly_posts", profiles.length);
@@ -199,8 +175,8 @@ export class PublishingService {
               socialProfileId: p.id,
               status: draft ? "DRAFT" : liveStatus,
               providerOptions: {
-                kind: dto.kind,
-                carouselMode: isMediaCarousel ? "media" : dto.cards ? "link" : null,
+                kind: kindByProfile.get(p.id) ?? dto.kind,
+                carouselMode: mediaCarouselByProfile.get(p.id) ? "media" : ((kindByProfile.get(p.id) ?? dto.kind) === "carousel" && dto.cards ? "link" : null),
                 title: dto.title ?? null,
                 link: dto.link ?? null,
                 cta: dto.cta ?? null,
