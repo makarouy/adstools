@@ -81,7 +81,7 @@ export default function AdminPage() {
   }, [router, load]);
 
   const tile = (label: string, value: string | number) => (
-    <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px" }}>
+    <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "12px 14px" }}>
       <div className="mini">{label}</div>
       <div style={{ fontSize: 24, fontWeight: 700 }}>{value}</div>
     </div>
@@ -110,7 +110,7 @@ export default function AdminPage() {
           <h2 style={{ fontSize: 16 }}>Publishing queue</h2>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
             {Object.entries(overview.queue).map(([k, v]) => (
-              <span key={k} className="mini" style={{ border: "1px solid #e2e8f0", borderRadius: 6, padding: "3px 8px" }}>{k}: {v}</span>
+              <span key={k} className="mini" style={{ border: "1px solid var(--border)", borderRadius: 6, padding: "3px 8px" }}>{k}: {v}</span>
             ))}
           </div>
           {overview.recentFailures.length > 0 && (
@@ -128,7 +128,7 @@ export default function AdminPage() {
       <p className="mini">Set your API keys here instead of editing <code>.env</code>. Secrets are stored encrypted and never shown back — a configured field shows ✓; leave a field blank to keep the current value, or type a new one to replace it.</p>
       {settingsNote && <p className="mini" style={{ color: "#2563eb" }}>{settingsNote}</p>}
       {Object.entries(settings.reduce<Record<string, Setting[]>>((acc, s) => { (acc[s.group] ??= []).push(s); return acc; }, {})).map(([group, items]) => (
-        <div key={group} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, marginBottom: 10 }}>
+        <div key={group} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, marginBottom: 10 }}>
           <div style={{ fontWeight: 600, marginBottom: 8 }}>{group}</div>
           <div style={{ display: "grid", gap: 8 }}>
             {items.map((s) => (
@@ -140,10 +140,10 @@ export default function AdminPage() {
                   value={draft[s.key] ?? ""}
                   onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))}
                 />
-                <span className="mini" title={`source: ${s.source}`} style={{ color: s.configured ? "#16a34a" : "#94a3b8" }}>
+                <span className="mini" title={`source: ${s.source}`} style={{ color: s.configured ? "var(--success)" : "var(--muted)" }}>
                   {s.configured ? `✓ ${s.source}` : "—"}
                 </span>
-                {s.hint && <span className="mini" style={{ gridColumn: "2 / 4", color: "#64748b" }}>{s.hint}</span>}
+                {s.hint && <span className="mini" style={{ gridColumn: "2 / 4", color: "var(--muted)" }}>{s.hint}</span>}
               </label>
             ))}
           </div>
@@ -168,7 +168,7 @@ export default function AdminPage() {
             <thead><tr>{["Post", "Provider", "Profile", "Container", "Attempts", "Last error", "Created", ""].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
             <tbody>
               {recon.map((j) => (
-                <tr key={j.jobId} style={{ borderTop: "1px solid #e2e8f0" }}>
+                <tr key={j.jobId} style={{ borderTop: "1px solid var(--border)" }}>
                   <td style={{ padding: "6px 8px" }}>{j.post.caption || <span className="muted">No caption</span>}</td>
                   <td style={{ padding: "6px 8px" }}>{j.provider}</td>
                   <td style={{ padding: "6px 8px" }}>{j.profile.name}</td>
@@ -194,7 +194,7 @@ export default function AdminPage() {
           <thead><tr>{["Name", "Email", "Status", "WS", "Verified", "2FA", "Admin", "Joined"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
           <tbody>
             {users.map((u) => (
-              <tr key={u.id} style={{ borderTop: "1px solid #e2e8f0" }}>
+              <tr key={u.id} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={{ padding: "6px 8px" }}>{u.name}</td>
                 <td style={{ padding: "6px 8px" }}>{u.email}</td>
                 <td style={{ padding: "6px 8px" }}>{u.status}</td>
@@ -215,7 +215,7 @@ export default function AdminPage() {
           <thead><tr>{["Name", "Slug", "Plan", "Members", "Posts", "Accounts", "Created"].map((h) => <th key={h} style={{ textAlign: "left", padding: "6px 8px" }}>{h}</th>)}</tr></thead>
           <tbody>
             {workspaces.map((w) => (
-              <tr key={w.id} style={{ borderTop: "1px solid #e2e8f0" }}>
+              <tr key={w.id} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={{ padding: "6px 8px" }}>{w.name}</td>
                 <td style={{ padding: "6px 8px" }} className="mini">{w.slug}</td>
                 <td style={{ padding: "6px 8px" }}>

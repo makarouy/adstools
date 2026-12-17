@@ -1,7 +1,9 @@
 import { Type } from "class-transformer";
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from "class-validator";
+
+const isAd = (o: { mode?: string }) => o.mode !== "page_post";
 
 export class CarouselAdCardDto {
   @IsUUID() mediaAssetId!: string;
@@ -12,6 +14,8 @@ export class CarouselAdCardDto {
 }
 
 export class CarouselAdSpecDto {
+  /** "ad" (default): a PAUSED ad. "page_post": published on the Page, no ad created. */
+  @IsOptional() @IsIn(["ad", "page_post"]) mode?: "ad" | "page_post";
   @IsString() @MaxLength(200) name!: string;
   @IsString() @MaxLength(2000) primaryText!: string;
   @IsString() @MaxLength(2048) link!: string;
@@ -19,11 +23,11 @@ export class CarouselAdSpecDto {
   cards!: CarouselAdCardDto[];
   @IsBoolean() autoOrder!: boolean;
   @IsBoolean() endCard!: boolean;
-  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1_000_000) dailyBudget!: number;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(25) @IsString({ each: true }) @Matches(/^[A-Z]{2}$/, { each: true })
+  @ValidateIf(isAd) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1_000_000) dailyBudget!: number;
+  @ValidateIf(isAd) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(25) @IsString({ each: true }) @Matches(/^[A-Za-z]{2}$/, { each: true })
   countries!: string[];
-  @IsInt() @Min(18) @Max(65) ageMin!: number;
-  @IsInt() @Min(18) @Max(65) ageMax!: number;
+  @ValidateIf(isAd) @IsInt() @Min(18) @Max(65) ageMin!: number;
+  @ValidateIf(isAd) @IsInt() @Min(18) @Max(65) ageMax!: number;
 }
 
 export class CreateCarouselAdDto {

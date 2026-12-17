@@ -95,7 +95,7 @@ export default function AnalyticsPage() {
       {data && Object.keys(data.totals).length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12, marginBottom: 20 }}>
           {Object.entries(data.totals).map(([k, v]) => (
-            <div key={k} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px" }}>
+            <div key={k} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "12px 14px" }}>
               <div className="mini">{label(k)}</div>
               <div style={{ fontSize: 24, fontWeight: 700 }}>{fmt(v)}</div>
             </div>
@@ -108,7 +108,7 @@ export default function AnalyticsPage() {
           <h2 style={{ fontSize: 16 }}>Trends (last {trends.days.length} days)</h2>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
             {trends.series.map((s) => (
-              <div key={s.metric} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12 }}>
+              <div key={s.metric} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>
                 <div className="mini">{label(s.metric)}</div>
                 <Sparkline points={s.points.map((p) => p.value)} />
                 <div className="mini">{s.points[0]?.date} → {s.points[s.points.length - 1]?.date}</div>
@@ -135,7 +135,7 @@ export default function AnalyticsPage() {
             </thead>
             <tbody>
               {data.rows.map((r, i) => (
-                <tr key={r.postId + i} style={{ borderTop: "1px solid #e2e8f0" }}>
+                <tr key={r.postId + i} style={{ borderTop: "1px solid var(--border)" }}>
                   <td style={{ padding: "8px 10px" }}>{r.caption || <span className="muted">No caption</span>}</td>
                   <td style={{ padding: "8px 10px" }} className="mini">{r.provider} · {r.profile}</td>
                   {columns.map((c) => (

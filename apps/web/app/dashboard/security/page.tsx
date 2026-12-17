@@ -126,7 +126,7 @@ export default function SecurityPage() {
               </p>
               <p>Setup key: <code style={{ userSelect: "all", fontSize: 15 }}>{setup.secret}</code></p>
               <p className="mini" style={{ wordBreak: "break-all" }}>
-                Or open this link on your phone: <a href={setup.otpauthUrl} style={{ color: "#8da2ff" }}>{setup.otpauthUrl}</a>
+                Or open this link on your phone: <a href={setup.otpauthUrl} style={{ color: "var(--accent-ink)" }}>{setup.otpauthUrl}</a>
               </p>
               <p className="muted">2. Enter the 6-digit code the app shows to finish.</p>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -143,7 +143,7 @@ export default function SecurityPage() {
           )}
 
           {backupCodes && backupCodes.length > 0 && (
-            <div style={{ marginTop: 20, padding: 16, border: "1px solid #2a3a63", borderRadius: 12 }}>
+            <div style={{ marginTop: 20, padding: 16, border: "1px solid var(--border-strong)", borderRadius: 12 }}>
               <p style={{ marginTop: 0 }}>
                 Backup codes — save these somewhere safe. Each works once if you lose your phone. They won't be shown again.
               </p>

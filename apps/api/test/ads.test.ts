@@ -122,3 +122,20 @@ test("create is refused — nothing queued — for each missing requirement", as
     assert.equal(s.rows.length, 0, name);
   }
 });
+
+test("page post mode: editors may publish; no budget/audience; only Follow / Like Page / No button", async () => {
+  const pp = (o: any = {}) => body({ spec: { mode: "page_post", name: "", dailyBudget: undefined, countries: undefined, ageMin: undefined, ageMax: undefined,
+    cards: [{ ...body().spec.cards[0], cta: "LIKE_PAGE" }, { ...body().spec.cards[1], cta: "FOLLOW_PAGE" }], ...o } });
+  const s = setup({ role: "EDITOR" });
+  const r = await s.svc.createCarouselAd("ws", "u", pp() as any);
+  assert.equal(r.mode, "page_post");
+  assert.equal(s.rows[0].spec.mode, "page_post");
+  assert.deepEqual(s.rows[0].spec.countries, []);
+  assert.equal(s.audits[0].action, "ads.carousel.page_post");
+  assert.equal(s.queued.length, 1);
+  const s2 = setup({ role: "EDITOR" });
+  await assert.rejects(s2.svc.createCarouselAd("ws", "u", pp({ cards: [{ ...body().spec.cards[0], cta: "SHOP_NOW" }, body().spec.cards[1]] }) as any), /Follow, Like Page or No button/);
+  await assert.rejects(s2.svc.createCarouselAd("ws", "u", body() as any), /Insufficient role/, "a paused ad still needs an admin");
+  const setupView = await s.svc.setup("ws", "u");
+  assert.deepEqual(setupView.pagePostCtas.map((c) => c.type), ["FOLLOW_PAGE", "LIKE_PAGE", "NO_BUTTON"]);
+});

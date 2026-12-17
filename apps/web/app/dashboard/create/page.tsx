@@ -235,7 +235,7 @@ export default function CreatePage() {
                   setTargetKinds({});
                   setMedia([]);
                 }}
-                style={{ background: kind === k ? "#6575f5" : "#1a2540" }}
+                style={{ background: kind === k ? "var(--accent)" : "var(--surface-3)" }}
               >
                 {KIND_LABEL[k]}
               </button>
@@ -292,11 +292,11 @@ export default function CreatePage() {
           )}
 
           {kind === "carousel" && (
-            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 14 }}>
+            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14 }}>
               <legend style={{ padding: "0 8px" }}>Carousel type</legend>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button type="button" onClick={() => { setCarouselMode("media"); setMedia([]); }} style={{ background: carouselMode === "media" ? "#6575f5" : "#1a2540" }}>Media Carousel</button>
-                <button type="button" onClick={() => { setCarouselMode("link"); setMedia([]); }} style={{ background: carouselMode === "link" ? "#6575f5" : "#1a2540" }}>Link Carousel</button>
+                <button type="button" onClick={() => { setCarouselMode("media"); setMedia([]); }} style={{ background: carouselMode === "media" ? "var(--accent)" : "var(--surface-3)" }}>Media Carousel</button>
+                <button type="button" onClick={() => { setCarouselMode("link"); setMedia([]); }} style={{ background: carouselMode === "link" ? "var(--accent)" : "var(--surface-3)" }}>Link Carousel</button>
                 <a href="/dashboard/carousel?mode=ad" className="mini-btn" style={{ alignSelf: "center" }}>Carousel ad with buttons (videos too) →</a>
               </div>
               <p className="mini">Media Carousel: ordered photos/videos for Instagram; Facebook supports photos only. Link Carousel: Facebook link cards with external image URLs. Buttons (Shop now, Learn more…) and video cards on Facebook are only possible as an ad, created in your ad account.</p>
@@ -313,7 +313,7 @@ export default function CreatePage() {
           )}
 
           {multiVideo && (
-            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
               <legend style={{ padding: "0 8px" }}>Separate video posts</legend>
               <p className="mini" style={{ marginTop: 0 }}>
                 Each video is published as its own native video post (Facebook has no organic multi-video post). Leave a time empty to use the setting below.
@@ -334,7 +334,7 @@ export default function CreatePage() {
 
           {kind === "carousel" && carouselMode === "link" &&
             cards.map((c, i) => (
-              <fieldset key={i} style={{ border: "1px solid #26334e", borderRadius: 12, padding: 14, display: "grid", gap: 8 }}>
+              <fieldset key={i} style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, display: "grid", gap: 8 }}>
                 <legend style={{ padding: "0 8px" }}>Card {i + 1}</legend>
                 <input placeholder="Card link https://" value={c.link} onChange={(e) => editCard(i, "link", e.target.value)} style={inp} />
                 <input placeholder="Image link https://" value={c.picture} onChange={(e) => editCard(i, "picture", e.target.value)} style={inp} />
@@ -342,7 +342,7 @@ export default function CreatePage() {
               </fieldset>
             ))}
           {kind === "carousel" && carouselMode === "link" && cards.length < 5 && (
-            <button type="button" onClick={() => setCards([...cards, { link: "", picture: "", title: "" }])} style={{ background: "#1a2540", justifySelf: "start" }}>
+            <button type="button" onClick={() => setCards([...cards, { link: "", picture: "", title: "" }])} style={{ background: "var(--surface-3)", justifySelf: "start" }}>
               Add card
             </button>
           )}
@@ -362,7 +362,7 @@ export default function CreatePage() {
           )}
 
           {(kind === "photos" || kind === "story") && selectedProfiles.length > 0 && (
-            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
               <legend style={{ padding: "0 8px" }}>Photo / Story format per platform</legend>
               <p className="mini" style={{ marginTop: 0 }}>Choose Photos or Story independently for each Facebook or Instagram target. Stories are single-media and publish immediately.</p>
               <div style={{ display: "grid", gap: 10 }}>
@@ -379,7 +379,7 @@ export default function CreatePage() {
           )}
 
           {(kind === "video" || kind === "reel") && selectedProfiles.length > 0 && (
-            <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+            <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
               <legend style={{ padding: "0 8px" }}>Format per platform</legend>
               <p className="mini" style={{ marginTop: 0 }}>Choose Video or Reel independently for each selected target. The uploaded video and caption are shared.</p>
               <div style={{ display: "grid", gap: 10 }}>
@@ -394,7 +394,7 @@ export default function CreatePage() {
               </div>
             </fieldset>
           )}
-          <section aria-label="Post preview" style={{ border: "1px solid #26334e", borderRadius: 14, padding: 16, display: "grid", gap: 10 }}>
+          <section aria-label="Post preview" style={{ border: "1px solid var(--border)", borderRadius: 14, padding: 16, display: "grid", gap: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <strong>Content preview</strong>
               <span className="mini">Approximate preview · final layout is controlled by each platform</span>
@@ -410,7 +410,7 @@ export default function CreatePage() {
             {media.length > 0 && (
               <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(media.length, 3)}, minmax(0, 1fr))`, gap: 8 }}>
                 {media.map((m) => (
-                  <div key={m.key} style={{ minWidth: 0, aspectRatio: "1 / 1", borderRadius: 8, overflow: "hidden", background: "#0b1020", display: "grid", placeItems: "center" }}>
+                  <div key={m.key} style={{ minWidth: 0, aspectRatio: "1 / 1", borderRadius: 8, overflow: "hidden", background: "var(--surface-3)", display: "grid", placeItems: "center" }}>
                     {m.previewUrl && m.type === "image" ? <img src={m.previewUrl} alt={m.label} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       : m.previewUrl && m.type === "video" ? <video src={m.previewUrl} controls muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       : <span>{m.type === "image" ? "🖼" : "🎬"} {m.label}</span>}
@@ -421,15 +421,15 @@ export default function CreatePage() {
             {!caption && !title && !link && media.length === 0 && <p className="mini" style={{ margin: 0 }}>Your caption, link and media preview will appear here.</p>}
           </section>
 
-          <fieldset style={{ border: "1px solid #26334e", borderRadius: 12, padding: 16 }}>
+          <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
             <legend style={{ padding: "0 8px" }}>Post to</legend>
             <div style={{ display: "grid", gap: 8 }}>
               {profiles.map((p) => (
                 <label key={p.id} style={{ display: "flex", gap: 10, alignItems: "center", fontWeight: 400 }}>
                   <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} style={{ width: 18, height: 18 }} />
-                  {p.name} <span style={{ color: "#71809f" }}>· {p.account}</span>
+                  {p.name} <span style={{ color: "var(--muted)" }}>· {p.account}</span>
                   {p.eligibility?.canPublish === false && (
-                    <span data-status="eligibility" className="mini" style={{ color: "#ffcf6b" }} title={p.eligibility.problems.join("\n")}>· can't publish — check Social accounts</span>
+                    <span data-status="eligibility" className="mini" style={{ color: "var(--warn)" }} title={p.eligibility.problems.join("\n")}>· can't publish — check Social accounts</span>
                   )}
                 </label>
               ))}
@@ -477,9 +477,9 @@ function L(props: { label: string; children: React.ReactNode }) {
 const inp: React.CSSProperties = {
   padding: "11px 12px",
   borderRadius: 9,
-  border: "1px solid #2a3a4e",
-  background: "#0e1629",
-  color: "#eef2ff",
+  border: "1px solid var(--border-strong)",
+  background: "var(--surface-2)",
+  color: "var(--ink)",
   fontSize: 15,
   width: "100%",
 };

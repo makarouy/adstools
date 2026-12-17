@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { AdCreation, Prisma } from "@socialflow/database";
 import {
-  CAROUSEL_AD_CTAS, CAROUSEL_AD_LIMITS, approvedOptionalScopes, carouselAdWarnings, decryptSecret, validateCarouselAdSpec, type CarouselAdSpec,
+  CAROUSEL_AD_CTAS, CAROUSEL_AD_LIMITS, PAGE_POST_CTAS, approvedOptionalScopes, carouselAdWarnings, decryptSecret, validateCarouselAdSpec, type CarouselAdSpec,
 } from "@socialflow/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
@@ -49,6 +49,7 @@ export class AdsService {
     });
     return {
       ctas: CAROUSEL_AD_CTAS,
+      pagePostCtas: PAGE_POST_CTAS,
       limits: CAROUSEL_AD_LIMITS,
       adsPermissionEnabled: enabledByAdmin,
       accounts: await Promise.all(accounts.map(async (a) => {
@@ -83,11 +84,15 @@ export class AdsService {
 
   /** Validate everything we can before queueing; the worker creates the paused ad. */
   async createCarouselAd(workspaceId: string, userId: string, dto: CreateCarouselAdDto) {
-    await this.workspaces.requireMember(workspaceId, userId, "ADMIN");
+    const pagePost = dto.spec.mode === "page_post";
+    // A paused ad can spend money once turned on: admins only. A Page post is like any post: editors.
+    await this.workspaces.requireMember(workspaceId, userId, pagePost ? "EDITOR" : "ADMIN");
     const spec: CarouselAdSpec = {
       ...dto.spec,
-      name: dto.spec.name.trim(),
-      countries: [...new Set(dto.spec.countries.map((c) => c.toUpperCase()))],
+      mode: pagePost ? "page_post" : "ad",
+      name: (dto.spec.name ?? "").trim(),
+      countries: pagePost ? [] : [...new Set((dto.spec.countries ?? []).map((c) => c.toUpperCase()))],
+      ...(pagePost ? { dailyBudget: 0, ageMin: 0, ageMax: 0 } : {}),
       cards: dto.spec.cards.map((c) => ({ ...c, headline: c.headline.trim(), description: c.description?.trim() || undefined })),
     };
     const errors = validateCarouselAdSpec(spec);
@@ -126,7 +131,7 @@ export class AdsService {
       },
     });
     await this.prisma.auditLog.create({
-      data: { workspaceId, actorId: userId, action: "ads.carousel.create", resource: "ad_creation", resourceId: row.id, metadata: { adAccountId: adAccount.id, pageId: page.providerProfileId, cards: spec.cards.length, dailyBudget: spec.dailyBudget, currency: adAccount.currency } },
+      data: { workspaceId, actorId: userId, action: pagePost ? "ads.carousel.page_post" : "ads.carousel.create", resource: "ad_creation", resourceId: row.id, metadata: { adAccountId: adAccount.id, pageId: page.providerProfileId, cards: spec.cards.length, dailyBudget: spec.dailyBudget, currency: adAccount.currency } },
     }).catch(() => undefined);
     await this.queue.enqueueAdCreation(row.id);
     return { ...this.view(row), warnings: carouselAdWarnings(spec), currency: adAccount.currency };
@@ -146,13 +151,16 @@ export class AdsService {
   }
 
   view(r: AdCreation) {
-    const result = (r.result ?? {}) as { adId?: string; campaignId?: string; adSetId?: string; creativeId?: string; adsManagerUrl?: string };
+    const result = (r.result ?? {}) as { adId?: string; campaignId?: string; adSetId?: string; creativeId?: string; adsManagerUrl?: string; postId?: string; postUrl?: string };
     const spec = r.spec as unknown as CarouselAdSpec;
     return {
-      id: r.id, status: r.status, step: r.step, error: r.error, name: spec.name, cards: spec.cards.length,
+      id: r.id, status: r.status, step: r.step, error: r.error, name: spec.name || "Page carousel", cards: spec.cards.length,
       adAccountId: r.adAccountId, pageId: r.pageId,
       adId: result.adId ?? null, campaignId: result.campaignId ?? null, adSetId: result.adSetId ?? null, creativeId: result.creativeId ?? null,
       adsManagerUrl: r.status === "CREATED" ? result.adsManagerUrl ?? null : null,
+      mode: spec.mode ?? "ad",
+      postId: result.postId ?? null,
+      postUrl: r.status === "CREATED" ? result.postUrl ?? null : null,
       createdAt: r.createdAt,
     };
   }

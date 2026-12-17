@@ -84,13 +84,13 @@ export default function MediaPage() {
           {assets.map((a) => (
             <article key={a.id} className="postrow" style={{ display: "grid", gap: 8 }}>
               {a.status === "READY" && a.url && a.mimeType.startsWith("video/") ? (
-                <video src={a.url} controls preload="metadata" style={{ width: "100%", height: 150, objectFit: "contain", borderRadius: 8, background: "#0e1629" }} />
+                <video src={a.url} controls preload="metadata" style={{ width: "100%", height: 150, objectFit: "contain", borderRadius: 8, background: "var(--surface-2)" }} />
               ) : a.status === "READY" && a.url && a.mimeType.startsWith("image/") ? (
-                <img src={a.url} alt={a.fileName} style={{ width: "100%", height: 150, objectFit: "contain", borderRadius: 8, background: "#0e1629" }} />
+                <img src={a.url} alt={a.fileName} style={{ width: "100%", height: 150, objectFit: "contain", borderRadius: 8, background: "var(--surface-2)" }} />
               ) : a.thumbnail ? (
                 <img src={a.thumbnail} alt="" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }} />
               ) : (
-                <div style={{ height: 120, borderRadius: 8, background: "#0e1629", display: "grid", placeItems: "center", color: "#71809f" }}>
+                <div style={{ height: 120, borderRadius: 8, background: "var(--surface-2)", display: "grid", placeItems: "center", color: "var(--muted)" }}>
                   {a.status === "PROCESSING" ? "Importing…" : a.mimeType.startsWith("image") ? "🖼️" : "🎬"}
                 </div>
               )}
@@ -98,7 +98,7 @@ export default function MediaPage() {
               <div className="mini">
                 {label[a.status] ?? a.status} · {a.source.replace("URL_", "URL ").toLowerCase()} · {size(a.sizeBytes)}
               </div>
-              {a.error && <div className="mini" style={{ color: "#e0a0a0", overflowWrap: "anywhere" }}>{a.error}</div>}
+              {a.error && <div className="mini" style={{ color: "var(--danger)", overflowWrap: "anywhere" }}>{a.error}</div>}
               <button className="ghost" style={{ justifySelf: "start" }} onClick={() => void del(a.id)}>Delete</button>
             </article>
           ))}

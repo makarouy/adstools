@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Deployment, type StorageCheck } from "../lib/api";
 
-const DOT = (ok: boolean) => <span style={{ color: ok ? "#16a34a" : "#dc2626", fontWeight: 700 }}>{ok ? "✓" : "✕"}</span>;
-const box = { border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, marginBottom: 10 } as const;
+const DOT = (ok: boolean) => <span style={{ color: ok ? "var(--success)" : "#dc2626", fontWeight: 700 }}>{ok ? "✓" : "✕"}</span>;
+const box = { border: "1px solid var(--border)", borderRadius: 10, padding: 12, marginBottom: 10 } as const;
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /** Readiness, provider callback URLs and a real media reachability check. */
@@ -57,13 +57,13 @@ export function DeploymentPanel() {
                 return (
                   <li key={k} data-status="readiness">
                     {DOT(c.ok)} <strong>{k === "redis" ? "Redis (queue)" : k[0]!.toUpperCase() + k.slice(1)}</strong>
-                    {c.ms != null && <span style={{ color: "#64748b" }}> · {c.ms} ms</span>}
-                    {c.detail && <span style={{ color: "#64748b" }}> — {c.detail}</span>}
+                    {c.ms != null && <span style={{ color: "var(--muted)" }}> · {c.ms} ms</span>}
+                    {c.detail && <span style={{ color: "var(--muted)" }}> — {c.detail}</span>}
                   </li>
                 );
               })}
             </ul>
-            <p className="mini" style={{ color: "#64748b", marginBottom: 0 }}>
+            <p className="mini" style={{ color: "var(--muted)", marginBottom: 0 }}>
               Point your uptime monitor at <code>{d.apiUrl.replace(/\/$/, "")}/v1/health/ready</code>. It answers 503 when any of these is down.
             </p>
           </div>
@@ -77,12 +77,12 @@ export function DeploymentPanel() {
                 <thead><tr style={{ textAlign: "left" }}><th>Provider</th><th>Where</th><th>URL</th><th /></tr></thead>
                 <tbody>
                   {d.callbacks.map((c) => (
-                    <tr key={c.url} style={{ borderTop: "1px solid #e2e8f0" }}>
+                    <tr key={c.url} style={{ borderTop: "1px solid var(--border)" }}>
                       <td style={{ padding: "4px 6px" }}>
                         {c.provider}{" "}
                         {(() => {
                           const set = c.provider.startsWith("Meta") ? d.credentials.meta : c.provider.startsWith("YouTube") ? d.credentials.youtube : d.credentials.tiktok;
-                          return <span data-status="credentials" style={{ color: set ? "#16a34a" : "#94a3b8" }}>{set ? "· keys set" : "· keys not set"}</span>;
+                          return <span data-status="credentials" style={{ color: set ? "var(--success)" : "var(--muted)" }}>{set ? "· keys set" : "· keys not set"}</span>;
                         })()}
                       </td>
                       <td style={{ padding: "4px 6px" }}>{c.field}</td>
@@ -117,7 +117,7 @@ export function DeploymentPanel() {
                 </div>
                 <div data-status="storage">{DOT(check.cleanup.ok)} Test file removed{check.cleanup.detail && !check.cleanup.ok ? ` — ${check.cleanup.detail}` : ""}</div>
                 {check.warnings.map((w) => <p key={w} data-status="warning" style={{ color: "#b45309", margin: "6px 0 0" }}>{w}</p>)}
-                <p style={{ color: "#64748b", marginBottom: 0 }}>{check.note}</p>
+                <p style={{ color: "var(--muted)", marginBottom: 0 }}>{check.note}</p>
               </div>
             )}
           </div>

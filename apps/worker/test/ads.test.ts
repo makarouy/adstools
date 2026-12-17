@@ -33,6 +33,9 @@ function fakePrisma(o: { spec?: unknown; result?: unknown; tokenScopes?: boolean
       findUnique: async () => row,
       update: async ({ data }: any) => { Object.assign(row, JSON.parse(JSON.stringify(data))); updates.push(JSON.parse(JSON.stringify(data))); return row; },
     },
+    socialProfile: {
+      findFirst: async ({ where }: any) => (where.socialAccountId === "sa1" && where.providerProfileId === "PAGE1" ? { metadata: { tokenCiphertext: encryptSecret("PAGE_TOKEN") } } : null),
+    },
     socialAccount: {
       findFirst: async ({ where }: any) => (o.accountActive === false || where.id !== "sa1" ? null : { id: "sa1", tokenCiphertext: encryptSecret("USER_TOKEN") }),
     },
@@ -47,7 +50,8 @@ function fakePrisma(o: { spec?: unknown; result?: unknown; tokenScopes?: boolean
   return { prisma, row, updates };
 }
 
-function fakeGraph(o: { currency?: string; videoStatuses?: string[]; failOn?: { path: RegExp; err: GraphError; times?: number }; accountStatus?: number } = {}) {
+function fakeGraph(o: { currency?: string; videoStatuses?: string[]; failOn?: { path: RegExp; err: GraphError; times?: number }; accountStatus?: number; storyAfter?: number } = {}) {
+  let storyPolls = 0;
   const calls: { method: "GET" | "POST"; path: string; params: Record<string, string>; token: string }[] = [];
   const statuses = [...(o.videoStatuses ?? ["processing", "ready"])];
   let failures = o.failOn?.times ?? Infinity;
@@ -61,6 +65,8 @@ function fakeGraph(o: { currency?: string; videoStatuses?: string[]; failOn?: { 
       if (path === "act_777") return { currency: o.currency ?? "USD", account_status: o.accountStatus ?? 1 };
       if (path === "VID9") return { status: { video_status: statuses.shift() ?? "ready" } };
       if (path === "PAGE1") return { name: "Brand Page" };
+      if (path === "CR1") return ++storyPolls > (o.storyAfter ?? 0) ? { effective_object_story_id: "PAGE1_999" } : {};
+      if (path === "PAGE1_999") return { is_published: true, permalink_url: "https://www.facebook.com/brandpage/posts/999" };
       return {};
     },
     async graphPost(path, params, token) {
@@ -72,6 +78,7 @@ function fakeGraph(o: { currency?: string; videoStatuses?: string[]; failOn?: { 
       if (path.endsWith("/campaigns")) return { id: "CMP1" };
       if (path.endsWith("/adsets")) return { id: "SET1" };
       if (path.endsWith("/ads")) return { id: "AD1" };
+      if (path === "PAGE1_999") return { success: true };
       throw new Error(`unexpected ${path}`);
     },
     async readObject(key) { return Buffer.from(`bytes-of-${key}`); },
@@ -193,4 +200,35 @@ test("already created or failed: the job does nothing", async () => {
   const { deps, calls } = fakeGraph();
   assert.equal((await processAdCreation(prisma as any, "ad1", deps)).status, "skipped");
   assert.equal(calls.length, 0);
+});
+
+const PAGE_SPEC = { ...SPEC, mode: "page_post", name: "", dailyBudget: 0, countries: [], ageMin: 0, ageMax: 0,
+  cards: [{ ...SPEC.cards[0]!, cta: "LIKE_PAGE" }, { ...SPEC.cards[1]!, cta: "FOLLOW_PAGE" }, { ...SPEC.cards[2]!, cta: "NO_BUTTON" }] };
+
+test("page post: the carousel is published on the Page with Follow / Like Page buttons — no campaign, ad set or ad", async () => {
+  const { prisma, row } = fakePrisma({ spec: PAGE_SPEC });
+  const { deps, calls } = fakeGraph({ storyAfter: 1 });
+  const r = await processAdCreation(prisma as any, "ad1", deps);
+  assert.equal(r.status, "published", row.error);
+  assert.equal(row.status, "CREATED");
+  const posts = calls.filter((c) => c.method === "POST").map((c) => c.path);
+  assert.deepEqual(posts, ["act_777/adimages", "act_777/advideos", "act_777/adimages", "act_777/adimages", "act_777/adcreatives", "PAGE1_999"]);
+  assert.ok(!posts.some((x) => /campaigns|adsets|\/ads$/.test(x)), "no ad objects");
+  const kids = JSON.parse(calls.find((c) => c.path.endsWith("/adcreatives"))!.params.object_story_spec).link_data.child_attachments;
+  assert.deepEqual(kids.map((k: any) => k.call_to_action), [{ type: "LIKE_PAGE", value: { page: "PAGE1" } }, { type: "FOLLOW_PAGE", value: { page: "PAGE1" } }, { type: "NO_BUTTON" }]);
+  const publish = calls.find((c) => c.method === "POST" && c.path === "PAGE1_999")!;
+  assert.deepEqual(publish.params, { is_published: "true" });
+  assert.equal(publish.token, "PAGE_TOKEN", "published with the Page's own token");
+  assert.equal(row.result.postId, "PAGE1_999");
+  assert.equal(row.result.postUrl, "https://www.facebook.com/brandpage/posts/999");
+  assert.equal(row.result.campaignId, undefined);
+});
+
+test("page post: if Meta refuses to publish it, the error says nothing was published and no ad was created", async () => {
+  const { prisma, row } = fakePrisma({ spec: PAGE_SPEC });
+  const { deps } = fakeGraph({ failOn: { path: /^PAGE1_999$/, err: new GraphError("(#100) This post can't be published", 100, undefined, 400) } });
+  await processAdCreation(prisma as any, "ad1", deps, { attemptsMade: 0, maxAttempts: 4 });
+  assert.equal(row.status, "FAILED");
+  assert.match(row.error, /refused to publish it on the Page/);
+  assert.match(row.error, /no ad was created/);
 });

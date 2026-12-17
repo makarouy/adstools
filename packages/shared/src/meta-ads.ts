@@ -36,6 +36,18 @@ export const CAROUSEL_AD_CTAS: CtaOption[] = [
   { type: "NO_BUTTON", label: "No button", labelKm: "គ្មានប៊ូតុង" },
 ];
 export const CTA_TYPES = new Set(CAROUSEL_AD_CTAS.map((c) => c.type));
+
+/**
+ * Buttons for a carousel published to the Page (no ad runs). Both point at the
+ * posting Page itself, so a tap follows / likes that Page; nothing else is linked.
+ */
+export const PAGE_POST_CTAS: CtaOption[] = [
+  { type: "FOLLOW_PAGE", label: "Follow", labelKm: "តាមដានផេក" },
+  { type: "LIKE_PAGE", label: "Like Page", labelKm: "ចូលចិត្តផេក" },
+  { type: "NO_BUTTON", label: "No button", labelKm: "គ្មានប៊ូតុង" },
+];
+export const PAGE_POST_CTA_TYPES = new Set(PAGE_POST_CTAS.map((c) => c.type));
+export type CarouselMode = "ad" | "page_post";
 export const ctaLabel = (type: string) => CAROUSEL_AD_CTAS.find((c) => c.type === type)?.label ?? type;
 
 /** Meta's carousel limits. Text limits: hard caps here; Meta truncates past the recommended length. */
@@ -65,6 +77,8 @@ export interface CarouselAdCardSpec {
 }
 
 export interface CarouselAdSpec {
+  /** "ad": a PAUSED campaign/ad set/ad. "page_post": the carousel is published to the Page; no ad is created. */
+  mode?: CarouselMode;
   name: string;
   primaryText: string;
   /** The ad's main link: the "See more" end card and the default for cards. */
@@ -93,13 +107,14 @@ const isHttpsUrl = (s: string) => {
 /** Errors that stop the ad from being created (empty list = valid). */
 export function validateCarouselAdSpec(s: CarouselAdSpec): string[] {
   const L = CAROUSEL_AD_LIMITS;
+  const pagePost = s.mode === "page_post";
   const e: string[] = [];
-  if (!s.name?.trim()) e.push("Give the ad a name.");
-  if (!s.primaryText?.trim()) e.push("Write the primary text (shown above the cards).");
+  if (!pagePost && !s.name?.trim()) e.push("Give the ad a name.");
+  if (!s.primaryText?.trim()) e.push(pagePost ? "Write the post text (shown above the cards)." : "Write the primary text (shown above the cards).");
   if ((s.primaryText ?? "").length > L.primaryTextMax) e.push(`Primary text is longer than ${L.primaryTextMax} characters.`);
   if (!isHttpsUrl(s.link ?? "")) e.push("The website link must be a full https:// address.");
   const n = s.cards?.length ?? 0;
-  if (n < L.minCards || n > L.maxCards) e.push(`A carousel ad needs ${L.minCards}–${L.maxCards} cards (now ${n}).`);
+  if (n < L.minCards || n > L.maxCards) e.push(`A carousel needs ${L.minCards}–${L.maxCards} cards (now ${n}).`);
   (s.cards ?? []).forEach((c, i) => {
     const at = `Card ${i + 1}`;
     if (!c.mediaAssetId) e.push(`${at}: add an image or a video.`);
@@ -107,11 +122,13 @@ export function validateCarouselAdSpec(s: CarouselAdSpec): string[] {
     if ((c.headline ?? "").length > L.headlineMax) e.push(`${at}: the headline is longer than ${L.headlineMax} characters.`);
     if ((c.description ?? "").length > L.descriptionMax) e.push(`${at}: the description is longer than ${L.descriptionMax} characters.`);
     if (!isHttpsUrl(c.link ?? "")) e.push(`${at}: the link must be a full https:// address.`);
-    if (!CTA_TYPES.has(c.cta)) e.push(`${at}: choose a button.`);
+    if (!(pagePost ? PAGE_POST_CTA_TYPES : CTA_TYPES).has(c.cta)) e.push(`${at}: choose a button${pagePost ? " (Follow, Like Page or No button)" : ""}.`);
   });
-  if (!(s.dailyBudget > 0)) e.push("Set a daily budget above 0.");
-  if (!s.countries?.length || s.countries.some((c) => !/^[A-Z]{2}$/.test(c))) e.push("Choose at least one country (2-letter code such as KH).");
-  if (!(s.ageMin >= 18 && s.ageMax <= 65 && s.ageMin <= s.ageMax)) e.push("Age must be between 18 and 65, minimum not above maximum.");
+  if (!pagePost) {
+    if (!(s.dailyBudget > 0)) e.push("Set a daily budget above 0.");
+    if (!s.countries?.length || s.countries.some((c) => !/^[A-Z]{2}$/.test(c))) e.push("Choose at least one country (2-letter code such as KH).");
+    if (!(s.ageMin >= 18 && s.ageMax <= 65 && s.ageMin <= s.ageMax)) e.push("Age must be between 18 and 65, minimum not above maximum.");
+  }
   return e;
 }
 

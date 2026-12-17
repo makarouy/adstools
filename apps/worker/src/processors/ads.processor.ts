@@ -93,6 +93,9 @@ type Result = {
   adId?: string;
   adsManagerUrl?: string;
   currency?: string;
+  /** page_post mode: the Page post Meta made for the carousel, and its public link once published. */
+  postId?: string;
+  postUrl?: string;
 };
 
 export async function processAdCreation(
@@ -179,11 +182,14 @@ export async function processAdCreation(
           name: c.headline,
           ...(c.description ? { description: c.description } : {}),
           ...(m.videoId ? { video_id: m.videoId, ...(m.thumbHash ? { image_hash: m.thumbHash } : { picture: m.picture }) } : { image_hash: m.imageHash }),
-          call_to_action: c.cta === "NO_BUTTON" ? { type: "NO_BUTTON" } : { type: c.cta, value: { link: c.link } },
+          call_to_action: c.cta === "NO_BUTTON" ? { type: "NO_BUTTON" }
+            // Follow / Like Page always point at the posting Page itself.
+            : c.cta === "FOLLOW_PAGE" || c.cta === "LIKE_PAGE" ? { type: c.cta, value: { page: row.pageId } }
+              : { type: c.cta, value: { link: c.link } },
         };
       });
       const creative = await deps.graphPost(`${act}/adcreatives`, {
-        name: `${spec.name} — creative`.slice(0, 100),
+        name: `${spec.name || "Page carousel"} — creative`.slice(0, 100),
         object_story_spec: JSON.stringify({
           page_id: row.pageId,
           link_data: {
@@ -197,6 +203,13 @@ export async function processAdCreation(
       }, token).catch((e) => { throw explainGraphError(e); });
       result.creativeId = String(creative.id);
       await save("carousel created");
+    }
+
+    // Page post mode: no campaign, ad set or ad — publish the carousel's Page post instead.
+    if (spec.mode === "page_post") {
+      await publishCarouselPost(prisma, row, result, deps, token, save);
+      await prisma.adCreation.update({ where: { id }, data: { status: "CREATED", step: "published", result: result as Prisma.InputJsonValue, error: null } });
+      return { status: "published" };
     }
 
     // 3. campaign (budget at campaign level: Advantage campaign budget)
@@ -266,6 +279,45 @@ export async function processAdCreation(
     await prisma.adCreation.update({ where: { id }, data: { status: "FAILED", result: result as Prisma.InputJsonValue, error: message } });
     return { status: "failed" };
   }
+}
+
+/**
+ * The creative's carousel lives in an unpublished Page post (effective_object_story_id).
+ * Publish it on the Page with the Page's own token (is_published=true), then read it
+ * back to confirm. Meta decides whether a post made through ad tools may be published;
+ * if it refuses, nothing is published and nothing is spent, and the reason is shown.
+ */
+async function publishCarouselPost(
+  prisma: PrismaClient, row: { socialAccountId: string; pageId: string; workspaceId: string },
+  result: Result, deps: AdsDeps, userToken: string, save: (step: string) => Promise<void>,
+): Promise<void> {
+  if (!result.postId) {
+    await save("finding the carousel post");
+    for (let i = 0; i < 12 && !result.postId; i++) {
+      const c = await deps.graphGet(result.creativeId!, { fields: "effective_object_story_id" }, userToken).catch((e) => { throw explainGraphError(e); });
+      if (c.effective_object_story_id) result.postId = String(c.effective_object_story_id);
+      else await deps.sleep(5000);
+    }
+    if (!result.postId) throw new GraphError("Meta hasn't made the carousel's Page post yet; will check again.", undefined, undefined, undefined, true);
+    await save("carousel post ready");
+  }
+  const profile = await prisma.socialProfile.findFirst({ where: { socialAccountId: row.socialAccountId, providerProfileId: row.pageId } });
+  const cipher = (profile?.metadata as { tokenCiphertext?: string } | null)?.tokenCiphertext;
+  if (!cipher) throw new PermanentAdError("This Page's access token is missing. Reconnect the Facebook account, then try again.");
+  const pageToken = decryptSecret(cipher);
+  await save("publishing to the Page");
+  try {
+    await deps.graphPost(result.postId, { is_published: "true" }, pageToken);
+  } catch (e) {
+    const ge = explainGraphError(e);
+    if (!(ge instanceof PermanentAdError)) throw ge;
+    throw new PermanentAdError(`Meta made the carousel but refused to publish it on the Page (${ge.message.replace(/^Meta refused: /, "")}). Nothing was published and no ad was created.`);
+  }
+  const p = await deps.graphGet(result.postId, { fields: "is_published,permalink_url" }, pageToken).catch(() => null);
+  if (p && p.is_published === false) {
+    throw new PermanentAdError("Meta accepted the request but the carousel post is still unpublished. Nothing was published and no ad was created.");
+  }
+  if (p?.permalink_url && /^https:\/\/(www\.)?facebook\.com\//.test(p.permalink_url)) result.postUrl = p.permalink_url;
 }
 
 async function uploadImage(deps: AdsDeps, act: string, bytes: Buffer, fileName: string, token: string): Promise<string> {

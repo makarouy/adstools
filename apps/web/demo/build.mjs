@@ -38,6 +38,8 @@ const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>adstools demo</title>
 <meta name="claude:search" content="Interactive demo of adstools, a social media publishing workspace: create posts, import videos from links, carousel ads with buttons, calendar, analytics, auto-reply, team and admin pages. It runs on sample data in the browser and looks like the real dark-themed app.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@400;500;600;700&display=swap">
+<script>try{var t=localStorage.getItem("sf_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>${css.replace(/<\/style/gi, "<\\/style")}</style></head>
 <body><div id="root"><p style="font:16px system-ui;color:#9cabc7;padding:24px">Loading the adstools demo…</p></div>
 <script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;

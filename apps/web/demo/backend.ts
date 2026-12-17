@@ -7,7 +7,7 @@
  */
 import { classifyUrl, normalizeImportUrl } from "../../../packages/shared/src/url-import";
 import { inspectSource, publicFormats, bestFormat } from "../../../packages/shared/src/media-sources";
-import { CAROUSEL_AD_CTAS, CAROUSEL_AD_LIMITS, carouselAdWarnings, validateCarouselAdSpec, type CarouselAdSpec } from "../../../packages/shared/src/meta-ads";
+import { CAROUSEL_AD_CTAS, CAROUSEL_AD_LIMITS, PAGE_POST_CTAS, carouselAdWarnings, validateCarouselAdSpec, type CarouselAdSpec } from "../../../packages/shared/src/meta-ads";
 
 declare const __DEMO_PLANS__: { code: string; name: string; priceCents: number; interval: string; features: { key: string; limit: number | null }[] }[];
 declare const __DEMO_SETTINGS__: { key: string; group: string; secret: boolean }[];
@@ -170,13 +170,14 @@ async function handle(method: string, path: string, q: URLSearchParams, body: an
   if (m(/^\/workspaces\/[^/]+\/ads\/setup$/)) {
     const fb = accounts.find((a) => a.provider === "FACEBOOK");
     return ok({
-      ctas: CAROUSEL_AD_CTAS, limits: CAROUSEL_AD_LIMITS, adsPermissionEnabled: true,
+      ctas: CAROUSEL_AD_CTAS, pagePostCtas: PAGE_POST_CTAS, limits: CAROUSEL_AD_LIMITS, adsPermissionEnabled: true,
       accounts: fb ? [{ socialAccountId: fb.id, name: fb.displayName, hasAdsPermission: true, pages: fb.profiles.map((p) => ({ profileId: p.id, pageId: p.pageId, name: p.name })),
         adAccounts: [{ id: "act_100200300", name: "Kampot Kicks ads", currency: "USD", status: 1 }, { id: "act_100200400", name: "Old account", currency: "USD", status: 2 }], error: null }] : [],
     });
   }
   if (m(/^\/workspaces\/[^/]+\/ads\/carousel$/)) {
-    const spec = { ...body.spec, countries: (body.spec.countries as string[]).map((c) => c.toUpperCase()) } as CarouselAdSpec;
+    const pp = body.spec.mode === "page_post";
+    const spec = { ...body.spec, mode: pp ? "page_post" : "ad", countries: pp ? [] : (body.spec.countries as string[]).map((c) => c.toUpperCase()), ...(pp ? { dailyBudget: 0, ageMin: 0, ageMax: 0 } : {}) } as CarouselAdSpec;
     const errors = validateCarouselAdSpec(spec);
     if (errors.length) return bad(errors.join(" "));
     if (spec.cards.some((c) => !media.some((x) => x.id === c.mediaAssetId && x.status === "READY"))) return bad("A card's media isn't ready yet.");
@@ -354,13 +355,17 @@ function settingsView() {
 function adView(id: string) {
   const a = ads.get(id)!;
   const t = (now() - a.started) / 1000;
-  const steps = ["queued", "uploading image 1/3", "uploading video", "processing video", "creating the carousel", "creating the campaign", "creating the ad set", "creating the ad"];
+  const pp = a.spec.mode === "page_post";
+  const steps = pp
+    ? ["queued", "uploading image 1/3", "uploading video", "processing video", "creating the carousel", "finding the carousel post", "publishing to the Page"]
+    : ["queued", "uploading image 1/3", "uploading video", "processing video", "creating the carousel", "creating the campaign", "creating the ad set", "creating the ad"];
   const i = Math.floor(t / 1.2);
   const done = i >= steps.length;
   return {
-    id, status: done ? "CREATED" : i === 0 ? "QUEUED" : "PROCESSING", step: done ? "done" : steps[i]!, error: null, name: a.spec.name, cards: a.spec.cards.length, adAccountId: a.adAccountId, pageId: a.pageId,
-    adId: done ? "120200000000001" : null, campaignId: i > 5 ? "120200000000002" : null, adSetId: i > 6 ? "120200000000003" : null, creativeId: i > 4 ? "120200000000004" : null,
-    adsManagerUrl: done ? "https://adsmanager.facebook.com/" : null, createdAt: iso(a.started),
+    id, status: done ? "CREATED" : i === 0 ? "QUEUED" : "PROCESSING", step: done ? (pp ? "published" : "done") : steps[i]!, error: null, name: a.spec.name || "Page carousel", cards: a.spec.cards.length, adAccountId: a.adAccountId, pageId: a.pageId,
+    adId: done && !pp ? "120200000000001" : null, campaignId: !pp && i > 5 ? "120200000000002" : null, adSetId: !pp && i > 6 ? "120200000000003" : null, creativeId: i > 4 ? "120200000000004" : null,
+    adsManagerUrl: done && !pp ? "https://adsmanager.facebook.com/" : null, createdAt: iso(a.started),
+    mode: pp ? "page_post" : "ad", postId: done && pp ? "104200000000001_999" : null, postUrl: done && pp ? "https://www.facebook.com/" : null,
   };
 }
 

@@ -388,6 +388,7 @@ export const api = {
 export interface CtaOption { type: string; label: string; labelKm: string }
 export interface AdsSetup {
   ctas: CtaOption[];
+  pagePostCtas: CtaOption[];
   limits: { minCards: number; maxCards: number; headlineMax: number; headlineRecommended: number; descriptionMax: number; descriptionRecommended: number; primaryTextMax: number; primaryTextRecommended: number };
   adsPermissionEnabled: boolean;
   accounts: {
@@ -400,8 +401,9 @@ export interface AdsSetup {
 export interface CreateCarouselAdInput {
   socialAccountId: string; pageProfileId: string; adAccountId: string;
   spec: {
+    mode?: "ad" | "page_post";
     name: string; primaryText: string; link: string; autoOrder: boolean; endCard: boolean;
-    dailyBudget: number; countries: string[]; ageMin: number; ageMax: number;
+    dailyBudget?: number; countries?: string[]; ageMin?: number; ageMax?: number;
     cards: { mediaAssetId: string; headline: string; description?: string; link: string; cta: string }[];
   };
 }
@@ -410,4 +412,5 @@ export interface AdCreationView {
   name: string; cards: number; adAccountId: string; pageId: string;
   adId: string | null; campaignId: string | null; adSetId: string | null; creativeId: string | null;
   adsManagerUrl: string | null; createdAt: string;
+  mode: "ad" | "page_post"; postId: string | null; postUrl: string | null;
 }

@@ -60,3 +60,14 @@ test("ads_management is an optional Meta scope, requested only when an admin ena
   assert.ok(!requestedScopes("META", "").includes("ads_management"));
   assert.ok(requestedScopes("META", "ads_management pages_manage_engagement").includes("ads_management"));
 });
+
+test("page post mode: Follow / Like Page / No button only; no budget or audience needed", async () => {
+  const { PAGE_POST_CTAS } = await import("../src/meta-ads");
+  assert.deepEqual(PAGE_POST_CTAS.map((c) => c.type), ["FOLLOW_PAGE", "LIKE_PAGE", "NO_BUTTON"]);
+  const pp = spec({ mode: "page_post", name: "", dailyBudget: 0, countries: [], ageMin: 0, ageMax: 0,
+    cards: [{ ...spec().cards[0]!, cta: "LIKE_PAGE" }, { ...spec().cards[1]!, cta: "NO_BUTTON" }] });
+  assert.deepEqual(validateCarouselAdSpec(pp), []);
+  const wrong = spec({ mode: "page_post", cards: [{ ...spec().cards[0]!, cta: "SHOP_NOW" }, spec().cards[1]!] });
+  assert.match(validateCarouselAdSpec(wrong).join(" "), /Card 1: choose a button \(Follow, Like Page or No button\)/);
+  assert.match(validateCarouselAdSpec(spec({ cards: [{ ...spec().cards[0]!, cta: "LIKE_PAGE" }, spec().cards[1]!] })).join(" "), /Card 1: choose a button/, "ads keep the website buttons");
+});

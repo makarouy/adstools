@@ -58,7 +58,7 @@ setFromHash(ROUTES);
 
 function Banner() {
   return (
-    <div style={{ background: "#ffcf6b", color: "#1b1300", padding: "7px 14px", fontSize: 13, fontWeight: 600, textAlign: "center" }} role="note">
+    <div style={{ background: "var(--warn-soft)", color: "var(--warn)", borderBottom: "1px solid var(--border)", padding: "7px 14px", fontSize: 13, fontWeight: 600, textAlign: "center" }} role="note">
       Demo with sample data — nothing is sent to Facebook, Instagram, YouTube, TikTok or Meta Ads, and nothing is downloaded. Changes last until you reload.
     </div>
   );

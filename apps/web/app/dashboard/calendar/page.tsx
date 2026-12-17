@@ -178,8 +178,8 @@ export default function CalendarPage() {
                 onDrop={(e) => { e.preventDefault(); void dropOnDay(d); }}
                 style={{
                   minHeight: 92, borderRadius: 8, padding: 6,
-                  border: isOver ? "2px dashed #8da2ff" : sameDay(d, new Date()) ? "1px solid #6575f5" : "1px solid #22304d",
-                  background: isOver ? "#1b2a52" : sameDay(d, new Date()) ? "#16213d" : "#0e1629",
+                  border: isOver ? "2px dashed var(--accent-ink)" : sameDay(d, new Date()) ? "1px solid var(--accent)" : "1px solid var(--border)",
+                  background: isOver ? "var(--accent-soft)" : sameDay(d, new Date()) ? "var(--accent-soft)" : "var(--surface-2)",
                   opacity: dim ? 0.5 : 1,
                 }}
               >

@@ -65,11 +65,11 @@ const STATUS_LABEL: Record<MediaStatus, string> = {
   public_content_access_required: "Public content access required", original_required: "Original file unavailable",
   unavailable: "Unavailable", canceled: "Canceled", failed: "Failed",
 };
-const WARN = "#ffcf6b", BUSY = "#8da2ff", MUTED = "#9cabc7";
+const WARN = "var(--warn)", BUSY = "var(--accent-ink)", MUTED = "var(--muted)";
 const STATUS_COLOR: Record<MediaStatus, string> = {
   uploading: MUTED, detecting: MUTED, preview_ready: BUSY, checking_access: BUSY, downloading: BUSY, processing: BUSY, uploading_storage: BUSY,
-  ready: "#7ee0a8", permission_required: WARN, connected_account_required: WARN, public_content_access_required: WARN, original_required: WARN,
-  unavailable: MUTED, canceled: MUTED, failed: "#ff8097",
+  ready: "var(--success)", permission_required: WARN, connected_account_required: WARN, public_content_access_required: WARN, original_required: WARN,
+  unavailable: MUTED, canceled: MUTED, failed: "var(--danger)",
 };
 /** "Preview ready" as the user should read it: whether the file can actually be fetched, and whether a format must be picked. */
 function statusLabel(it: MediaItem): string {
@@ -382,7 +382,7 @@ export function AddMedia(props: {
       <header style={head}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span aria-hidden style={iconBox}>{accept === "image" ? "🖼" : "🎬"}</span>
-          <strong style={{ letterSpacing: ".06em", textTransform: "uppercase", fontSize: 15 }}>{title}</strong>
+          <strong style={{ fontSize: 16 }}>{title}</strong>
         </div>
         <div role="tablist" aria-label="How to add media" style={seg}>
           {([["urls", "🔗 URLs"], ["upload", "⤴ Upload"], ["recent", "🕘 Recent"]] as [Tab, string][]).map(([t, label]) => (
@@ -423,7 +423,7 @@ export function AddMedia(props: {
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles([...e.dataTransfer.files]); }}
-            style={{ ...drop, borderColor: dragging ? "#8da2ff" : "#2a3a5e", background: dragging ? "#16224033" : "transparent" }}
+            style={{ ...drop, borderColor: dragging ? "var(--accent-ink)" : "var(--border-strong)", background: dragging ? "var(--accent-soft)" : "transparent" }}
           >
             <p style={{ margin: "0 0 12px", fontWeight: 600 }}>Drag {noun} here</p>
             <button type="button" onClick={() => fileInput.current?.click()} disabled={room === 0} style={{ width: "auto" }}>Choose from this device</button>
@@ -441,7 +441,7 @@ export function AddMedia(props: {
                 const on = items.some((x) => x.assetId === a.id);
                 const thumb = a.thumbnail ?? (a.mimeType.startsWith("image") ? a.url : null);
                 return (
-                  <button key={a.id} type="button" aria-pressed={on} onClick={() => toggleRecent(a)} style={{ ...tile, outline: on ? "2px solid #8da2ff" : "none" }}>
+                  <button key={a.id} type="button" aria-pressed={on} onClick={() => toggleRecent(a)} style={{ ...tile, outline: on ? "2px solid var(--accent-ink)" : "none" }}>
                     <div style={tileImg}>
                       {thumb ? <img src={thumb} alt="" style={cover} />
                         : a.mimeType.startsWith("video") && a.url ? <video src={a.url} muted preload="metadata" style={cover} />
@@ -455,13 +455,13 @@ export function AddMedia(props: {
           )
         )}
 
-        {note && <p className="mini" style={{ color: "#ffcf6b", marginBottom: 0 }}>{note}</p>}
+        {note && <p className="mini" style={{ color: "var(--warn)", marginBottom: 0 }}>{note}</p>}
 
         {items.some((i) => i.sourceUrl) && (
           <div className="import-bar" data-status="import-summary">
             <span className="mini">{importSummary(items)}</span>
             {items.some((i) => i.status === "preview_ready" && i.needsRights) && (
-              <label className="mini" style={{ display: "flex", gap: 8, alignItems: "flex-start", flexBasis: "100%", order: 3, color: "#c9d4ea" }}>
+              <label className="mini" style={{ display: "flex", gap: 8, alignItems: "flex-start", flexBasis: "100%", order: 3, color: "var(--ink-2)" }}>
                 <input type="checkbox" checked={rightsOk} onChange={(e) => { setRightsOk(e.target.checked); setNote(null); }} style={{ width: "auto", marginTop: 2 }} />
                 <span>I own the YouTube / Facebook videos in this list, or have the owner&apos;s permission to download and reuse them.</span>
               </label>
@@ -535,7 +535,7 @@ export function PlatformBadge({ platform }: { platform?: string | null }) {
     p === "youtube" ? ["▶", "#c4302b"] : p === "tiktok" ? ["♪", "#111827"] : p === "facebook" ? ["f", "#1877f2"]
     : p === "instagram" ? ["◎", "#c13584"] : p === "threads" ? ["@", "#000"] : p === "capcut" ? ["✂", "#0f172a"]
     : p === "google_drive" ? ["▲", "#1a73e8"] : p === "dropbox" ? ["◆", "#0061ff"] : p === "onedrive" ? ["☁", "#0364b8"]
-    : ["🔗", "#22304d"];
+    : ["🔗", "var(--border)"];
   return (
     <span title={PLATFORM_NAME[p] ?? "Link"} aria-label={PLATFORM_NAME[p] ?? "Link"}
       style={{ width: 20, height: 20, borderRadius: 6, background: bg, color: "#fff", display: "inline-grid", placeItems: "center", fontSize: 11, fontWeight: 800, flex: "none" }}>
@@ -558,7 +558,7 @@ export function MediaRow(props: {
   const res = it.width && it.height ? `${it.width}×${it.height}` : it.definition ? it.definition.toUpperCase() : "";
   return (
     <div {...props.dragProps} data-status={`media-${it.status}`} className="media-row">
-      <div style={{ width: 72, height: 72, borderRadius: 8, overflow: "hidden", background: "#0b1020", flex: "none", display: "grid", placeItems: "center", position: "relative" }}>
+      <div style={{ width: 72, height: 72, borderRadius: 8, overflow: "hidden", background: "var(--surface-3)", flex: "none", display: "grid", placeItems: "center", position: "relative" }}>
         {it.previewUrl ? (it.type === "video" && it.previewUrl.startsWith("blob:") ? <video src={it.previewUrl} muted style={cover} /> : <img src={it.previewUrl} alt="" style={cover} referrerPolicy="no-referrer" />) : <span>{it.type === "video" ? "🎬" : "🖼"}</span>}
         {it.durationSec ? <span style={durationTag}>{fmtDuration(it.durationSec)}</span> : null}
       </div>
@@ -579,11 +579,11 @@ export function MediaRow(props: {
             {it.status !== "ready" && it.sizeBytes ? ` · ${fmtSize(it.sizeBytes)}` : ""}
             {it.status !== "ready" && it.source && fromLink ? ` · ${it.source}` : ""}
           </span>
-          {it.author && <span style={{ color: "#c9d4ea" }}>{it.author}</span>}
+          {it.author && <span style={{ color: "var(--ink-2)" }}>{it.author}</span>}
           {(it.status === "uploading" || working) && <Bar value={it.progress ?? 0} indeterminate={indeterminate} />}
-          {it.error && it.status !== "ready" && <span style={{ color: it.status === "failed" ? "#ff8097" : it.status === "canceled" || it.status === "unavailable" ? MUTED : WARN }}>{it.error}</span>}
+          {it.error && it.status !== "ready" && <span style={{ color: it.status === "failed" ? "var(--danger)" : it.status === "canceled" || it.status === "unavailable" ? MUTED : WARN }}>{it.error}</span>}
           {(it.status === "permission_required" || it.status === "connected_account_required" || it.status === "public_content_access_required") && (
-            <a href="/dashboard/accounts" style={{ color: "#8da2ff" }}>Connect an account →</a>
+            <a href="/dashboard/accounts" style={{ color: "var(--accent-ink)" }}>Connect an account →</a>
           )}
           {it.status === "preview_ready" && it.formats && it.formats.length > 1 && props.onFormat && (
             <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -593,7 +593,7 @@ export function MediaRow(props: {
               </select>
             </label>
           )}
-          {it.note && <span style={{ color: "#9cabc7" }}>{it.note}</span>}
+          {it.note && <span style={{ color: "var(--muted)" }}>{it.note}</span>}
         </div>
       </div>
       <div className="mr-actions">
@@ -622,9 +622,9 @@ export function MediaRow(props: {
 
 function Bar({ value, indeterminate }: { value: number; indeterminate?: boolean }) {
   return (
-    <div style={{ height: 4, background: "#22304d", borderRadius: 4, marginTop: 2, overflow: "hidden" }}>
+    <div style={{ height: 4, background: "var(--border)", borderRadius: 4, marginTop: 2, overflow: "hidden" }}>
       <div className={indeterminate ? "bar-indeterminate" : undefined}
-        style={{ width: indeterminate ? "35%" : `${value}%`, height: "100%", background: "#6575f5", transition: "width .2s" }} />
+        style={{ width: indeterminate ? "35%" : `${value}%`, height: "100%", background: "var(--accent)", transition: "width .2s" }} />
     </div>
   );
 }
@@ -642,14 +642,14 @@ function putWithProgress(url: string, file: File, onProgress: (pct: number) => v
   });
 }
 
-const panel: React.CSSProperties = { border: "1px solid #26334e", borderRadius: 18, background: "linear-gradient(180deg,#131d33,#0f182b)", overflow: "hidden" };
-const head: React.CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "14px 18px", borderBottom: "1px solid #22304d" };
-const iconBox: React.CSSProperties = { width: 40, height: 40, borderRadius: 10, background: "#1a2647", display: "grid", placeItems: "center" };
-const seg: React.CSSProperties = { display: "flex", gap: 4, padding: 4, background: "#0e1629", border: "1px solid #22304d", borderRadius: 12 };
-const segBtn = (on: boolean): React.CSSProperties => ({ width: "auto", minHeight: 0, padding: "8px 14px", borderRadius: 9, background: on ? "#22304d" : "transparent", color: on ? "#eef2ff" : "#9cabc7", border: on ? "1px solid #3a4a6e" : "1px solid transparent", fontWeight: 600 });
-const field: React.CSSProperties = { padding: "11px 12px", borderRadius: 10, border: "1px solid #2a3a5e", background: "#0e1629", color: "#eef2ff", width: "100%" };
+const panel: React.CSSProperties = { border: "1px solid var(--border)", borderRadius: 16, background: "var(--surface)", boxShadow: "var(--shadow)", overflow: "hidden" };
+const head: React.CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "14px 18px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" };
+const iconBox: React.CSSProperties = { width: 40, height: 40, borderRadius: 10, background: "var(--accent-soft)", display: "grid", placeItems: "center" };
+const seg: React.CSSProperties = { display: "flex", gap: 4, padding: 4, background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 12 };
+const segBtn = (on: boolean): React.CSSProperties => ({ width: "auto", minHeight: 0, padding: "8px 14px", borderRadius: 9, background: on ? "var(--surface)" : "transparent", color: on ? "var(--ink)" : "var(--muted)", border: "1px solid transparent", boxShadow: on ? "var(--shadow)" : "none", fontWeight: 600 });
+const field: React.CSSProperties = { padding: "11px 12px", borderRadius: 10, border: "1px solid var(--border-strong)", background: "var(--surface)", color: "var(--ink)", width: "100%" };
 const drop: React.CSSProperties = { border: "2px dashed", borderRadius: 14, padding: "28px 16px", textAlign: "center" };
-const tile: React.CSSProperties = { background: "#0e1629", border: "1px solid #26334e", borderRadius: 10, padding: 8, display: "grid", gap: 6, color: "#eef2ff", width: "100%", minHeight: 0 };
-const tileImg: React.CSSProperties = { height: 80, borderRadius: 6, background: "#0b1020", display: "grid", placeItems: "center", overflow: "hidden" };
+const tile: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, padding: 8, display: "grid", gap: 6, color: "var(--ink)", width: "100%", minHeight: 0 };
+const tileImg: React.CSSProperties = { height: 80, borderRadius: 6, background: "var(--surface-3)", display: "grid", placeItems: "center", overflow: "hidden" };
 const cover: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover" };
 const durationTag: React.CSSProperties = { position: "absolute", right: 3, bottom: 3, background: "#000c", color: "#fff", fontSize: 10, padding: "1px 4px", borderRadius: 4 };

@@ -126,4 +126,4 @@ export default function ReplyPage() {
 }
 
 const lbl: React.CSSProperties = { display: "grid", gap: 6, fontWeight: 600 };
-const inp: React.CSSProperties = { padding: "10px 12px", borderRadius: 9, border: "1px solid #2a3a4e", background: "#0e1629", color: "#eef2ff", width: "100%" };
+const inp: React.CSSProperties = { padding: "10px 12px", borderRadius: 9, border: "1px solid var(--border-strong)", background: "var(--surface-2)", color: "var(--ink)", width: "100%" };

@@ -118,10 +118,10 @@ export default function AccountsPage() {
           <button onClick={connectTikTok}>Connect TikTok</button>
         </div>
       </header>
-      {notice && <p style={{ color: "#7ee0a8" }}>{notice}</p>}
-      {error && <p style={{ color: "#ff8097" }}>{error}</p>}
+      {notice && <p style={{ color: "var(--success)" }}>{notice}</p>}
+      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
       {!accounts ? (
-        <p style={{ color: "#9cabc7" }}>Loading…</p>
+        <p style={{ color: "var(--muted)" }}>Loading…</p>
       ) : accounts.length === 0 ? (
         <article className="empty">
           <h2>No accounts connected</h2>
@@ -135,7 +135,7 @@ export default function AccountsPage() {
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                 <div>
                   <strong style={{ fontSize: 18 }}>{a.displayName}</strong>{" "}
-                  <span style={{ color: "#9cabc7" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
+                  <span style={{ color: "var(--muted)" }}>· {a.provider.toLowerCase()} · {a.status.toLowerCase()}</span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button className="ghost" style={{ width: "auto" }} onClick={() => void reconnect(a.id)}>
@@ -146,7 +146,7 @@ export default function AccountsPage() {
                   )}
                 </div>
               </div>
-              <p className="mini" style={{ marginTop: 8, color: a.health === "connected" ? "#7ee0a8" : a.health === "expiring_soon" || a.health === "expired" || a.health === "access_expired_refreshable" || a.health === "no_profiles" || a.health === "credentials_missing" ? "#ffcf6b" : "#9cabc7" }}>
+              <p className="mini" style={{ marginTop: 8, color: a.health === "connected" ? "var(--success)" : a.health === "expiring_soon" || a.health === "expired" || a.health === "access_expired_refreshable" || a.health === "no_profiles" || a.health === "credentials_missing" ? "var(--warn)" : "var(--muted)" }}>
                 {a.health === "connected" && "Connection looks healthy based on stored credentials and profile data."}
                 {a.health === "inactive" && "Connection is inactive; reconnect to restore access."}
                 {a.health === "credentials_missing" && "No stored access or refresh credential. Reconnect this account."}
@@ -157,7 +157,7 @@ export default function AccountsPage() {
                 {a.health === "no_profiles" && "No publishable profiles are currently associated with this account."}
                 {a.tokenExpiresAt && <> Token expiry: {new Date(a.tokenExpiresAt).toLocaleString()}.</>}
               </p>
-              <p className="mini" style={{ marginTop: 8, color: "#9cabc7" }}>
+              <p className="mini" style={{ marginTop: 8, color: "var(--muted)" }}>
                 Refresh permissions opens the provider's authorization screen again. Approve the requested access to update this connection; existing posts and profile history are retained.
               </p>
               <div style={{ marginTop: 12 }}>
@@ -171,7 +171,7 @@ export default function AccountsPage() {
                       Token validity: {diagnostics[a.id]!.tokenValidity}. Checked: {diagnostics[a.id]!.scopesCheckedAt ? new Date(diagnostics[a.id]!.scopesCheckedAt!).toLocaleString() : "not available"}.
                     </p>
                     {diagnostics[a.id]!.missingScopes.length > 0 ? (
-                      <div className="mini" style={{ color: "#ffcf6b" }}>
+                      <div className="mini" style={{ color: "var(--warn)" }}>
                         <p style={{ margin: "6px 0" }}>Missing or unconfirmed: {diagnostics[a.id]!.missingScopes.join(", ")}</p>
                         {diagnostics[a.id]!.declinedScopes.length > 0 && (
                           <p style={{ margin: "6px 0" }}>You declined: {diagnostics[a.id]!.declinedScopes.join(", ")}. Fix permissions asks for these again.</p>
@@ -179,10 +179,10 @@ export default function AccountsPage() {
                         <button style={{ width: "auto" }} onClick={() => void reconnect(a.id)}>Fix permissions</button>
                       </div>
                     ) : (
-                      <p className="mini" style={{ color: "#7ee0a8" }}>All listed required scopes are present in the available scope record.</p>
+                      <p className="mini" style={{ color: "var(--success)" }}>All listed required scopes are present in the available scope record.</p>
                     )}
                     <p className="mini" style={{ marginTop: 6 }}>Granted: {diagnostics[a.id]!.grantedScopes.length ? diagnostics[a.id]!.grantedScopes.join(", ") : "No scope list returned"}.</p>
-                    {diagnostics[a.id]!.diagnosticError && <p className="mini" style={{ color: "#ffcf6b" }}>{diagnostics[a.id]!.diagnosticError}</p>}
+                    {diagnostics[a.id]!.diagnosticError && <p className="mini" style={{ color: "var(--warn)" }}>{diagnostics[a.id]!.diagnosticError}</p>}
                     <p className="mini" style={{ marginTop: 6 }}>{diagnostics[a.id]!.note}</p>
                     {diagnostics[a.id]!.profiles.some((profile) => profile.eligibility) && (
                       <div style={{ marginTop: 10 }}>
@@ -210,7 +210,7 @@ export default function AccountsPage() {
                   </div>
                 )}
               </div>
-              <ul style={{ color: "#aab7d2", marginTop: 10 }}>
+              <ul style={{ color: "var(--muted)", marginTop: 10 }}>
                 {a.profiles.map((p) => (
                   <li key={p.id}>
                     {p.name}
@@ -224,7 +224,7 @@ export default function AccountsPage() {
                   </li>
                 ))}
               </ul>
-              {a.status !== "ACTIVE" && <p className="mini" style={{ color: "#ffcf6b" }}>This connection is inactive. Reconnect to restore publishing access. Existing post history is retained.</p>}
+              {a.status !== "ACTIVE" && <p className="mini" style={{ color: "var(--warn)" }}>This connection is inactive. Reconnect to restore publishing access. Existing post history is retained.</p>}
             </article>
           ))}
         </div>
