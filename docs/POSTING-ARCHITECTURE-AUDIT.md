@@ -39,11 +39,10 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 
 ## Remaining work
 
-1. Complete the Docker stack / browser E2E pipeline. The user requested implementation-first and does not want repeated test runs; CI status is tracked separately and is not represented as a completed product feature.
-2. Add platform-specific account permission and capability diagnostics in the account connection UI (the registry currently validates adapter format support, not account-level eligibility).
-3. Add deeper account-level permission diagnostics and provider-specific scope recovery guidance. Signed Meta deauthorization and data-deletion callbacks, plus manual disconnect/reconnect, are implemented.
-4. Add remaining provider-specific metadata controls where the official API and granted scopes support them. YouTube visibility is configurable (public/unlisted/private); TikTok remains SELF_ONLY in the current adapter because unaudited apps are restricted.
-6. Complete production operations: real public S3/CDN reachability, backups, monitoring/alerts, token revocation handling, and documented app-review / permission prerequisites.
+1. Add provider-scope introspection and actionable permission recovery where provider APIs expose granted scopes. Current account diagnostics cover only locally observable credential, profile, connection, and expiry state.
+2. Add remaining provider-specific metadata controls where official APIs and granted scopes support them. YouTube visibility is configurable (public/unlisted/private); TikTok remains SELF_ONLY in the current adapter because unaudited apps are restricted.
+3. Complete production operations on the target infrastructure: verify public S3/CDN reachability, configure off-host backups and monitoring/alerts, validate provider callback settings, and complete provider app review.
+4. Complete Docker stack / browser E2E and controlled provider publishing checks before production release. These checks have not been run for the latest changes.
 
 ## Latest composer implementation
 
@@ -52,6 +51,8 @@ This refactor is incremental. Existing Prisma records, legacy `Post.kind` values
 - Added a signed Meta deauthorization callback that verifies HMAC-SHA256, revokes Facebook/Instagram account credentials, and clears profile token metadata.
 - Added a signed Meta data-deletion callback with persisted confirmation/status records; it revokes and anonymizes provider account/profile identifiers and removes profile-linked automation/comment records.
 - Added safe disconnect/reconnect controls that retain historical posts and revoke linked Instagram credentials when a Facebook identity is disconnected.
+- Added account health diagnostics for connection status, stored credential presence, profile availability, known token expiry, and expired-but-refreshable access tokens. These do not claim to verify provider-granted scopes.
+- Added a production operations runbook covering environment configuration, HTTPS/network boundaries, migration rollout, PostgreSQL backup/restore, Redis/object storage persistence, health/log monitoring, and release checks.
 - Added YouTube visibility selection (public/unlisted/private) from the composer through API persistence to the worker; TikTok's current SELF_ONLY restriction is explained in the UI.
 - Story targets are treated as immediate-only and single-media in the composer; a mixed Photos + Story selection is constrained to one image.
 - Added a live content preview showing target-specific format labels, caption, title, link, and selected media thumbnails. It is explicitly approximate because final rendering is provider-controlled.
