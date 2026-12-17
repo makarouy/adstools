@@ -164,11 +164,12 @@ export function Shell(props: { active: string; children: React.ReactNode }) {
           <div className="crumbs">
             {here ? (
               <>
-                <span className="feature-badge"><Icon name={here.icon} size={18} /></span>
-                <span className="crumb-text">
-                  <span className="crumb-page">{here.label}</span>
-                  <span className="crumb-hint">{here.hint}</span>
-                </span>
+                <span className="feature-badge sm"><Icon name={here.icon} size={15} /></span>
+                <span className="crumb-section">{wsName}</span>
+                <span className="crumb-sep">/</span>
+                <span className="crumb-section">{here.section}</span>
+                <span className="crumb-sep">/</span>
+                <span className="crumb-page">{here.label}</span>
               </>
             ) : <span className="crumb-page">adstools</span>}
           </div>

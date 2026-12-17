@@ -42,7 +42,6 @@ export function DeploymentPanel() {
 
   return (
     <>
-      <h2 style={{ fontSize: 16 }}>Deployment</h2>
       {loadError && <p className="err">{loadError}</p>}
       {d && (
         <>

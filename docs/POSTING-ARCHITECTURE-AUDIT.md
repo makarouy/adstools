@@ -581,3 +581,8 @@ What was actually executed on this branch, with results:
 - Shared building blocks in `apps/web/app/dashboard/ui.tsx`: PageHeader, StatStrip, Panel, EmptyState.
 - Members, Manage posts, Auto-reply and Social accounts are now data tables with status pills and row actions; every page has a described header; form fieldsets render as titled panels.
 - No API or data changes. Verified: shared 145, worker 136, API 120 passing; web tsc and `next build` OK; CI 86/86 e2e, restore drill OK, browser check on every page.
+
+### Unified page template A–Z
+- Topbar is now a breadcrumb (workspace / section / page) instead of repeating the page title.
+- Media library (search, type filter, stat strip, cards with status pills), Billing (plan cards with readable limits), Account & security (panels with status pills), Analytics (stat strip, trend cards, posts table) and Platform admin (now inside the app shell, split into tabs: Overview, Integrations, Deployment & health, Reconciliation, Users, Workspaces) use the same PageHeader / StatStrip / Panel template as the other pages.
+- Secondary ("ghost") buttons are outlined buttons instead of underlined links. No API or data changes.

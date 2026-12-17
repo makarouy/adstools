@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, auth, ApiError } from "../../lib/api";
 import { Shell } from "../shell";
+import { PageHeader, Panel } from "../ui";
 
 type Plan = Awaited<ReturnType<typeof api.plans>>[number];
 
@@ -57,43 +58,47 @@ export default function BillingPage() {
 
   const money = (c: number) => (c === 0 ? "Free" : `$${(c / 100).toFixed(0)}/mo`);
 
+  const FEATURE: Record<string, string> = {
+    social_accounts: "Social accounts", monthly_posts: "Posts per month", team_members: "Team members",
+    ai_credits: "AI credits", analytics: "Analytics",
+  };
+  const show = (key: string, limit: number | null) =>
+    key === "analytics" ? (limit ? "Included" : "Not included") : limit === null ? "Unlimited" : limit.toLocaleString();
   return (
     <Shell active="billing">
-      <div className="head">
-        <div className="ph-text"><h1>Billing</h1><p>Your plan, limits and payments.</p></div>
-      </div>
-      <p className="muted">
-        Choose a payment method, then a plan. Each gateway activates once its keys are configured on the server.
-      </p>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "8px 0 4px" }}>
-        <span className="mini">Pay with:</span>
-        <select value={gateway} onChange={(e) => setGateway(e.target.value)} style={{ width: "auto" }}>
-          <option value="stripe">Stripe (card)</option>
-          <option value="paypal">PayPal</option>
-          <option value="payway">ABA PayWay</option>
-        </select>
-      </div>
+      <PageHeader title="Billing" description="Compare plans and upgrade. Each payment method works once its keys are set on the server." />
       {error && <p className="err">{error}</p>}
-      <div className="cards" style={{ gridTemplateColumns: "repeat(3,1fr)", marginTop: 10 }}>
-        {plans.map((p) => (
-          <article key={p.code} className="stat">
-            <p style={{ textTransform: "uppercase", letterSpacing: ".1em" }}>{p.name}</p>
-            <strong style={{ fontSize: 26 }}>{money(p.priceCents)}</strong>
-            <ul className="mini" style={{ paddingLeft: 16, marginTop: 10 }}>
-              {p.features.map((f) => (
-                <li key={f.key}>
-                  {f.key.replace(/_/g, " ")}: {f.limit === null ? "unlimited" : f.limit}
-                </li>
-              ))}
-            </ul>
-            {p.priceCents > 0 && (
-              <button style={{ marginTop: 12 }} disabled={busy === p.code} onClick={() => upgrade(p.code)}>
-                {busy === p.code ? "Starting…" : `Upgrade to ${p.name}`}
-              </button>
-            )}
-          </article>
-        ))}
-      </div>
+      <Panel title="Plans" count={plans.length}
+        tools={<>
+          <label className="mini" htmlFor="gateway" style={{ margin: 0 }}>Pay with</label>
+          <select id="gateway" value={gateway} onChange={(e) => setGateway(e.target.value)} style={{ width: "auto" }}>
+            <option value="stripe">Stripe (card)</option>
+            <option value="paypal">PayPal</option>
+            <option value="payway">ABA PayWay</option>
+          </select>
+        </>}>
+        <div className="plan-grid">
+          {plans.map((p, i) => (
+            <article key={p.code} className={`plan-card ${i === 1 ? "featured" : ""}`}>
+              <div className="plan-top">
+                <h3>{p.name}</h3>
+                {i === 1 && <span className="pill info">Most popular</span>}
+              </div>
+              <div className="plan-price">{money(p.priceCents)}</div>
+              <ul className="plan-list">
+                {p.features.map((f) => (
+                  <li key={f.key}><span>{FEATURE[f.key] ?? f.key.replace(/_/g, " ")}</span><strong>{show(f.key, f.limit)}</strong></li>
+                ))}
+              </ul>
+              {p.priceCents > 0 ? (
+                <button className={i === 1 ? "" : "ghost"} disabled={busy === p.code} onClick={() => upgrade(p.code)}>
+                  {busy === p.code ? "Starting…" : `Upgrade to ${p.name}`}
+                </button>
+              ) : <button className="ghost" disabled>Free forever</button>}
+            </article>
+          ))}
+        </div>
+      </Panel>
     </Shell>
   );
 }
