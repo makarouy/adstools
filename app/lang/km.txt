@@ -1643,3 +1643,13 @@ Delete your data	លុបទិន្នន័យរបស់អ្នក
 Remove your Facebook connection	ដក Facebook ចេញ
 Delete your whole account	លុបគណនីទាំងស្រុង
 Can’t log in?	Login មិនបាន?
+Remove from history	ដកចេញពីប្រវត្តិ
+Clear all failed	លុបការផុសបរាជ័យទាំងអស់
+Removed from history.	បានដកចេញពីប្រវត្តិហើយ។
+{n} post removed from history.	បានដកការផុស {n} ចេញពីប្រវត្តិ។
+{n} posts removed from history.	បានដកការផុស {n} ចេញពីប្រវត្តិ។
+Nothing to remove. Only failed or cancelled posts can be removed.	គ្មានអ្វីត្រូវដកទេ។ អាចដកបានតែការផុសបរាជ័យ ឬបានបោះបង់។
+Only failed or cancelled posts can be removed.	អាចដកបានតែការផុសបរាជ័យ ឬបានបោះបង់។
+Remove the selected failed or cancelled posts from your history? Nothing changes on Facebook.	ដកការផុសបរាជ័យ ឬបានបោះបង់ដែលបានជ្រើស ចេញពីប្រវត្តិ? គ្មានអ្វីប្រែប្រួលលើ Facebook ទេ។
+Remove every failed post from your history? Nothing changes on Facebook.	ដកការផុសបរាជ័យទាំងអស់ចេញពីប្រវត្តិ? គ្មានអ្វីប្រែប្រួលលើ Facebook ទេ។
+Remove this post from your history? Nothing changes on Facebook.	ដកការផុសនេះចេញពីប្រវត្តិ? គ្មានអ្វីប្រែប្រួលលើ Facebook ទេ។

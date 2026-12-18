@@ -772,7 +772,7 @@ document.querySelectorAll('form[data-many]').forEach(f => {
   const sync = () => {
     const k = boxes.filter(b => b.checked).length;
     f.classList.toggle('on', k > 0);
-    go.forEach(b => { const want = b.value === 'many_delete' ? 'published' : b.value === 'many_cancel' ? 'pending' : ''; b.disabled = !boxes.some(x => x.checked && (!want || x.dataset.kind === want)); });
+    go.forEach(b => { const want = b.value === 'many_delete' ? 'published' : b.value === 'many_cancel' ? 'pending' : b.value === 'many_remove' ? 'failed cancelled' : ''; b.disabled = !boxes.some(x => x.checked && (!want || want.split(' ').includes(x.dataset.kind))); });
     count.textContent = T(k ? (k === 1 ? '1 selected' : `${k} selected`) : 'None selected');
     all.checked = k > 0 && k === boxes.length; all.indeterminate = k > 0 && k < boxes.length;
     boxes.forEach(b => b.closest('li')?.classList.toggle('chosen', b.checked));

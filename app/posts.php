@@ -379,3 +379,15 @@ function housekeeping(): void
     q('DELETE FROM login_attempts WHERE created_at<?', [now(-86400)]);
     q('DELETE FROM password_resets WHERE expires_at<?', [now()]);
 }
+
+
+/** Removes failed or cancelled posts from someone's history. Published and waiting ones are never touched. Returns how many. */
+function remove_from_history(array $u, array $ids): int
+{
+    $ids = array_slice(array_values(array_filter(array_map('intval', $ids))), 0, 500);
+    if (!$ids) return 0;
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $n = q("DELETE t FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status IN ('failed','cancelled') AND t.id IN ($in)", [$u['id'], ...$ids])->rowCount();
+    if ($n) q('DELETE FROM posts WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=posts.id)', [$u['id']]);
+    return $n;
+}
