@@ -11,4 +11,5 @@ cp "$SRC"/README.md "$SRC"/config.sample.php "$SRC"/setup.sh "$SRC"/update.sh "$
 chown -R root:www-data "$TO/app" "$TO/public" "$TO/cron" "$TO/sql"
 chmod -R u=rwX,g=rX,o= "$TO/app" "$TO/public" "$TO/cron" "$TO/sql"
 php "$TO/cron/update.php"
+if command -v a2enmod >/dev/null; then a2enmod -q headers deflate && (systemctl reload apache2 2>/dev/null || service apache2 reload 2>/dev/null || true); fi
 echo "Updated. Your settings and uploads were kept."

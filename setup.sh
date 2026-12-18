@@ -53,7 +53,7 @@ cat > /etc/apache2/sites-available/adstools.conf <<CONF
     </Directory>
 </VirtualHost>
 CONF
-a2enmod -q rewrite
+a2enmod -q rewrite headers deflate
 a2ensite -q adstools
 apache2ctl configtest 2>/dev/null
 service apache2 restart >/dev/null
