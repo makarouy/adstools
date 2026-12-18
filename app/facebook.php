@@ -132,21 +132,46 @@ function remove_page(int $id): void
 
 /** Facebook often refuses a video upload for a moment ("There was a problem uploading your video").
     Tries twice more, 15 and 45 seconds later, before giving up with a clear next step. Nothing is on the Page until it works. */
-function fb_again(callable $send, ?callable $fix = null)
+function fb_again(callable $send)
 {
     // Only a clear refusal: when Facebook didn't answer, the video may already be on the Page.
     $busy = fn(FacebookError $e) => $e->refused && (bool)preg_match('/problem uploading|try again|temporarily|timed? ?out|unexpected error|\(#(1|2|6000|351|352|390)\)/i', $e->getMessage());
-    foreach ([15, 45, 0] as $wait) {
+    foreach ([5, 0] as $wait) {
         try { return $send(); } catch (FacebookError $e) {
-            if (!$busy($e)) throw $e;
-            if (!$wait) {
-                // Last try: remake the video as a plain MP4 on the server, then send that once.
-                if ($fix && $fix()) { try { return $send(); } catch (FacebookError $e2) { $e = $e2; } }
-                throw FacebookError::refused($e->getMessage() . ' adstools tried several times' . ($fix && ffmpeg_ok() ? ', also with the video remade as a standard MP4' : '') . '. Try another copy of the video, or open Edit on it and save it.');
-            }
+            if (!$busy($e) || !$wait) throw $e;
             sleep($wait);
         }
     }
+}
+
+/** Uploads a video to a Page in 8 MB pieces (start, transfer, finish) and publishes it. Returns the video id. */
+function fb_page_video(string $pageId, string $token, array $m, array $finish): string
+{
+    $size = (int)$m['size'];
+    $s = fb_call('POST', "$pageId/videos", $token, ['upload_phase' => 'start', 'file_size' => $size], true);
+    $session = (string)$s['upload_session_id'];
+    $from = (int)$s['start_offset']; $to = (int)$s['end_offset'];
+    $fh = fopen(media_path($m), 'rb');
+    $tmp = tempnam(sys_get_temp_dir(), 'fbv');
+    $report = $GLOBALS['fb_progress'] ?? null;
+    unset($GLOBALS['fb_progress']);   // pieces report here, as a share of the whole file
+    try {
+        while ($from < $to) {
+            fseek($fh, $from);
+            file_put_contents($tmp, fread($fh, $to - $from));
+            for ($try = 0; ; $try++) {
+                try {
+                    $r = fb_call('POST', "$pageId/videos", $token, ['upload_phase' => 'transfer', 'upload_session_id' => $session, 'start_offset' => $from,
+                        'video_file_chunk' => new CURLFile($tmp, 'application/octet-stream', 'chunk')], true);
+                    break;
+                } catch (FacebookError $e) { if ($try >= 2) throw $e; sleep(3); }   // a piece can be sent again safely
+            }
+            [$from, $to] = [(int)$r['start_offset'], (int)$r['end_offset']];
+            if ($report) $report(min(1, $from / max(1, $size)));
+        }
+    } finally { fclose($fh); @unlink($tmp); if ($report) $GLOBALS['fb_progress'] = $report; }
+    fb_call('POST', "$pageId/videos", $token, ['upload_phase' => 'finish', 'upload_session_id' => $session] + $finish, true);
+    return (string)$s['video_id'];
 }
 
 /** Sends the file to Facebook in one go, for Reels and video Stories. */
@@ -296,20 +321,13 @@ function fb_publish(array $post, array $media, array $page, array $account): str
             throw new UserError('This post type needs an ad account. Choose one on the Facebook accounts page.');
 
         case 'video':
-            // The file goes up with the person's token; the Page token publishes it.
+            // Straight to the Page, in pieces, with the Page's own token: the quickest and surest way Facebook offers.
             $m = $media[0];
-            $ut = decrypt($account['token']);
-            return fb_again(function () use (&$m, $ut, $id, $token, $post) {
-                $s = fb_call('POST', cfg('fb_app_id') . '/uploads', $ut, ['file_name' => 'video.mp4', 'file_length' => $m['size'], 'file_type' => 'video/mp4']);
-                $up = fb_http('POST', cfg('fb_graph_url') . '/' . cfg('fb_version') . '/' . $s['id'], [],
-                    ["Authorization: OAuth $ut", 'file_offset: 0', 'Content-Type: application/octet-stream'], media_path($m));
-                return fb_call('POST', "$id/videos", $token, ['description' => $post['message'], 'fbuploader_video_file_chunk' => $up['h']], true)['id'];
-            }, function () use (&$m) { $n = video_make_standard($m); if ($n) $m = $n; return (bool)$n; });
+            return fb_again(fn() => fb_page_video($id, $token, $m, ['description' => $post['message']]));
 
         case 'reel':
             $v = $media[0];
-            return (string)fb_again(function () use (&$v, $id, $token, $post) { return fb_send_video('video_reels', $id, $token, $v, ['video_state' => 'PUBLISHED', 'description' => $post['message']])['video_id']; },
-                function () use (&$v) { $n = video_make_standard($v); if ($n) $v = $n; return (bool)$n; });
+            return (string)fb_again(fn() => fb_send_video('video_reels', $id, $token, $v, ['video_state' => 'PUBLISHED', 'description' => $post['message']])['video_id']);
 
         case 'story':
             if ($media[0]['kind'] === 'video') return (string)(fb_send_video('video_stories', $id, $token, $media[0])['post_id'] ?? '');

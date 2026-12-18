@@ -1613,7 +1613,6 @@ Remove this post from your history? Nothing changes on Facebook.	ដកការ
 Right now	ពេលនេះ
 Over time	តាមពេលវេលា
 Updated {x} · every 30 seconds	Update {x} · រៀងរាល់ 30 វិនាទី
-Web workers	Web workers
 When all are busy, pages wait.	ពេលរវល់ទាំងអស់ ទំព័រត្រូវរង់ចាំ។
 Most allowed is unknown.	មិនដឹងចំនួនអតិបរមា។
 People online	អ្នកកំពុងប្រើ
@@ -1625,13 +1624,9 @@ None late	គ្មានយឺត
 {n} post late. Check the timer job.	ការផុស {n} យឺត។ ពិនិត្យ Timer job។
 {n} posts late. Check the timer job.	ការផុស {n} យឺត។ ពិនិត្យ Timer job។
 Posts and people	ការផុស និងអ្នកប្រើ
-Load	Load
-Memory	Memory
-Disk	Disk
 Up for	ដំណើរការបាន
 Server time	ម៉ោង Server
 Code cache (OPcache)	Code cache (OPcache)
-Database	Database
 Stored files	File ដែលរក្សាទុក
 Live videos playing	Live កំពុងចាក់
 Details	ព័ត៌មានលម្អិត
@@ -1642,7 +1637,6 @@ No swap	គ្មាន Swap
 7 days	7 ថ្ងៃ
 14 days	14 ថ្ងៃ
 The timer job saves a reading every minute. Charts appear after a few minutes.	Timer job កត់ត្រាទិន្នន័យរៀងរាល់នាទី។ ក្រាហ្វនឹងបង្ហាញក្រោយពីប៉ុន្មាននាទី។
-Updated	Update
 every 30 seconds	រៀងរាល់ 30 វិនាទី
 Delete post videos after	លុបវីដេអូដែលបានផុស ក្រោយ
 Photos from posts	រូបភាពដែលបានផុស
@@ -1680,3 +1674,17 @@ Now sends straight away. Schedule lets you pick a date and time.	Now ផុស�
 Delete old posts	លុបផុសចាស់ៗ
 You can leave this page. Posting keeps going in the background.	អាចចាកចេញពីទំព័រនេះបាន។ ការផុសនៅតែបន្តនៅ Background។
 See Post History	មើល Post History
+
+Memory	អង្គចងចាំ (RAM)
+Disk	ទំហំផ្ទុក (Disk)
+Load	បន្ទុក CPU (Load)
+Database	មូលដ្ឋានទិន្នន័យ (Database)
+Updated	បានធ្វើបច្ចុប្បន្នភាព
+Web workers	Web workers (អ្នកបម្រើទំព័រ)
+See also:	មើលផងដែរ៖
+Questions?	មានសំណួរ?
+Questions or a request to delete your data?	មានសំណួរ ឬចង់លុបទិន្នន័យ?
+Download CSV	Download CSV
+Code cache (OPcache)	Code cache (OPcache)
+Link Telegram	Link Telegram
+Uploading to Facebook	កំពុង Upload ទៅ Facebook
