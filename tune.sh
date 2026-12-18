@@ -87,7 +87,7 @@ MaxKeepAliveRequests 1000
 Timeout 30
 # Publishing a big video to Facebook can take many minutes inside PHP.
 ProxyTimeout 1800
-RequestReadTimeout header=20-40,MinRate=500 body=30,MinRate=500
+RequestReadTimeout header=20-40,MinRate=500 body=120,MinRate=100
 CONF
 a2enmod -q reqtimeout >/dev/null 2>&1; a2enconf -q adstools-tune >/dev/null 2>&1
 

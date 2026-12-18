@@ -5,7 +5,7 @@ const BUTTONS = ['NO_BUTTON' => 'No button', 'FOLLOW_PAGE' => 'Follow', 'LEARN_M
 const NEEDS = ['photo' => 'max_photos', 'video' => 'can_video', 'reel' => 'can_reel', 'story' => 'can_story', 'carousel' => 'can_carousel', 'vcarousel' => 'can_carousel', 'cta' => 'can_carousel', 'vcta' => 'can_carousel', 'ie' => 'can_carousel'];
 function plan_can(array $plan, string $type): bool { return !isset(NEEDS[$type]) || $plan[NEEDS[$type]]; }
 function good_link(string $l): bool { return strlen($l) <= 2000 && preg_match('~^https?://~i', $l) && filter_var($l, FILTER_VALIDATE_URL); }
-const CHUNK = 4 * 1024 * 1024;
+const CHUNK = 2 * 1024 * 1024;   // small pieces get through a weak or busy connection
 
 function storage_dir(): string { return cfg('storage_dir') ?: __DIR__ . '/../storage/uploads'; }
 function media_path(array $m): string { return storage_dir() . '/' . $m['path']; }

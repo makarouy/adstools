@@ -176,8 +176,8 @@ const showTab = () => { const t = $('.tabs [aria-current]'); if (t) t.parentElem
 showTab();
 
 /** Uploads a file in pieces and resolves to its id. A piece that gets no answer is asked about and sent again,
-    so a weak connection slows the upload down instead of stopping it. At most two files go up at once. */
-const uploadSlots = { free: 2, wait: [] };
+    so a weak connection slows the upload down instead of stopping it. One file goes up at a time. */
+const uploadSlots = { free: 1, wait: [] };
 async function sendFile(file, name, kind, progress = () => {}, stopped = () => false) {
   if (uploadSlots.free > 0) uploadSlots.free--; else await new Promise(r => uploadSlots.wait.push(r));
   try {
@@ -1106,6 +1106,10 @@ function whenPicker() {
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   input.classList.add('whenhide'); input.tabIndex = -1;
   input.after(b);
+  // The button shows only while Schedule is picked, like the field it stands for.
+  const sync = () => { b.hidden = input.hidden || !!input.closest('[hidden]'); if (b.hidden) closeDates(); };
+  new MutationObserver(sync).observe(input, { attributes: true, attributeFilter: ['hidden'] });
+  sync();
   input.paint = () => {
     const km = document.documentElement.lang === 'km';
     b.classList.toggle('empty', !input.value);
