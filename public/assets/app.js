@@ -625,7 +625,7 @@ function setUpComposer(composer) {
         if (i && !picked && files.length === 1 && Math.abs(i.w / i.h - 9 / 16) < 0.02 && i.w >= 540 && i.s >= 3 && i.s <= 90) setType('reel');
       }
       if (f.kind === 'video' && !fixable) await checkVideo(f);
-      const id = await sendFile(f.file, f.file.name, f.kind, p => { const bar = $('progress', f.li); if (bar) bar.value = p; }, () => f.removed);
+      const id = await sendFile(f.file, f.file.name, f.kind, p => { const bar = $('progress', f.li); if (bar) { bar.value = p; $('small', f.li).textContent = `${T('Uploading')} ${Math.floor(p * 100)}%`; } }, () => f.removed);
       if (f.removed) return;
       f.id = id;
       f.ready = true;
@@ -696,7 +696,7 @@ function setUpComposer(composer) {
     $('#results').hidden = false;
     const list = targets.map(t => {
       const li = make('li');
-      li.innerHTML = '<div class="grow"><strong></strong><small class="err"></small></div><span class="tag pending">Waiting</span>';
+      li.innerHTML = '<div class="grow"><strong></strong><progress class="sendbar" max="100" hidden></progress><small class="err"></small></div><span class="tag pending">Waiting</span>';
       $('strong', li).textContent = t.page;
       $('#resultlist').append(li);
       return { ...t, li };
@@ -724,18 +724,40 @@ function setUpComposer(composer) {
         await new Promise(r => setTimeout(r, Math.min(1000, left * 1000)));
       }
       if (halt) { const x = await api('cancel', form({ id: t.id })).catch(() => ({})); set(t, x.status || 'pending', { cancelled: 'Cancelled', published: 'Published' }[x.status] || 'Check Posts page'); continue; }
-      set(t, 'publishing', 'Publishing');
-      try {
-        const x = await api('publish', form({ id: t.id }));
-        if (x.status === 'published') { good++; set(t, 'published', 'Published'); }
-        else set(t, x.status, x.status === 'failed' ? 'Failed' : 'In progress', x.error || '');
-      } catch { set(t, 'publishing', 'Not confirmed', 'No answer yet. Check the Posts page in a few minutes.'); }
+      set(t, 'publishing', T('Publishing'));
+      // While it goes out, show how much of the files Facebook has, in %.
+      const bar = $('.sendbar', t.li);
+      let watching = true;
+      const show = x => {
+        if (x.status !== 'publishing') return;
+        if (x.progress === null || x.progress === undefined) return;
+        bar.hidden = false; bar.value = x.progress;
+        set(t, 'publishing', x.progress >= 99 ? T('Facebook is processing') : `${T('Publishing')} ${x.progress}%`);
+      };
+      const watch = (async () => { while (watching) { await new Promise(r => setTimeout(r, 1500)); if (!watching) break; show(await api('progress', form({ id: t.id })).catch(() => ({}))); } })();
+      let x;
+      try { x = await api('publish', form({ id: t.id })); } catch {
+        // The answer got lost (a slow or broken connection), but the server keeps going. Wait for it here.
+        for (let i = 0; i < 1200; i++) { await new Promise(r => setTimeout(r, 1500)); x = await api('progress', form({ id: t.id })).catch(() => null); if (x && x.status !== 'publishing') break; if (x) show(x); }
+      }
+      watching = false;
+      await watch;
+      bar.hidden = true;
+      if (x?.status === 'published') { good++; set(t, 'published', T('Published')); }
+      else if (x?.status === 'failed') set(t, 'failed', T('Failed'), x.error || '');
+      else set(t, 'publishing', T('Not confirmed'), T('No answer yet. Check the Posts page in a few minutes.'));
     }
     removeEventListener('beforeunload', leave);
     $('#stop').hidden = true;
     const wait = list.length - go.length;
     head.textContent = [go.length ? `Published ${good} of ${go.length}` : '', wait ? `${wait} scheduled` : ''].filter(Boolean).join(', ');
     $('#done').hidden = false;
+    // Everything went out: open the post history. Anything failed: stay here so the reasons can be read.
+    if (go.length && good === go.length && !stop) {
+      const note = make('p', 'muted', T('Opening your post history…'));
+      $('#done').before(note);
+      setTimeout(() => { location.href = `${meta('base')}posts.php?show=${wait ? 'all' : 'published'}`; }, 1600);
+    }
   }
   if (composer.dataset.saved) { savedWords($('#title'), 'headline'); savedWords($('#link'), 'link'); }
   document.querySelectorAll('[data-mins]').forEach(sel => {

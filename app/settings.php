@@ -99,7 +99,8 @@ function setting_fields_list(): array
         ],
         'server' => [
             'ffmpeg' => ['Path to ffmpeg', 'text', '', 'Needed for video editing, MOV files and playing videos to Live.'],
-            'keep_files_days' => ['Delete post files after', ['1' => '1 day', '3' => '3 days', '7' => '7 days', '14' => '14 days', '30' => '30 days'], '7', 'Photos and videos uploaded for a post are deleted from this server this long after the post is done. The post stays on Facebook.'],
+            'keep_videos_minutes' => ['Delete post videos after', ['5' => '5 minutes', '10' => '10 minutes', '15' => '15 minutes', '30' => '30 minutes', '60' => '1 hour', '120' => '2 hours', '180' => '3 hours', '360' => '6 hours', '720' => '12 hours', '1440' => '1 day', '2880' => '2 days', '4320' => '3 days', '10080' => '7 days', '20160' => '14 days', '43200' => '30 days'], '60', 'Videos uploaded for a post are deleted from this server this long after the post is done, so they don’t fill the disk. The post stays on Facebook.'],
+            'keep_post_photos' => ['Photos from posts', ['library' => 'Keep them in the customer’s Pictures', 'h1' => 'Delete after 1 hour', 'h3' => 'Delete after 3 hours', 'h6' => 'Delete after 6 hours', 'h12' => 'Delete after 12 hours', '1' => 'Delete after 1 day', '3' => 'Delete after 3 days', '7' => 'Delete after 7 days', '14' => 'Delete after 14 days', '30' => 'Delete after 30 days'], 'library', 'Photos, cropped ones too, that were posted. In Pictures, customers can post them again or delete them.'],
             'keep_pictures_days' => ['Delete My pictures after', ['0' => 'Never', '30' => '30 days', '60' => '60 days', '90' => '90 days', '180' => '180 days', '365' => '1 year'], '0', 'Pictures customers keep in My pictures. Pictures used by a comment rule or a waiting post are kept.'],
         ],
     ];

@@ -622,3 +622,7 @@ body:not(.app) footer.sitefoot .legal a:hover,body:not(.app) footer.sitefoot .re
 .srvfacts dt{color:var(--muted);font-size:.8125rem}
 .srvfacts dd{margin:0;overflow-wrap:anywhere}
 @media(max-width:600px){.srvtiles{grid-template-columns:1fr 1fr;gap:10px}.srvtiles .tile{padding:12px 14px}.srvtiles .tile strong{font-size:1.125rem}}
+.sendbar{display:block;width:100%;max-width:340px;height:6px;margin:6px 0 2px;border:0;border-radius:3px;overflow:hidden;background:var(--soft);accent-color:#6dc0b3}
+.sendbar::-webkit-progress-bar{background:var(--soft)}
+.sendbar::-webkit-progress-value{background:#6dc0b3;border-radius:3px;transition:width .4s}
+.sendbar::-moz-progress-bar{background:#6dc0b3}

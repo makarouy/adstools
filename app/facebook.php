@@ -32,6 +32,11 @@ function fb_http(string $method, string $url, array $params = [], array $headers
         $opt[CURLOPT_POSTFIELDS] = $hasFile ? $params : http_build_query($params);
     }
     $opt[CURLOPT_URL] = $url;
+    // While a file goes up, tell whoever is watching how far it got (the post page shows it in %).
+    if (isset($GLOBALS['fb_progress']) && ($file !== null || !empty($hasFile))) {
+        $opt[CURLOPT_NOPROGRESS] = false;
+        $opt[CURLOPT_XFERINFOFUNCTION] = function ($c, $dt, $dn, $ut, $un) { if ($ut > 0) ($GLOBALS['fb_progress'])($un / $ut); return 0; };
+    }
     curl_setopt_array($ch, $opt);
     $body = curl_exec($ch);
     $err = curl_error($ch);

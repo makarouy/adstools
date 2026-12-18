@@ -84,6 +84,11 @@ try {
             q("UPDATE targets t JOIN posts p ON p.id=t.post_id SET t.status='cancelled', t.finished_at=? WHERE t.id=? AND p.user_id=? AND t.status='pending'", [now(), (int)input('id'), $u['id']]);
             $out = ['status' => val('SELECT t.status FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.id=? AND p.user_id=?', [(int)input('id'), $u['id']])];
             break;
+        case 'progress':
+            $t = row('SELECT t.status, t.progress, t.error FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.id=? AND p.user_id=?', [(int)input('id'), $u['id']]);
+            if (!$t) throw new UserError('That post no longer exists.');
+            $out = ['status' => $t['status'], 'progress' => $t['progress'] === null ? null : (int)$t['progress'], 'error' => $t['error']];
+            break;
         case 'publish':
             $id = (int)input('id');
             if (!val('SELECT t.id FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.id=? AND p.user_id=?', [$id, $u['id']])) throw new UserError('That post no longer exists.');

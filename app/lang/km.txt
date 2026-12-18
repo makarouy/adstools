@@ -1687,3 +1687,33 @@ No swap	គ្មាន Swap
 The timer job saves a reading every minute. Charts appear after a few minutes.	Timer job កត់ត្រាទិន្នន័យរៀងរាល់នាទី។ ក្រាហ្វនឹងបង្ហាញក្រោយពីប៉ុន្មាននាទី។
 Updated	Update
 every 30 seconds	រៀងរាល់ 30 វិនាទី
+Delete post videos after	លុបវីដេអូដែលបានផុស ក្រោយ
+Photos from posts	រូបភាពដែលបានផុស
+Keep them in the customer’s Pictures	ទុកក្នុង "រូបភាព" របស់អតិថិជន
+Delete after 1 hour	លុបក្រោយ 1 ម៉ោង
+Delete after 3 hours	លុបក្រោយ 3 ម៉ោង
+Delete after 6 hours	លុបក្រោយ 6 ម៉ោង
+Delete after 12 hours	លុបក្រោយ 12 ម៉ោង
+Delete after 1 day	លុបក្រោយ 1 ថ្ងៃ
+Delete after 3 days	លុបក្រោយ 3 ថ្ងៃ
+Delete after 7 days	លុបក្រោយ 7 ថ្ងៃ
+Delete after 14 days	លុបក្រោយ 14 ថ្ងៃ
+Delete after 30 days	លុបក្រោយ 30 ថ្ងៃ
+5 minutes	5 នាទី
+10 minutes	10 នាទី
+15 minutes	15 នាទី
+30 minutes	30 នាទី
+2 hours	2 ម៉ោង
+3 hours	3 ម៉ោង
+6 hours	6 ម៉ោង
+12 hours	12 ម៉ោង
+2 days	2 ថ្ងៃ
+3 days	3 ថ្ងៃ
+30 days	30 ថ្ងៃ
+Videos uploaded for a post are deleted from this server this long after the post is done, so they don’t fill the disk. The post stays on Facebook.	វីដេអូដែល upload សម្រាប់ផុស ត្រូវលុបពី Server ក្រោយការផុសចប់តាមពេលនេះ ដើម្បីកុំឲ្យពេញ disk។ ការផុសលើ Facebook នៅដដែល។
+Photos, cropped ones too, that were posted. In Pictures, customers can post them again or delete them.	រូបដែលបានផុស រួមទាំងរូបដែលបានកាត់។ ក្នុង "រូបភាព" អតិថិជនអាចផុសម្តងទៀត ឬលុបបាន។
+Facebook is processing	Facebook កំពុងដំណើរការ
+Publishing {n}%	កំពុងផុស {n}%
+Opening your post history…	កំពុងបើកប្រវត្តិផុស…
+Not confirmed	មិនទាន់បញ្ជាក់
+No answer yet. Check the Posts page in a few minutes.	មិនទាន់មានចម្លើយ។ ពិនិត្យប្រវត្តិផុសក្នុងប៉ុន្មាននាទីទៀត។

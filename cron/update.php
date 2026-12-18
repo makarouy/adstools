@@ -45,6 +45,7 @@ foreach ([
     ['users', 'gift', "gift VARCHAR(400) NOT NULL DEFAULT ''"],
     ['users', 'role', "role VARCHAR(20) NOT NULL DEFAULT ''"],
     ['users', 'notes_seen', 'notes_seen DATETIME NULL'],
+    ['targets', 'progress', 'progress TINYINT NULL'],
 ] as [$table, $column, $how]) if (!val("SHOW COLUMNS FROM $table LIKE '$column'")) db()->exec("ALTER TABLE $table ADD $how");
 db()->exec("ALTER TABLE presets MODIFY kind ENUM('comment','button','headline','link') NOT NULL");
 foreach ([

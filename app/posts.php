@@ -177,9 +177,20 @@ function publish_target(int $id): array
         if (!$page) throw new UserError('The Page is no longer connected.');
         $account = row('SELECT * FROM fb_accounts WHERE id=?', [$page['account_id']]);
         $media = rows('SELECT * FROM media WHERE post_id=? ORDER BY position', [$post['id']]);
-        $fbId = fb_publish($post, $media, $page, $account);
+        // Uploads to Facebook report how far they got, at most once a second.
+        $files = max(1, count(array_filter($media, fn($m) => $m['kind'] === 'video')) ?: count($media));
+        $state = ['n' => 0, 'last' => -1, 'at' => 0.0, 'was' => 0.0];
+        $GLOBALS['fb_progress'] = function (float $f) use ($id, $files, &$state) {
+            if ($f < $state['was'] - 0.5) $state['n'] = min($files - 1, $state['n'] + 1);   // the next file started
+            $state['was'] = $f;
+            $p = (int)min(99, floor(100 * ($state['n'] + $f) / $files));
+            if ($p === $state['last'] || microtime(true) - $state['at'] < 1) return;
+            $state['last'] = $p; $state['at'] = microtime(true);
+            q('UPDATE targets SET progress=? WHERE id=?', [$p, $id]);
+        };
+        try { $fbId = fb_publish($post, $media, $page, $account); } finally { unset($GLOBALS['fb_progress']); }
         $comment = isset((json_decode($post['options'] ?? '', true) ?: [])['comment']);
-        q("UPDATE targets SET status='published', fb_post_id=?, finished_at=?, comment_status=?, comment_after=? WHERE id=?", [$fbId, now(), $comment ? 'pending' : null, now(), $id]);
+        q("UPDATE targets SET status='published', progress=100, fb_post_id=?, finished_at=?, comment_status=?, comment_after=? WHERE id=?", [$fbId, now(), $comment ? 'pending' : null, now(), $id]);
         if ($comment) send_first_comment($id);
         return ['status' => 'published', 'error' => null];
     } catch (Throwable $ex) {
@@ -368,9 +379,7 @@ function housekeeping(): void
     // Never resend by itself: the post may already be on the Page.
     q("UPDATE targets SET status='failed', finished_at=?, error='Publishing stopped halfway. Check the Page before you retry.' WHERE status='publishing' AND started_at<?", [now(), now(-3600)]);
     q("UPDATE targets SET comment_status='failed' WHERE comment_status='sending' AND finished_at<? AND comment_after<?", [now(-3600), now(-3600)]);
-    $old = rows("SELECT m.* FROM media m WHERE (m.post_id IS NULL AND m.created_at<?)
-        OR (m.post_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND (t.status IN ('pending','publishing') OR t.finished_at>?)))", [now(-86400), now(-max(1, (int)(setting('keep_files_days') ?: 7)) * 86400)]);
-    foreach ($old as $m) { @unlink(media_path($m)); q('DELETE FROM media WHERE id=?', [$m['id']]); }
+    clean_post_files();
     if ($days = (int)setting('keep_pictures_days')) foreach (rows('SELECT * FROM library WHERE created_at<? LIMIT 500', [now(-$days * 86400)]) as $i) {
         if (library_in_use((int)$i['user_id'], (int)$i['id'])) continue;
         q('DELETE FROM library WHERE id=?', [$i['id']]);
@@ -390,4 +399,36 @@ function remove_from_history(array $u, array $ids): int
     $n = q("DELETE t FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status IN ('failed','cancelled') AND t.id IN ($in)", [$u['id'], ...$ids])->rowCount();
     if ($n) q('DELETE FROM posts WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=posts.id)', [$u['id']]);
     return $n;
+}
+
+
+/** Files uploaded for posts leave the server once the post is done: videos after a few minutes or hours, photos into the customer's Pictures or deleted after some days (Admin, Server). */
+function clean_post_files(): void
+{
+    $gone = fn($m) => [@unlink(media_path($m)), q('DELETE FROM media WHERE id=?', [$m['id']])];
+    // Uploads never used in a post.
+    foreach (rows('SELECT * FROM media WHERE post_id IS NULL AND created_at<? LIMIT 500', [now(-86400)]) as $m) $gone($m);
+    // Done: nothing waiting or going out, finished before the time given.
+    $done = "NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND (t.status IN ('pending','publishing') OR t.finished_at>?))";
+    $mins = max(5, (int)(setting('keep_videos_minutes') ?: 60));
+    foreach (rows("SELECT m.* FROM media m WHERE m.post_id IS NOT NULL AND m.kind='video' AND $done LIMIT 500", [now(-$mins * 60)]) as $m) $gone($m);
+    $keep = (string)(setting('keep_post_photos') ?: 'library');
+    if ($keep !== 'library') {
+        $secs = $keep[0] === 'h' ? max(1, (int)substr($keep, 1)) * 3600 : max(1, (int)$keep) * 86400;
+        foreach (rows("SELECT m.* FROM media m WHERE m.post_id IS NOT NULL AND m.kind='photo' AND $done LIMIT 500", [now(-$secs)]) as $m) $gone($m);
+        return;
+    }
+    // Into Pictures: right away when every Page got it, after 7 days when some failed (so Retry still works).
+    $failed = "EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND t.status='failed')";
+    foreach (rows("SELECT m.* FROM media m WHERE m.post_id IS NOT NULL AND m.kind='photo' AND m.ready=1 AND $done AND (NOT $failed OR m.created_at<?) LIMIT 200", [now(-60), now(-7 * 86400)]) as $m) {
+        $full = (int)val('SELECT COUNT(*) FROM library WHERE user_id=?', [$m['user_id']]) >= 500;
+        $twice = (int)val('SELECT COUNT(*) FROM library WHERE user_id=? AND path=?', [$m['user_id'], $m['path']]) > 0;
+        if ($full || $twice || !is_file(media_path($m))) {
+            if ($twice) q('DELETE FROM media WHERE id=?', [$m['id']]); else $gone($m);
+            continue;
+        }
+        q('INSERT INTO library (user_id,name,path,mime,created_at) VALUES (?,?,?,?,?)', [$m['user_id'], $m['original_name'], $m['path'], $m['mime'], now()]);
+        q('DELETE FROM media WHERE id=?', [$m['id']]);   // the file stays: Pictures uses it now
+        make_thumb(media_path($m));
+    }
 }

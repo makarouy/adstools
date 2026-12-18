@@ -48,6 +48,6 @@ function site_footer(bool $full = true): string
 function legal_text(string $which): string
 {
     $t = cfg($which . '_' . (lang() === 'km' ? 'km' : 'en')) ?: legal_default($which . '_' . (lang() === 'km' ? 'km' : 'en'));
-    $days = (int)(setting('keep_files_days') ?: 7);
+    $days = ctype_digit((string)setting('keep_post_photos')) ? (int)setting('keep_post_photos') : 1;
     return strtr($t, ['{site}' => cfg('site_name'), '{days}' => lang() === 'km' ? "$days ថ្ងៃ" : ($days === 1 ? '1 day' : "$days days")]);
 }

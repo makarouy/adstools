@@ -124,6 +124,7 @@ CREATE TABLE targets (
   page_id INT UNSIGNED NULL,
   page_name VARCHAR(190) NOT NULL,
   message TEXT NULL,                -- set when the text was changed for this Page only
+  progress TINYINT NULL,            -- % of the files sent to Facebook while publishing
   run_at DATETIME NOT NULL,
   status ENUM('pending','publishing','published','failed','cancelled','deleted') NOT NULL DEFAULT 'pending',
   started_at DATETIME NULL,
