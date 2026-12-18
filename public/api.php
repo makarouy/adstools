@@ -12,6 +12,13 @@ try {
     $needs = ['page_browse' => 'delete', 'page_delete' => 'delete', 'recent_list' => 'recent', 'recent_use' => 'recent', 'import_link' => 'links', 'edit_video' => 'studio', 'preset_save' => 'presets', 'library_add' => 'library'];
     if (isset($needs[query('do')])) need_feature($needs[query('do')], $u);
     switch (query('do')) {
+        case 'notes':
+            $out = ['items' => notifications($u)];
+            break;
+        case 'notes_seen':
+            q('UPDATE users SET notes_seen=? WHERE id=?', [now(), $u['id']]);
+            $out = ['ok' => true];
+            break;
         case 'upload_start':
             $out = ['id' => start_upload($u, input('kind'), input('name'), (int)input('size')), 'chunk' => CHUNK];
             break;

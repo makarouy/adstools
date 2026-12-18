@@ -49,7 +49,7 @@ function setting_fields_list(): array
         ],
         'home' => [
             'home_on' => ['Show the home page', 'check', '1', 'When off, visitors go straight to the login page.'],
-            'home_title' => ['Headline', 'text', 'Write on the post. Send it everywhere.', ''],
+            'home_title' => ['Headline', 'text', 'One click, post to every Page', ''],
             'home_text' => ['Text under the headline', 'textarea', 'Type straight onto your Facebook post, drop in a photo or video, and pick from the formats that fit. Then send it to all your Pages, now or later.', ''],
             'home_button' => ['Button', 'text', 'Create a free account', ''],
             'home_features' => ['Show the formats', 'check', '1', 'Functions marked Coming soon are shown with that label.'],

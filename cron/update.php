@@ -44,6 +44,7 @@ foreach ([
     ['orders', 'method', "method VARCHAR(20) NOT NULL DEFAULT ''"],
     ['users', 'gift', "gift VARCHAR(400) NOT NULL DEFAULT ''"],
     ['users', 'role', "role VARCHAR(20) NOT NULL DEFAULT ''"],
+    ['users', 'notes_seen', 'notes_seen DATETIME NULL'],
 ] as [$table, $column, $how]) if (!val("SHOW COLUMNS FROM $table LIKE '$column'")) db()->exec("ALTER TABLE $table ADD $how");
 db()->exec("ALTER TABLE presets MODIFY kind ENUM('comment','button','headline','link') NOT NULL");
 foreach ([
@@ -112,6 +113,8 @@ if (in_array($names, [['Fan', 'Creator', 'Star', 'Studio'], ['Starter', 'Basic',
     foreach ($seven as $p) if (!$p[0] && !val('SELECT id FROM plans WHERE name=?', [$p[1]])) q('INSERT INTO plans (name,price,sort,max_accounts,daily_posts,max_photos,can_video,can_reel,can_schedule,can_carousel,can_story,can_live,max_rules) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', array_slice($p, 1));
     q('UPDATE plans SET sort=sort+10 WHERE id>4 AND name NOT IN (?,?,?)', ['Premium', 'Professional', 'Enterprise']);
 }
+// The old default headline moves to the new one. A headline the admin wrote stays.
+q("UPDATE settings SET value='One click, post to every Page' WHERE name='cfg.home_title' AND value='Write on the post. Send it everywhere.'");
 // The old default prices move to the new ones. Prices an admin chose stay.
 if (array_map('floatval', array_column(rows('SELECT price FROM plans WHERE id IN (2,3,4) ORDER BY id'), 'price')) === [3.0, 4.0, 10.0]) foreach ([2 => 2.99, 3 => 3.99, 4 => 4.99] as $pid => $pp) q('UPDATE plans SET price=? WHERE id=?', [$pp, $pid]);
 // The old shop stickers were replaced. Replies and saved comments that used one keep their words.

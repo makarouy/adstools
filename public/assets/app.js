@@ -907,3 +907,143 @@ if (document.querySelector('.dates input[type=date]')) datePickers();
     if (h2) desk.append(box('recentbox', h2, recent));
   }
 })();
+
+
+/** The bell opens what happened lately: failed and published posts, Auto Reply, schedule, payments, Live. */
+(() => {
+  const bell = $('[data-bell]');
+  if (!bell) return;
+  const ICON = { bad: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>', good: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', reply: '<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 10.5h8"/>', wait: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>', pay: '<path d="M4 12V4h8l8 8-8 8z"/><circle cx="8.5" cy="8.5" r="1"/>', live: '<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9"/>' };
+  const rel = new Intl.RelativeTimeFormat(LOC, { numeric: 'auto' });
+  const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); if (m < -1) return m > -60 ? rel.format(-m, 'minute') : rel.format(Math.round(-m / 60), 'hour'); return m < 1 ? T('Just now') : m < 60 ? rel.format(-m, 'minute') : m < 1440 ? rel.format(-Math.round(m / 60), 'hour') : rel.format(-Math.round(m / 1440), 'day'); };
+  let notes = null, view = 'all';
+  const dot = () => {
+    const n = (notes || []).filter(x => x.new).length;
+    let i = $('i', bell);
+    if (!i && n) { i = document.createElement('i'); bell.append(i); }
+    if (i && notes) i.hidden = !n;
+    bell.setAttribute('aria-label', n ? T('Notifications, {n} unread').replace('{n}', n) : T('Notifications'));
+  };
+  const load = async () => { try { notes = (await api('notes', new FormData())).items || []; } catch { notes = notes || []; } dot(); };
+  const close = () => { $('.notepop')?.remove(); bell.setAttribute('aria-expanded', 'false'); };
+  const draw = pop => {
+    const list = (notes || []).filter(n => view === 'all' || n.new);
+    $('ul', pop).replaceChildren(...(notes === null ? [Object.assign(document.createElement('li'), { className: 'npnone', textContent: T('Loading…') })]
+      : list.length ? list.map(n => {
+        const li = document.createElement('li'), a = document.createElement('a');
+        a.href = n.h;
+        if (n.new) a.className = 'new';
+        a.innerHTML = `<span class="puck n-${n.k}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICON[n.k] || ICON.good}</svg></span><span class="grow"><strong></strong><span></span><small></small></span>`;
+        const [s, t, m] = a.querySelectorAll('.grow>*');
+        s.textContent = n.t; t.textContent = n.p; m.textContent = ago(n.when || n.at);
+        li.append(a);
+        return li;
+      }) : [Object.assign(document.createElement('li'), { className: 'npnone', textContent: T('You’re all caught up.') })]));
+    pop.querySelectorAll('[data-f]').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === view));
+    $('[data-readall]', pop).disabled = !(notes || []).some(n => n.new);
+  };
+  const open = async () => {
+    const pop = document.createElement('div');
+    pop.className = 'notepop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', T('Notifications'));
+    pop.innerHTML = '<div class="nphead"><h2></h2><button type="button" class="linklike" data-readall></button></div><div class="npf"><button type="button" data-f="all"></button><button type="button" data-f="unread"></button></div><ul></ul><a class="npall"></a>';
+    $('h2', pop).textContent = T('Notifications');
+    $('[data-readall]', pop).textContent = T('Mark all as read');
+    $('[data-f=all]', pop).textContent = T('All');
+    $('[data-f=unread]', pop).textContent = T('Unread');
+    $('.npall', pop).textContent = T('See all posts');
+    $('.npall', pop).href = `${meta('base')}posts.php`;
+    document.body.append(pop);
+    const r = bell.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.top = `${r.bottom + scrollY + 10}px`;
+    pop.style.left = `${Math.max(12, Math.min(r.right - w, innerWidth - w - 12)) + scrollX}px`;
+    pop.addEventListener('click', async ev => {
+      const f = ev.target.closest('[data-f]');
+      if (f) { view = f.dataset.f; draw(pop); }
+      if (ev.target.closest('[data-readall]')) { notes.forEach(n => { n.new = false; }); draw(pop); dot(); try { await api('notes_seen', new FormData()); } catch {} }
+    });
+    bell.setAttribute('aria-expanded', 'true');
+    draw(pop);
+    $('[data-f]', pop).focus();
+    await load();
+    if (pop.isConnected) draw(pop);
+  };
+  bell.addEventListener('click', ev => { ev.preventDefault(); if ($('.notepop')) close(); else open(); });
+  document.addEventListener('click', ev => { if ($('.notepop') && !ev.target.closest('.notepop, [data-bell]')) close(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('.notepop')) { close(); bell.focus(); } });
+  (window.requestIdleCallback || setTimeout)(load);
+})();
+
+/** Admin, Functions: each message box offers ready messages. The admin can still write one, and save it for next time. */
+(() => {
+  const boxes = document.querySelectorAll('[name^=note_]');
+  if (!boxes.length) return;
+  const PRESETS = {
+    soon: ['មុខងារនេះនឹងមកដល់ឆាប់ៗនេះ សូមរង់ចាំបន្តិច', 'មុខងារថ្មី! នឹងបើកឲ្យប្រើក្នុងពេលឆាប់ៗ', 'This is coming soon. Thanks for waiting.'],
+    maintenance: ['កំពុងជួសជុលបន្តិច សូមព្យាយាមម្តងទៀតពេលក្រោយ', 'កំពុងកែលម្អ នឹងប្រើបានវិញក្នុងរយៈពេលខ្លី', 'We’re fixing this now. Please try again later.'],
+    develop: ['កំពុងរៀបចំមុខងារនេះ នឹងបើកឲ្យប្រើឆាប់ៗ', 'កំពុងសាកល្បង សូមអរគុណដែលរង់ចាំ', 'We’re still building this. It opens soon.'],
+    off: ['មុខងារនេះផ្អាកជាបណ្តោះអាសន្ន', 'មុខងារនេះមិនទាន់បើកសម្រាប់គណនីរបស់អ្នកទេ', 'This is paused for now.'],
+    any: ['សូមដំឡើង Plan ដើម្បីប្រើមុខងារនេះ', 'ត្រូវការជំនួយ? សូមទាក់ទងមកយើងតាម Telegram', 'Need help? Message us on Telegram.'],
+  };
+  const GROUPS = { soon: 'Coming soon', maintenance: 'In maintenance', develop: 'In development', off: 'Hidden or paused', any: 'Any time' };
+  const KEY = 'adstools-notes';
+  let own = [];
+  try { own = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch {}
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(own.slice(0, 30))); } catch {} };
+  const closePick = () => { const p = $('.notepick'); if (p) { p.owner.setAttribute('aria-expanded', 'false'); p.remove(); } };
+  const openPick = (input, b) => {
+    const pop = document.createElement('div'), state = input.closest('.sw')?.querySelector('select')?.value, now = input.value.trim();
+    pop.className = 'ddpop wordpop notepick';
+    pop.setAttribute('role', 'listbox');
+    pop.setAttribute('aria-label', b.getAttribute('aria-label'));
+    pop.owner = b;
+    const choose = text => { input.value = text; closePick(); input.focus(); };
+    const option = text => { const o = document.createElement('button'); o.type = 'button'; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', text === now); o.textContent = text; o.onclick = () => choose(text); return o; };
+    const head = text => Object.assign(document.createElement('p'), { className: 'pickhead', textContent: T(text) });
+    if (now && !own.includes(now) && !Object.values(PRESETS).flat().includes(now)) {
+      const save = document.createElement('button');
+      save.type = 'button'; save.className = 'saveit'; save.textContent = T('Save “{x}” to your messages').replace('{x}', now.slice(0, 60));
+      save.onclick = () => { own.unshift(now); keep(); closePick(); openPick(input, b); };
+      pop.append(save);
+    }
+    if (own.length) {
+      pop.append(head('Your messages'));
+      own.forEach(text => {
+        const row = document.createElement('div'), del = document.createElement('button');
+        row.className = 'saved';
+        del.type = 'button'; del.textContent = T('Remove'); del.setAttribute('aria-label', `${T('Remove')} ${text}`);
+        del.onclick = () => { own = own.filter(x => x !== text); keep(); closePick(); openPick(input, b); };
+        row.append(option(text), del);
+        pop.append(row);
+      });
+    }
+    [state, ...Object.keys(PRESETS)].filter((k, i, a) => PRESETS[k] && a.indexOf(k) === i).forEach(k => pop.append(head(GROUPS[k]), ...PRESETS[k].map(option)));
+    document.body.append(pop);
+    b.setAttribute('aria-expanded', 'true');
+    const r = b.parentElement.getBoundingClientRect(), w = Math.min(Math.max(r.width, 300), innerWidth - 24), below = innerHeight - r.bottom - 16;
+    pop.style.position = 'fixed';
+    pop.style.width = `${w}px`;
+    pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
+    if (below >= 260 || below >= r.top - 16) { pop.style.top = `${r.bottom + 6}px`; pop.style.maxHeight = `${Math.max(160, below)}px`; }
+    else { pop.style.maxHeight = `${r.top - 22}px`; pop.style.top = `${Math.max(12, r.top - 6 - pop.offsetHeight)}px`; }
+    pop.querySelector('[role=option]')?.focus();
+  };
+  boxes.forEach(input => {
+    const wrap = document.createElement('span'), b = document.createElement('button');
+    wrap.className = 'words';
+    input.replaceWith(wrap);
+    input.placeholder = T('Choose a message or write your own');
+    b.type = 'button';
+    b.setAttribute('aria-haspopup', 'listbox');
+    b.setAttribute('aria-expanded', 'false');
+    b.setAttribute('aria-label', T('Ready messages'));
+    b.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    b.onclick = () => { const was = $('.notepick')?.owner === b; closePick(); if (!was) openPick(input, b); };
+    wrap.append(input, b);
+  });
+  document.addEventListener('click', ev => { if ($('.notepick') && !ev.target.closest('.notepick, .words')) closePick(); });
+  document.addEventListener('keydown', ev => { const p = $('.notepick'); if (ev.key === 'Escape' && p) { const o = p.owner; closePick(); o.focus(); } });
+  addEventListener('scroll', ev => { if ($('.notepick') && !ev.target.closest?.('.notepick')) closePick(); }, true);
+  addEventListener('resize', closePick);
+})();

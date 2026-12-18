@@ -1584,3 +1584,58 @@ Later month	ខែបន្ទាប់
 Date	កាលបរិច្ឆេទ
 Download QR as image	Download QR ជារូបភាព
 Your rules	Rule របស់អ្នក
+One click, post to every Page	ចុចតែមួយ Click ផុសទៅគ្រប់ផេក
+Example posts: a sad video carousel, a sad song video and a comedy Reel, sent to several Pages	ឧទាហរណ៍ផុស៖ វីដេអូសេដបែប Carousel វីដេអូចម្រៀងសេដ និង Reel កំប្លែង ផុសទៅផេកច្រើន
+Verified	បានផ្ទៀងផ្ទាត់
+Sad Story Khmer · Sent to 5 Pages	Sad Story Khmer · ផុសទៅ ៥ ផេក
+Comedy Reel	Reel កំប្លែង
+Sent to 3 Pages	ផុសទៅ ៣ ផេក
+Sad song	ចម្រៀងសេដ
+Scheduled for 8:00 pm	Schedule ៨:០០ យប់
+What people will see	អ្វីដែលអ្នកមើលនឹងឃើញ
+is live now	កំពុងផ្សាយផ្ទាល់
+Your title and text show here.	ចំណងជើង និងអត្ថបទរបស់អ្នកបង្ហាញនៅទីនេះ។
+Add a video to see it here	បន្ថែមវីដេអូ ដើម្បីមើលនៅទីនេះ
+Your camera or screen from OBS	កាមេរ៉ា ឬអេក្រង់ពី OBS
+0 watching	កំពុងមើល 0
+Like	Like
+Comment	Comment
+Share	Share
+Notifications	Notifications
+Notifications, {n} unread	Notifications, {n} មិនទាន់អាន
+Mark all as read	សម្គាល់ថាបានអានទាំងអស់
+All	ទាំងអស់
+Unread	មិនទាន់អាន
+See all posts	មើលការផុសទាំងអស់
+You’re all caught up.	គ្មានអ្វីថ្មីទេ។
+Loading…	កំពុងផ្ទុក…
+Just now	អម្បាញ់មិញ
+{n} post failed	ការផុស {n} បរាជ័យ
+{n} posts failed	ការផុស {n} បរាជ័យ
+Status or link published	Status ឬ Link បានផុសហើយ
+Photo published	រូបថតបានផុសហើយ
+Photos published	រូបថតបានផុសហើយ
+Video published	វីដេអូបានផុសហើយ
+Reel published	Reel បានផុសហើយ
+Story published	Story បានផុសហើយ
+Photo carousel published	Photo carousel បានផុសហើយ
+Video carousel published	Video carousel បានផុសហើយ
+Post published	ការផុសបានផុសហើយ
+Auto Reply answered {n} comment	Auto Reply បានឆ្លើយ {n} Comment
+Auto Reply answered {n} comments	Auto Reply បានឆ្លើយ {n} Comment
+{n} post scheduled in the next 24 hours	ការផុស {n} ក្នុង Schedule ២៤ ម៉ោងខាងមុខ
+{n} posts scheduled in the next 24 hours	ការផុស {n} ក្នុង Schedule ២៤ ម៉ោងខាងមុខ
+You got a gift	អ្នកទទួលបានកាដូ
+Payment confirmed	Payment បានបញ្ជាក់ហើយ
+Live video ended	Live បានបញ្ចប់
+Choose a message or write your own	ជ្រើសសារ ឬសរសេរសារផ្ទាល់ខ្លួន
+Ready messages	សារស្រាប់
+Your messages	សាររបស់អ្នក
+Save “{x}” to your messages	រក្សាទុក “{x}” ក្នុងសាររបស់អ្នក
+Hidden or paused	លាក់ ឬផ្អាក
+Any time	គ្រប់ពេល
+Remove	ដកចេញ
+Photos published	រូបថតបានផុសហើយ
+Photo with button published	រូបថតមាន Button បានផុសហើយ
+Video with button published	វីដេអូមាន Button បានផុសហើយ
+Full-screen page published	Full-screen page បានផុសហើយ

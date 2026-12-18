@@ -416,10 +416,24 @@ function setUpLive() {
   const draw = () => { if ($('#livefile')) $('#livefile').hidden = !file(); go.textContent = file() ? 'Go live' : 'Get stream key'; go.disabled = file() && !$('#livemedia').value; };
   f.addEventListener('change', draw);
   draw();
+  const pv = () => {
+    if (!$('#lvpage')) return;
+    const sel = $('[name=page]', f), title = $('[name=title]', f).value.trim(), text = $('[name=text]', f).value.trim(), v = $('#lvvideo'), show = file() && !!v.getAttribute('src');
+    $('#lvpage').textContent = sel.selectedOptions[0]?.text || '';
+    $('#lvtext').textContent = [title, text].filter(Boolean).join('\n') || T('Your title and text show here.');
+    $('#lvtext').classList.toggle('muted', !title && !text);
+    v.hidden = !show;
+    $('#lvempty').hidden = show;
+    $('#lvempty span').textContent = T(file() ? 'Add a video to see it here' : 'Your camera or screen from OBS');
+  };
+  f.addEventListener('input', pv);
+  f.addEventListener('change', pv);
+  pv();
   if (!$('#livevideo')) return;
   $('#livevideo').onchange = async ev => {
     const v = ev.target.files[0], bar = $('#liveup');
     if (!v) return;
+    if ($('#lvvideo')) { $('#lvvideo').src = URL.createObjectURL(v); $('#lvvideo').play().catch(() => {}); pv(); }
     $('#livemedia').value = '';
     draw();
     bar.hidden = false;

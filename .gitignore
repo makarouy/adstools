@@ -1,9 +1,3 @@
-# Your settings and secrets: never commit these
 config.php
-.env
-# Files people upload and the site's cache
 storage/uploads/*
 !storage/uploads/.gitkeep
-storage/pagepics/
-*.log
-.DS_Store

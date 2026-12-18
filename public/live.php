@@ -57,7 +57,7 @@ foreach ($lives as $l): if ($l['status'] !== 'open') continue;
 if (!$plan['can_live']): ?><section class="panel"><p>Live streaming isn’t part of your plan. <a href="<?= url('pricing.php') ?>">See plans</a></p></section>
 <?php elseif (!$pages): ?><section class="panel"><p>Connect a Facebook Page first.</p><a class="button primary" href="<?= url('accounts.php') ?>">Connect Facebook</a></section>
 <?php else: ?>
-<section class="panel"><h2>Start a live stream</h2><p>Facebook asks for an account at least 60 days old and a Page with at least 100 followers.</p>
+<div class="easel livebench"><section class="panel"><h2>Start a live stream</h2><p>Facebook asks for an account at least 60 days old and a Page with at least 100 followers.</p>
 <form method="post" class="stack" id="liveform"><?= csrf_field() ?><div><h3>What to stream</h3>
 <?php if (ffmpeg_ok()): ?><label class="check"><input type="radio" name="source" value="file" checked><span>A video file, played by the website</span></label><?php endif ?>
 <label class="check"><input type="radio" name="source" value="obs"<?= ffmpeg_ok() ? '' : ' checked' ?>><span>My camera or screen, with OBS</span></label></div>
@@ -65,6 +65,7 @@ if (!$plan['can_live']): ?><section class="panel"><p>Live streaming isn’t part
 <label>Stream for<select name="minutes"><?php foreach ([30 => '30 minutes', 60 => '1 hour', 120 => '2 hours', 240 => '4 hours', 480 => '8 hours'] as $k => $l): ?><option value="<?= $k ?>"><?= $l ?></option><?php endforeach ?></select><small>A shorter video repeats until the time is up.</small></label></div><?php endif ?>
 <label>Page<select name="page"><?php foreach ($pages as $p): ?><option value="<?= (int)$p['id'] ?>" data-pic="<?= e(url('pagepic.php?id=' . (int)$p['id'])) ?>"><?= e($p['name']) ?></option><?php endforeach ?></select></label>
 <label>Title<input name="title" required maxlength="250"></label><label>Text <small>Optional</small><textarea name="text" rows="3" maxlength="5000"></textarea></label><input type="hidden" name="do" value="start"><button class="primary" id="golive">Get stream key</button></form></section>
+<aside class="preview" aria-label="Preview"><h2>What people will see</h2><div class="sheet livepv"><div class="who"><?= page_pic((int)$pages[0]['id'], $pages[0]['name']) ?><div class="grow"><strong id="lvpage"><?= e($pages[0]['name']) ?></strong><small><span class="livetag">LIVE</span> is live now</small></div></div><p id="lvtext" class="muted">Your title and text show here.</p><div class="lvscreen"><video id="lvvideo" muted loop playsinline hidden></video><span id="lvempty"><?= icon('live') ?><span>Add a video to see it here</span></span><span class="livetag on">LIVE</span><span class="lvcount">0 watching</span></div><div class="social"><span><?= icon('heart') ?>Like</span><span><?= icon('reply') ?>Comment</span><span><?= icon('share') ?>Share</span></div></div></aside></div>
 <?php endif;
 $old = array_filter($lives, fn($l) => $l['status'] === 'ended');
 if ($old): ?><h2>Ended</h2><ul class="list"><?php foreach ($old as $l): ?><li><?= icon('live') ?><div class="grow"><strong><?= e($l['title']) ?></strong><small><?= e($l['page_name']) ?>, <?= when($l['created_at']) ?></small></div></li><?php endforeach ?></ul><?php endif;

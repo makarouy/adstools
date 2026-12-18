@@ -37,6 +37,7 @@ CREATE TABLE users (
   avatar TINYINT NOT NULL DEFAULT 0,        -- 0 picks one by itself
   billing VARCHAR(300) NOT NULL DEFAULT '',   -- shown on their invoices
   gift VARCHAR(400) NOT NULL DEFAULT '',      -- a gift note shown until they close it
+  notes_seen DATETIME NULL,                    -- when they last read their notifications
   last_seen DATETIME NULL,
   session_version INT NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
