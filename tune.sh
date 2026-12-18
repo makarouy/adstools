@@ -15,7 +15,7 @@ if [ "$(awk '/SwapTotal/{print $2}' /proc/meminfo)" = 0 ] && [ ! -e /swapfile ];
   fi
 fi
 
-# Apache: a worker limit that fits in memory, and short keep-alive so idle browsers don't hold workers.
+# Apache: a worker limit that fits in memory.
 cat > /etc/apache2/conf-available/adstools-tune.conf <<CONF
 <IfModule mpm_prefork_module>
     StartServers 4
@@ -24,9 +24,9 @@ cat > /etc/apache2/conf-available/adstools-tune.conf <<CONF
     MaxRequestWorkers $WORKERS
     MaxConnectionsPerChild 1000
 </IfModule>
-KeepAlive On
-KeepAliveTimeout 3
-MaxKeepAliveRequests 200
+# Each request gets its own connection. Something on the network path drops idle connections without
+# telling the browser, so a reused one hangs for 20+ seconds ("Server didn't answer"). Fresh ones don't.
+KeepAlive Off
 Timeout 300
 CONF
 a2enconf -q adstools-tune >/dev/null 2>&1
