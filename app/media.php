@@ -111,6 +111,9 @@ function send_file(string $path, string $mime): never
         if ($r[1] === '') $from = max(0, $size - (int)$r[2]);
         else { $from = (int)$r[1]; if ($r[2] !== '') $to = min($to, (int)$r[2]); }
         if ($from > $to) { http_response_code(416); header("Content-Range: bytes */$size"); exit; }
+        // A player that pauses keeps the connection open and would hold a web worker for minutes.
+        // Send at most 2 MB per request; the player asks for the next part when it needs it.
+        $to = min($to, $from + 2097151);
         http_response_code(206);
         header("Content-Range: bytes $from-$to/$size");
     }
@@ -118,7 +121,7 @@ function send_file(string $path, string $mime): never
     header('Accept-Ranges: bytes');
     header('Cache-Control: private, max-age=86400');
     header('Content-Length: ' . ($to - $from + 1));
-    set_time_limit(0);
+    if (!isset($r) || !$r) set_time_limit(0); else set_time_limit(60);
     $f = fopen($path, 'rb');
     fseek($f, $from);
     for ($left = $to - $from + 1; $left > 0 && !feof($f) && !connection_aborted();) { $b = fread($f, min(1 << 20, $left)); echo $b; flush(); $left -= strlen($b); }

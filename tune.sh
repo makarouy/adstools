@@ -4,7 +4,7 @@
 set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 MEM=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
-WORKERS=$(( MEM / 60 )); [ $WORKERS -lt 10 ] && WORKERS=10; [ $WORKERS -gt 60 ] && WORKERS=60
+WORKERS=$(( MEM / 25 )); [ $WORKERS -lt 20 ] && WORKERS=20; [ $WORKERS -gt 120 ] && WORKERS=120
 
 # A swap file stops the server freezing when memory runs out for a moment.
 if [ "$(awk '/SwapTotal/{print $2}' /proc/meminfo)" = 0 ] && [ ! -e /swapfile ]; then
@@ -21,15 +21,18 @@ cat > /etc/apache2/conf-available/adstools-tune.conf <<CONF
     StartServers 4
     MinSpareServers 3
     MaxSpareServers 8
+    ServerLimit $WORKERS
     MaxRequestWorkers $WORKERS
     MaxConnectionsPerChild 1000
 </IfModule>
-# Each request gets its own connection. Something on the network path drops idle connections without
-# telling the browser, so a reused one hangs for 20+ seconds ("Server didn't answer"). Fresh ones don't.
-KeepAlive Off
-Timeout 300
+KeepAlive On
+KeepAliveTimeout 5
+MaxKeepAliveRequests 500
+# A stalled browser (a paused video, a closed laptop) frees its worker after 30 seconds, not 5 minutes.
+Timeout 30
+RequestReadTimeout header=20-40,MinRate=500 body=30,MinRate=500
 CONF
-a2enconf -q adstools-tune >/dev/null 2>&1
+a2enmod -q reqtimeout >/dev/null 2>&1; a2enconf -q adstools-tune >/dev/null 2>&1
 
 # PHP: room for 8 MB upload chunks, and a code cache for speed.
 for d in /etc/php/*/apache2/conf.d /etc/php/*/cli/conf.d; do
