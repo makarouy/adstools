@@ -413,9 +413,11 @@ if ($('#libfiles')) $('#libfiles').onchange = async ev => {
 if ($('#liveform')) setUpLive();
 function setUpLive() {
   const f = $('#liveform'), go = $('#golive'), file = () => $('[name=source]:checked', f).value === 'file';
-  const draw = () => { if ($('#livefile')) $('#livefile').hidden = !file(); go.textContent = file() ? 'Go live' : 'Get stream key'; go.disabled = file() && !$('#livemedia').value; };
+  const on = go.dataset.live === 'on';
+  const draw = () => { if ($('#livefile')) $('#livefile').hidden = !file(); if (on) return; go.textContent = file() ? 'Go live' : 'Get stream key'; go.disabled = file() && !$('#livemedia').value; };
   f.addEventListener('change', draw);
   draw();
+  f.addEventListener('submit', () => { if (!on) { go.disabled = true; go.textContent = T('Starting Live…'); } });
   const pv = () => {
     if (!$('#lvpage')) return;
     const sel = $('[name=page]', f), title = $('[name=title]', f).value.trim(), text = $('[name=text]', f).value.trim(), v = $('#lvvideo'), show = file() && !!v.getAttribute('src');

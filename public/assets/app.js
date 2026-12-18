@@ -945,7 +945,7 @@ if (document.querySelector('.dates input[type=date]')) datePickers();
     meta.append(...f.children);
     f.append(media, meta);
     const go = $('#golive'), pv = $('.livebench .preview');
-    if (go && pv && getComputedStyle(pv).display !== 'none') { go.setAttribute('form', 'liveform'); pv.append(go); }
+    if (go && pv && getComputedStyle(pv).display !== 'none') { if (!go.hasAttribute('form')) go.setAttribute('form', 'liveform'); pv.append(go); }
   }
   const rule = $('#rule');
   if (rule && !$('.replydesk')) {

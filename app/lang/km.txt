@@ -1689,3 +1689,6 @@ Code cache (OPcache)	Code cache (OPcache)
 Link Telegram	Link Telegram
 Uploading to Facebook	កំពុង Upload ទៅ Facebook
 Last minute · 	នាទីចុងក្រោយ · 
+End Live	បញ្ចប់ Live
+Starting Live…	កំពុងចាប់ផ្តើម Live…
+End this live stream?	បញ្ចប់ Live នេះមែនទេ?

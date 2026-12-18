@@ -38,6 +38,7 @@ $error = on_post(function () use ($u, $plan) {
 });
 $pages = rows('SELECT id,name FROM fb_pages WHERE user_id=? ORDER BY name', [$u['id']]);
 $lives = rows('SELECT * FROM lives WHERE user_id=? ORDER BY id DESC LIMIT 20', [$u['id']]);
+$open = current(array_filter($lives, fn($l) => $l['status'] === 'open')) ?: null;
 page_top('Live', $u, 'live.php');
 ?>
 <h1>Live</h1>
@@ -47,7 +48,7 @@ foreach ($lives as $l): if ($l['status'] !== 'open') continue;
     $cut = strpos($full, '/rtmp/');
     [$server, $key] = $cut === false ? [$full, ''] : [substr($full, 0, $cut + 6), substr($full, $cut + 6)]; ?>
 <section class="panel"><div class="head"><div><h2><?= e($l['title']) ?></h2><p class="muted"><?= e($l['page_name']) ?></p></div>
-  <form method="post" data-confirm="End this live stream?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$l['id'] ?>"><button class="danger" name="do" value="end">End stream</button></form></div>
+  <form method="post" data-confirm="End this live stream?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$l['id'] ?>"><button class="danger" name="do" value="end">End Live</button></form></div>
   <?php if ($l['pid']): $on = player_running($l); ?><p><span class="tag <?= $on ? 'published' : 'failed' ?>"><?= $on ? 'Your video is playing' : 'The video stopped' ?></span></p><p class="muted">You can close this page. The server keeps playing until the time is up.</p></section>
   <?php continue; endif ?>
   <p>In OBS, open Settings, then Stream. Choose Custom and paste these two. The post goes live when OBS starts sending video.</p>
@@ -63,8 +64,9 @@ if (!$plan['can_live']): ?><section class="panel"><p>Live streaming isn’t part
 <label class="check"><input type="radio" name="source" value="obs"<?= ffmpeg_ok() ? '' : ' checked' ?>><span>My camera or screen, with OBS</span></label></div>
 <?php if (ffmpeg_ok()): ?><div id="livefile"><label class="drop"><input type="file" id="livevideo" accept="video/mp4"><strong>Add a video</strong><span id="livename">MP4, up to <?= (int)cfg('max_video_mb') ?> MB. Use videos you own or may stream.</span></label><progress id="liveup" max="1" value="0" aria-label="Uploading" hidden></progress><input type="hidden" name="media" id="livemedia">
 <label>Stream for<select name="minutes"><?php foreach ([30 => '30 minutes', 60 => '1 hour', 120 => '2 hours', 240 => '4 hours', 480 => '8 hours'] as $k => $l): ?><option value="<?= $k ?>"><?= $l ?></option><?php endforeach ?></select><small>A shorter video repeats until the time is up.</small></label></div><?php endif ?>
-<label>Page<select name="page"><?php foreach ($pages as $p): ?><option value="<?= (int)$p['id'] ?>" data-pic="<?= e(url('pagepic.php?id=' . (int)$p['id'])) ?>"><?= e($p['name']) ?></option><?php endforeach ?></select></label>
-<label>Title<input name="title" required maxlength="250"></label><label>Text <small>Optional</small><textarea name="text" rows="3" maxlength="5000"></textarea></label><input type="hidden" name="do" value="start"><button class="primary" id="golive">Get stream key</button></form></section>
+<label>Page<select name="page"><?php foreach ($pages as $p): ?><option value="<?= (int)$p['id'] ?>"<?= $open && (int)$open['page_id'] === (int)$p['id'] ? ' selected' : '' ?> data-pic="<?= e(url('pagepic.php?id=' . (int)$p['id'])) ?>"><?= e($p['name']) ?></option><?php endforeach ?></select></label>
+<label>Title<input name="title" required maxlength="250" value="<?= $open ? e($open['title']) : '' ?>"></label><label>Text <small>Optional</small><textarea name="text" rows="3" maxlength="5000"></textarea></label><input type="hidden" name="do" value="start"><?php if ($open): ?><button class="danger" id="golive" data-live="on" form="endlive">End Live</button><?php else: ?><button class="primary" id="golive">Get stream key</button><?php endif ?></form>
+<?php if ($open): ?><form method="post" id="endlive" data-confirm="End this live stream?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$open['id'] ?>"><input type="hidden" name="do" value="end"></form><?php endif ?></section>
 <aside class="preview" aria-label="Preview"><h2>What people will see</h2><div class="sheet livepv"><div class="who"><?= page_pic((int)$pages[0]['id'], $pages[0]['name']) ?><div class="grow"><strong id="lvpage"><?= e($pages[0]['name']) ?></strong><small><span class="livetag">LIVE</span> is live now</small></div></div><p id="lvtext" class="muted">Your title and text show here.</p><div class="lvscreen"><video id="lvvideo" muted loop playsinline hidden></video><span id="lvempty"><?= icon('live') ?><span>Add a video to see it here</span></span><span class="livetag on">LIVE</span><span class="lvcount">0 watching</span></div><div class="social"><span><?= icon('heart') ?>Like</span><span><?= icon('reply') ?>Comment</span><span><?= icon('share') ?>Share</span></div></div></aside></div>
 <?php endif;
 $old = array_filter($lives, fn($l) => $l['status'] === 'ended');
