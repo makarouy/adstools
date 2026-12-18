@@ -579,3 +579,13 @@ body:not(.app) footer.sitefoot .reachrow,body:not(.app) footer.sitefoot .legal{j
 body:not(.app) footer.sitefoot .legal a,body:not(.app) footer.sitefoot .reach{color:var(--muted);text-decoration:none}
 body:not(.app) footer.sitefoot .legal a:hover,body:not(.app) footer.sitefoot .reach:hover{color:var(--ink);text-decoration:underline}
 @media(max-width:760px){body:not(.app) footer.sitefoot{justify-content:center;text-align:center;gap:6px 14px;padding:10px 14px}body:not(.app) footer.sitefoot .weaccept{margin-right:0;justify-content:center;flex-basis:100%}body:not(.app) footer.sitefoot .reachrow,body:not(.app) footer.sitefoot .legal{justify-content:center}.home>footer.sitefoot{margin:40px 16px 16px}}
+/* Plans: as many per row as fit comfortably for the screen, the last row centered. Never squeezed. */
+.buyplan{container-type:inline-size}
+.buyplan .plancards{--n:1;--g:16px;display:flex;flex-wrap:wrap;justify-content:center;gap:28px var(--g);grid-auto-flow:unset}
+.buyplan .plancards>.plancard{flex:0 1 calc((100% - var(--g) * (var(--n) - 1)) / var(--n));max-width:calc((100% - var(--g) * (var(--n) - 1)) / var(--n))}
+@container (min-width:540px){.buyplan .plancards{--n:2}}
+@container (min-width:900px){.buyplan .plancards{--n:3}}
+@container (min-width:1080px){.buyplan .plancards{--n:4;--g:18px}}
+@container (min-width:1700px){.buyplan .plancards{--n:7}}
+@container (min-width:1080px){.buyplan .plancard{gap:12px;padding:20px 18px 18px;border-radius:20px}.buyplan .plancard li{font-size:.875rem}}
+.buyplan .plancard .button,.buyplan .plancard button{white-space:normal;line-height:1.25;min-height:44px}
