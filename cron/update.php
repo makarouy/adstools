@@ -140,4 +140,7 @@ q("UPDATE rules SET sticker='' WHERE sticker IN ($marks)", $gone);
 foreach (rows('SELECT id,data FROM presets WHERE kind=\'comment\'') as $pr) { $d = json_decode($pr['data'], true) ?: []; if (in_array($d['sticker'] ?? '', $gone, true)) { $d['sticker'] = ''; q('UPDATE presets SET data=? WHERE id=?', [json_encode($d, JSON_UNESCAPED_UNICODE), $pr['id']]); } }
 // People who paid before invoices existed get theirs, in the order they paid.
 foreach (rows("SELECT o.* FROM orders o LEFT JOIN invoices i ON i.order_id=o.id WHERE o.status='approved' AND i.id IS NULL ORDER BY o.decided_at, o.id") as $o) invoice_for($o);
+// Indexes so busy pages and the timer job stay quick as the tables grow.
+foreach ([['targets', 'finished', 'status, finished_at'], ['targets', 'comment_due', 'comment_status, comment_after'], ['users', 'last_seen', 'last_seen'], ['orders', 'decided', 'status, decided_at'], ['lives', 'state', 'status'], ['media', 'created', 'created_at'], ['posts', 'user_made', 'user_id, created_at']] as [$table, $name, $cols])
+    if (!val("SHOW INDEX FROM $table WHERE Key_name=?", [$name])) db()->exec("ALTER TABLE $table ADD KEY $name ($cols)");
 echo "Database is up to date.\n";

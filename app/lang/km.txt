@@ -219,7 +219,6 @@ Last 7 days	៧ ថ្ងៃចុងក្រោយ
 Last 30 days	៣០ ថ្ងៃចុងក្រោយ
 Last 90 days	៩០ ថ្ងៃចុងក្រោយ
 Posts sent	ផុសបានផុស
-Engagement	អន្តរកម្ម
 Scheduled	Schedule រួច
 Next {x}	បន្ទាប់ {x}
 Nothing waiting	គ្មានផុសរង់ចាំ
@@ -231,7 +230,6 @@ Got a post in this time	មានផុសក្នុងរយៈពេលន�
 Used today	ប្រើថ្ងៃនេះ
 {x} plan	Plan {x}
 {n} of {n}	{1} ក្នុងចំណោម {2}
-Reactions	ប្រតិកម្ម
 Comments	Comment
 Shares	ចែករំលែក
 For each post	ក្នុងមួយផុស
@@ -1559,9 +1557,7 @@ Your title and text show here.	ចំណងជើង និងអត្ថបទ
 Add a video to see it here	បន្ថែមវីដេអូ ដើម្បីមើលនៅទីនេះ
 Your camera or screen from OBS	កាមេរ៉ា ឬអេក្រង់ពី OBS
 0 watching	កំពុងមើល 0
-Like	Like
 Comment	Comment
-Share	Share
 Notifications	Notifications
 Notifications, {n} unread	Notifications, {n} មិនទាន់អាន
 Mark all as read	សម្គាល់ថាបានអានទាំងអស់
@@ -1681,3 +1677,4 @@ No answer yet. Check the Posts page in a few minutes.	មិនទាន់ម�
 
 Create Post	ផុសថ្មី
 Now sends straight away. Schedule lets you pick a date and time.	Now ផុសភ្លាមៗ។ Schedule ឲ្យអ្នកជ្រើសថ្ងៃ និងម៉ោង។
+Delete old posts	លុបផុសចាស់ៗ

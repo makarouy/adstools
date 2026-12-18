@@ -1,11 +1,11 @@
 <?php
 require __DIR__ . '/../app/bootstrap.php';
 $u = require_user();
-feature_page('delete', $u, 'Clean up', 'delete.php');
+feature_page('delete', $u, 'Delete Post', 'delete.php');
 $pages = rows('SELECT id,name FROM fb_pages WHERE user_id=? ORDER BY name', [$u['id']]);
-page_top('Clean up', $u, 'delete.php');
+page_top('Delete Post', $u, 'delete.php');
 ?>
-<h1>Clean up</h1><p class="muted">Find posts and Reels on your Pages, including old ones and ones you didn’t make here, then delete them together.</p>
+<h1>Delete Post</h1><p class="muted">Find posts and Reels on your Pages, including old ones and ones you didn’t make here, then delete them together.</p>
 <?php if (!$pages): ?><section class="panel"><p>Connect a Facebook Page first.</p><a class="button primary" href="<?= url('accounts.php') ?>">Connect Facebook</a></section>
 <?php else: ?>
 <div id="browse"><div class="bar"><label>Page<select id="bpage"><?php foreach ($pages as $p): ?><option value="<?= (int)$p['id'] ?>" data-pic="<?= e(url('pagepic.php?id=' . (int)$p['id'])) ?>"><?= e($p['name']) ?></option><?php endforeach ?></select></label>

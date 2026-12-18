@@ -965,7 +965,12 @@ if (document.querySelector('.dates input[type=date]')) datePickers();
     if (i && notes) i.hidden = !n;
     bell.setAttribute('aria-label', n ? T('Notifications, {n} unread').replace('{n}', n) : T('Notifications'));
   };
-  const load = async () => { try { notes = (await api('notes', new FormData())).items || []; } catch { notes = notes || []; } dot(); };
+  // Kept for 2 minutes in this tab, so moving between pages doesn't ask the server each time.
+  const load = async (fresh = false) => {
+    try { const c = JSON.parse(sessionStorage.getItem('notes') || 'null'); if (!fresh && c && Date.now() - c.at < 120000) { notes = c.items; dot(); return; } } catch { /* ask */ }
+    try { notes = (await api('notes', new FormData())).items || []; try { sessionStorage.setItem('notes', JSON.stringify({ at: Date.now(), items: notes })); } catch { /* fine */ } } catch { notes = notes || []; }
+    dot();
+  };
   const close = () => { $('.notepop')?.remove(); bell.setAttribute('aria-expanded', 'false'); };
   const draw = pop => {
     const list = (notes || []).filter(n => view === 'all' || n.new);
@@ -1002,12 +1007,12 @@ if (document.querySelector('.dates input[type=date]')) datePickers();
     pop.addEventListener('click', async ev => {
       const f = ev.target.closest('[data-f]');
       if (f) { view = f.dataset.f; draw(pop); }
-      if (ev.target.closest('[data-readall]')) { notes.forEach(n => { n.new = false; }); draw(pop); dot(); try { await api('notes_seen', new FormData()); } catch {} }
+      if (ev.target.closest('[data-readall]')) { notes.forEach(n => { n.new = false; }); draw(pop); dot(); try { sessionStorage.removeItem('notes'); await api('notes_seen', new FormData()); } catch {} }
     });
     bell.setAttribute('aria-expanded', 'true');
     draw(pop);
     $('[data-f]', pop).focus();
-    await load();
+    await load(true);
     if (pop.isConnected) draw(pop);
   };
   bell.addEventListener('click', ev => { ev.preventDefault(); if ($('.notepop')) close(); else open(); });

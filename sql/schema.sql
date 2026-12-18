@@ -300,3 +300,12 @@ INSERT INTO plans (id,name,price,sort,max_accounts,daily_posts,max_photos,can_vi
  (6,'Professional',12.99,6,50,1500,10,1,1,1,1,1,1,10),
  (7,'Enterprise',19.99,7,120,4000,10,1,1,1,1,1,1,20);
 
+
+-- Indexes for busy pages and the timer job.
+ALTER TABLE targets ADD KEY finished (status, finished_at);
+ALTER TABLE targets ADD KEY comment_due (comment_status, comment_after);
+ALTER TABLE users ADD KEY last_seen (last_seen);
+ALTER TABLE orders ADD KEY decided (status, decided_at);
+ALTER TABLE lives ADD KEY state (status);
+ALTER TABLE media ADD KEY created (created_at);
+ALTER TABLE posts ADD KEY user_made (user_id, created_at);

@@ -3,7 +3,7 @@
 
 const FEATURES = [
     'text' => 'Status or link', 'photo' => 'Photos', 'video' => 'Video', 'reel' => 'Reel', 'story' => 'Story', 'carousel' => 'Photo carousel', 'vcarousel' => 'Video carousel', 'cta' => 'Photo with button', 'vcta' => 'Video with button', 'ie' => 'Full-screen page',
-    'live' => 'Live', 'schedule' => 'Post later', 'delete' => 'Clean up', 'autoreply' => 'Answer comments', 'library' => 'My pictures',
+    'live' => 'Live', 'schedule' => 'Post later', 'delete' => 'Delete Post', 'autoreply' => 'Answer comments', 'library' => 'My pictures',
     'studio' => 'Photo and video editor', 'links' => 'Add by link', 'recent' => 'Used before', 'presets' => 'Saved words', 'stickers' => 'Stickers in comments', 'multi' => 'Many posts at once',
 ];
 const FEATURE_STATES = ['on' => 'On', 'soon' => 'Coming soon', 'maintenance' => 'In maintenance', 'develop' => 'In development', 'off' => 'Hidden'];

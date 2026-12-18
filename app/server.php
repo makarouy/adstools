@@ -36,11 +36,13 @@ function server_cores(): int { return max(1, preg_match_all('/^processor\s*:/m',
 /** Web workers running now, and the most allowed. */
 function server_workers(): array
 {
-    $n = 0;
-    foreach (glob('/proc/[0-9]*/comm') ?: [] as $f) { $c = trim(read_proc($f)); if ($c === 'apache2' || $c === 'httpd' || $c === 'php-fpm' || str_starts_with($c, 'php-fpm')) $n++; }
+    $fpm = 0; $web = 0;
+    foreach (glob('/proc/[0-9]*/comm') ?: [] as $f) { $c = trim(read_proc($f)); if (str_starts_with($c, 'php-fpm')) $fpm++; elseif ($c === 'apache2' || $c === 'httpd') $web++; }
     $max = 0;
-    foreach (['/etc/apache2/conf-available/adstools-tune.conf', '/etc/apache2/mods-available/mpm_prefork.conf'] as $f) if (preg_match('/MaxRequestWorkers\s+(\d+)/', read_proc($f), $x)) { $max = (int)$x[1]; break; }
-    return ['now' => max(0, $n - ($n > 0 ? 1 : 0)), 'max' => $max];   // the first Apache process only hands out work
+    if ($fpm) foreach (glob('/etc/php/*/fpm/pool.d/zz-adstools.conf') ?: [] as $f) if (preg_match('/pm\.max_children\s*=\s*(\d+)/', read_proc($f), $x)) $max = (int)$x[1];
+    if (!$fpm) foreach (['/etc/apache2/conf-available/adstools-tune.conf', '/etc/apache2/mods-available/mpm_prefork.conf'] as $f) if (preg_match('/MaxRequestWorkers\s+(\d+)/', read_proc($f), $x)) { $max = (int)$x[1]; break; }
+    $n = $fpm ?: $web;
+    return ['now' => max(0, $n - ($n > 0 ? 1 : 0)), 'max' => $max];   // the first process only hands out work
 }
 
 function server_disk(): array

@@ -68,7 +68,7 @@ function theme_button(): string { return '<button type="button" class="iconbtn" 
 /* A sidebar on wide screens. On phones it is a bar at the bottom with New in the middle, and the rest is under More. */
 const NAV = [
     ['dashboard.php', 'home', 'Dashboard', null, 1], ['scheduled.php', 'calendar', 'Calendar', null, 1], ['posts.php', 'clock', 'Post History', null, 1], ['post.php', 'plus', 'Create Post', null, 1],
-    ['replies.php', 'reply', 'Replies', 'autoreply', 2], ['live.php', 'live', 'Live', 'live', 2], ['images.php', 'images', 'Pictures', 'library', 2], ['accounts.php', 'link', 'Pages', null, 3], ['delete.php', 'trash', 'Clean up', 'delete', 3], ['billing.php', 'tag', 'Billing', null, 3],
+    ['replies.php', 'reply', 'Replies', 'autoreply', 2], ['live.php', 'live', 'Live', 'live', 2], ['images.php', 'images', 'Pictures', 'library', 2], ['accounts.php', 'link', 'Pages', null, 3], ['delete.php', 'trash', 'Delete Post', 'delete', 3], ['billing.php', 'tag', 'Billing', null, 3],
 ];
 function art(): string
 {
