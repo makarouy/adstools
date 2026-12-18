@@ -285,7 +285,12 @@ function fb_publish(array $post, array $media, array $page, array $account): str
     }
     $act = cfg('fb_ads') ? (string)$account['ad_account'] : '';
     if (in_array($post['type'], ['carousel', 'vcarousel', 'cta', 'vcta'], true) && $act !== '') {
-        return fb_publish_story($post, $o, $media, $page, $act, decrypt($account['token']), $token);
+        try {
+            return fb_publish_story($post, $o, $media, $page, $act, decrypt($account['token']), $token);
+        } catch (FacebookError $e) {
+            // Facebook refuses ad-made posts while the app is in Development mode. Post the same thing as a normal Page post instead.
+            if (!preg_match('/development mode|must be in public|ad account.*(disabled|closed)/i', $e->getMessage())) throw $e;
+        }
     }
     switch ($post['type']) {
         case 'text':
@@ -316,9 +321,30 @@ function fb_publish(array $post, array $media, array $page, array $account): str
             if ($media) $f['thumbnail'] = fb_photo($media[0]);
             return fb_call('POST', "$id/feed", $token, $f)['id'];
 
-        case 'vcarousel':
         case 'vcta':
-            throw new UserError('This post type needs an ad account. Choose one on the Facebook accounts page.');
+            // A Page video can carry its own button.
+            $v = array_values(array_filter($media, fn($m) => $m['kind'] === 'video'))[0] ?? null;
+            if (!$v) throw new UserError('Add a video.');
+            $finish = ['description' => $post['message']] + ($o['title'] !== '' ? ['title' => $o['title']] : []);
+            if ($b = fb_button($o['button'] ?? 'FOLLOW_PAGE', $post['link'], $id)) $finish['call_to_action'] = json_encode($b);
+            try { return fb_again(fn() => fb_page_video($id, $token, $v, $finish)); }
+            catch (FacebookError $e) {
+                if (!isset($finish['call_to_action']) || !preg_match('/call_to_action/i', $e->getMessage())) throw $e;
+                unset($finish['call_to_action']);   // this button isn't allowed on Page videos: post the video with the link in its text
+                $finish['description'] = trim($post['message'] . "\n\n" . $post['link']);
+                return fb_again(fn() => fb_page_video($id, $token, $v, $finish));
+            }
+
+        case 'vcarousel':
+            // Files are [video, photo for card 2, still of the video]. Card 1 shows the still and opens the video on the Page.
+            [$v, $photo, $still] = [$media[0], $media[1] ?? null, $media[2] ?? null];
+            if (!$still) video_still($v);
+            $c = fn($i) => $o['cards'][$i] ?? ['link' => $post['link'], 'title' => ''];
+            $vid = fb_again(fn() => fb_page_video($id, $token, $v, ['published' => 'false', 'description' => $c(0)['title'] ?: $post['message']]));
+            $cards = [array_filter(['link' => "https://www.facebook.com/$id/videos/$vid/", 'name' => $c(0)['title'], 'picture' => url('card.php?f=' . ($still ?? $v)['path'])], 'strlen')];
+            if ($photo) $cards[] = array_filter(['link' => $c(1)['link'] ?: $post['link'], 'name' => $c(1)['title'], 'picture' => url('card.php?f=' . $photo['path'])], 'strlen');
+            return fb_call('POST', "$id/feed", $token, ['message' => $post['message'], 'link' => $post['link'],
+                'child_attachments' => json_encode($cards, JSON_UNESCAPED_UNICODE), 'multi_share_end_card' => 'false', 'multi_share_optimized' => 'false'])['id'];
 
         case 'video':
             // Straight to the Page, in pieces, with the Page's own token: the quickest and surest way Facebook offers.

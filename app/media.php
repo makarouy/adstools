@@ -189,3 +189,13 @@ function delete_user(array $u): void
     delete_files($files);
 }
 
+
+
+/** Saves one frame of a video next to it (path.jpg), for a card's picture. */
+function video_still(array $m): void
+{
+    $src = media_path($m);
+    if (is_file("$src.jpg") || !ffmpeg_ok()) return;
+    exec(escapeshellarg(cfg('ffmpeg')) . ' -y -v error -ss 1 -i ' . escapeshellarg($src) . ' -frames:v 1 -vf "scale=1080:-2" -q:v 3 ' . escapeshellarg("$src.jpg") . ' 2>&1', $out, $code);
+    if ($code !== 0 || !is_file("$src.jpg")) exec(escapeshellarg(cfg('ffmpeg')) . ' -y -v error -i ' . escapeshellarg($src) . ' -frames:v 1 -q:v 3 ' . escapeshellarg("$src.jpg"));
+}
