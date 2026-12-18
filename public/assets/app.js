@@ -153,7 +153,18 @@ if ($('#paywait')) {
   setInterval(tick, 1000);
 }
 
+/* Reading things is safe to ask again. A request with no answer after 15 seconds is dropped and sent again on a fresh connection,
+   instead of hanging for minutes until the browser gives up. */
+const SAFE = new Set(['notes', 'progress', 'upload_where', 'library_list', 'recent_list', 'stickers', 'page_browse', 'presets', 'edit_status', 'pay_status', 'check']);
 async function api(action, body, wait = 0) {
+  if (SAFE.has(action) && !wait) {
+    for (let n = 0; ; n++) {
+      try { return await apiOnce(action, body, 15000); } catch (err) { if (!err.offline || n >= 2) throw err; await new Promise(r => setTimeout(r, 1500 * (n + 1))); }
+    }
+  }
+  return apiOnce(action, body, wait);
+}
+async function apiOnce(action, body, wait = 0) {
   let res, data;
   const stop = new AbortController(), timer = wait ? setTimeout(() => stop.abort(), wait) : 0;
   try {
@@ -186,7 +197,7 @@ async function sendFile(file, name, kind, progress = () => {}, stopped = () => f
       const piece = file.slice(at, at + start.chunk);
       at = (await retry(async n => {
         if (n) { const w = await api('upload_where', form({ id: start.id })); if (w.received > at) return w; }   // the last try did arrive
-        return api('upload_chunk', form({ id: start.id, offset: at, data: piece }), 90000);
+        return api('upload_chunk', form({ id: start.id, offset: at, data: piece }), 45000);
       })).received;
       progress(at / file.size);
     }
