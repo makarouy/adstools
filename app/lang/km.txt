@@ -1639,3 +1639,7 @@ Photos published	រូបថតបានផុសហើយ
 Photo with button published	រូបថតមាន Button បានផុសហើយ
 Video with button published	វីដេអូមាន Button បានផុសហើយ
 Full-screen page published	Full-screen page បានផុសហើយ
+Delete your data	លុបទិន្នន័យរបស់អ្នក
+Remove your Facebook connection	ដក Facebook ចេញ
+Delete your whole account	លុបគណនីទាំងស្រុង
+Can’t log in?	Login មិនបាន?

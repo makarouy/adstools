@@ -36,7 +36,7 @@ function pay_logos(): string
 function site_footer(bool $full = true): string
 {
     $year = gmdate('Y');
-    $links = '<a href="' . url('terms.php') . '">Terms of Service</a><span aria-hidden="true">•</span><a href="' . url('privacy.php') . '">Privacy Policy</a><span aria-hidden="true">•</span><a href="' . url('contact.php') . '">Contact us</a>';
+    $links = '<a href="' . url('terms.php') . '">Terms of Service</a><span aria-hidden="true">•</span><a href="' . url('privacy.php') . '">Privacy Policy</a><span aria-hidden="true">•</span><a href="' . url('data-deletion.php') . '">Delete your data</a><span aria-hidden="true">•</span><a href="' . url('contact.php') . '">Contact us</a>';
     $pay = pay_logos();
     $reach = '';
     if ($full) foreach (contact_list() as [$ic, $l, $href]) $reach .= '<a class="reach" href="' . e($href) . '"' . (str_starts_with($href, 'http') ? ' target="_blank" rel="noopener"' : '') . '>' . icon($ic) . '<span>' . e($l) . '</span></a>';
