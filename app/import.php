@@ -22,10 +22,70 @@ function public_ip(string $host): string
     }
     return $ips[0] ?? throw new UserError('That website can’t be found. Check the link.');
 }
+const FACEBOOK_HOSTS = '/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i';
+
+/** The video's number in a Facebook link, or '' when the link must be opened first (fb.watch, share links). */
+function facebook_video_id(string $url): string
+{
+    $path = (string)parse_url($url, PHP_URL_PATH);
+    parse_str((string)parse_url($url, PHP_URL_QUERY), $qs);
+    if (preg_match('~/(?:videos|reel|reels)/(?:[^/]+/)*?(\d{6,})~', $path, $m)) return $m[1];
+    if (preg_match('~^/(?:watch/?|video\.php|story\.php)$~', $path) && preg_match('/^\d{6,}$/', (string)($qs['v'] ?? $qs['story_fbid'] ?? ''))) return (string)($qs['v'] ?? $qs['story_fbid']);
+    return '';
+}
+/** Opens a short Facebook link (fb.watch, /share/v/...) just far enough to see where it leads. */
+function facebook_follow(string $url): string
+{
+    for ($hop = 0; $hop < 4; $hop++) {
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        if (!preg_match(FACEBOOK_HOSTS, $host) || strtolower((string)parse_url($url, PHP_URL_SCHEME)) !== 'https') break;
+        if (facebook_video_id($url) !== '') return $url;
+        $ip = public_ip($host);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_RESOLVE => ["$host:443:$ip"], CURLOPT_PROXY => '', CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 20, CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4, CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; adstools/1.0)']);
+        curl_exec($ch);
+        $to = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        curl_close($ch);
+        if ($to === '') break;
+        $url = $to;
+    }
+    return $url;
+}
+/**
+ * A Facebook video link becomes the MP4 file Facebook gives through the Graph API, read with the person's own
+ * connected Pages. So only videos on Pages they manage here can be added; anything else gets a clear answer.
+ */
+function facebook_video_file(array $u, string $url): array
+{
+    $id = facebook_video_id($url) ?: facebook_video_id(facebook_follow($url));
+    if ($id === '') throw new UserError('That Facebook link isn’t a video. Open the video on Facebook, copy its link (it has /videos/, /reel/ or watch?v= in it), and try again.');
+    $pages = rows('SELECT * FROM fb_pages WHERE user_id=? ORDER BY id', [$u['id']]);
+    if (!$pages) throw new UserError('Connect the Facebook Page that posted this video first. Only videos from your own connected Pages can be added.');
+    $mine = array_column($pages, null, 'fb_page_id');
+    $last = null;
+    foreach ($pages as $g) {
+        try {
+            $v = fb_call('GET', $id, decrypt($g['token']), ['fields' => 'source,from{id,name},title,description,length']);
+        } catch (FacebookError $ex) {
+            $last = $ex;
+            if (str_contains($ex->getMessage(), 'limiting how often')) throw $ex;   // all Pages would get the same answer
+            continue;
+        }
+        if (!isset($mine[(string)($v['from']['id'] ?? '')])) throw new UserError('That video belongs to a Page you haven’t connected. Only videos from your own connected Pages can be added. Download the original and upload it instead.');
+        if (empty($v['source'])) throw new UserError('Facebook didn’t give a file for this video. It may still be processing, be a Live video, or be blocked for download. Try again later, or upload the original.');
+        $name = trim((string)($v['title'] ?? '')) ?: trim(mb_substr((string)($v['description'] ?? ''), 0, 60)) ?: "Facebook video $id";
+        return ['url' => (string)$v['source'], 'name' => str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|', "\r", "\n"], ' ', $name) . '.mp4'];
+    }
+    error_log("Facebook video $id: " . ($last ? $last->getMessage() : 'no answer'));
+    throw new UserError('This video isn’t on any of your connected Pages, or it isn’t public. Only videos from your own connected Pages can be added. Download the original and upload it instead.');
+}
+
 function import_link(array $u, string $url): array
 {
     if (!good_link($url)) throw new UserError('Links must start with https://');
-    if (preg_match(SOCIAL_HOSTS, (string)parse_url($url, PHP_URL_HOST))) throw new UserError('This is a page on a social site, not a video file. Download your original video from that site and upload it here.');
+    $fb = preg_match(FACEBOOK_HOSTS, (string)parse_url($url, PHP_URL_HOST)) ? facebook_video_file($u, $url) : null;
+    if (!$fb && preg_match(SOCIAL_HOSTS, (string)parse_url($url, PHP_URL_HOST))) throw new UserError('This is a page on a social site, not a video file. Download your original video from that site and upload it here.');
     if (!array_filter(NEEDS, fn($col) => plan_of($u)[$col])) throw new UserError('Your plan doesn’t include photo or video posts. Upgrade to use them.');
     if ((int)val('SELECT COUNT(*) FROM media WHERE user_id=? AND post_id IS NULL', [$u['id']]) >= 100) throw new UserError('Too many unused uploads. Wait a day for them to clear, or finish a post first.');
 
@@ -33,7 +93,7 @@ function import_link(array $u, string $url): array
     $full = storage_dir() . '/' . $path;
     $max = (int)cfg('max_video_mb') * 1048576;
     try {
-        $next = direct_link($url);
+        $next = $fb ? $fb['url'] : direct_link($url);
         for ($hop = 0; ; $hop++) {
             $p = parse_url($next);
             $scheme = strtolower($p['scheme'] ?? '');
@@ -69,7 +129,7 @@ function import_link(array $u, string $url): array
         @unlink($full);
         throw $ex;
     }
-    $name = mb_substr(basename(rawurldecode((string)parse_url($url, PHP_URL_PATH))) ?: $p['host'], 0, 190);
+    $name = mb_substr($fb ? $fb['name'] : (basename(rawurldecode((string)parse_url($url, PHP_URL_PATH))) ?: $p['host']), 0, 190);
     if (!mb_check_encoding($name, 'UTF-8')) $name = $p['host'];
     if ($convert) {
         rename($full, "$full.src");

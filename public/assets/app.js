@@ -527,15 +527,35 @@ function setUpComposer(composer) {
     return f;
   }
 
-  /** Adds files from web links. Where a post takes one file, every extra link becomes its own post. */
+  /** Adds files from web links. Where a post takes one file, every extra link becomes its own post.
+   *  The window stays open while it works: it shows which link it is on, then what was added and, for any
+   *  link that didn't work, why. Those links stay in the box to fix or remove. */
   async function addLinks() {
-    const d = openDialog('Add by link', '<form class="stack"><label>Links, one on each line<textarea rows="6" required placeholder="https://example.com/video1.mp4"></textarea></label><p class="muted">Use links to the file itself (.mp4, .mov, .webm, .jpg, .png), or public Dropbox and Google Drive links. Only use videos and photos you own or may share.</p><button class="primary">Add</button></form>');
+    const d = openDialog('Add by link', '<form class="stack"><label>Links, one on each line<textarea rows="6" required placeholder="https://example.com/video1.mp4"></textarea></label><p class="muted">Use links to the file itself (.mp4, .mov, .webm, .jpg, .png), public Dropbox and Google Drive links, or Facebook video links from your connected Pages. Only use videos and photos you own or may share.</p><div class="linkstate" role="status" aria-live="polite" hidden><progress aria-label="Adding"></progress><p></p><ul class="err"></ul></div><button class="primary">Add</button></form>');
     d.classList.add('small');
-    const urls = await new Promise(done => {
-      d.addEventListener('close', () => { d.remove(); done(d.urls || []); });
-      $('form', d).onsubmit = ev => { ev.preventDefault(); d.urls = [...new Set($('textarea', d).value.split(/\s+/).filter(Boolean))].slice(0, 50); d.close(); };
-    });
-    await addFromServer($('#fromlinks'), urls.map(url => ({ name: url.slice(0, 80), get: () => api('import_link', form({ url })) })));
+    d.addEventListener('close', () => d.remove());
+    const box = $('textarea', d), go = $('.primary', d), state = $('.linkstate', d), bar = $('progress', state), say = $('p', state), errs = $('ul', state);
+    $('form', d).onsubmit = async ev => {
+      ev.preventDefault();
+      const urls = [...new Set(box.value.split(/\s+/).filter(Boolean))].slice(0, 50);
+      if (!urls.length) return;
+      box.readOnly = true; go.disabled = true; state.hidden = false; bar.hidden = false; errs.replaceChildren(); state.classList.remove('bad', 'good');
+      const bad = await addFromServer($('#fromlinks'), urls.map(url => ({ name: url.slice(0, 80), url, get: () => api('import_link', form({ url })) })),
+        (i, n, job) => { say.textContent = T(`Adding ${i} of ${n}`) + ' · ' + job.name; });
+      bar.hidden = true; box.readOnly = false; go.disabled = false;
+      const added = urls.length - bad.length;
+      if (!bad.length) {
+        state.classList.add('good');
+        say.textContent = T(added === 1 ? 'Added 1 file.' : `Added ${added} files.`);
+        setTimeout(() => d.open && d.close(), 1200);
+        return;
+      }
+      state.classList.add('bad');
+      say.textContent = added ? T(`Added ${added} of ${urls.length}. These links didn’t work:`) : T('These links didn’t work:');
+      errs.append(...bad.map(b => make('li', '', `${b.job.name}: ${b.why}`)));
+      box.value = bad.map(b => b.job.url).join('\n');   // only what still needs fixing
+      box.focus();
+    };
   }
 
   /** Lets the person pick files they used lately. */
@@ -569,13 +589,14 @@ function setUpComposer(composer) {
   }
 
   /** Adds files the server already has or fetches. Where a post takes one file, the rest become their own posts. */
-  async function addFromServer(button, jobs) {
-    const bad = [], label = button.textContent, locked = [$('#fromlinks'), $('#fromrecent'), $('#another')].filter(Boolean);
+  async function addFromServer(button, jobs, report) {
+    const bad = [], failed = [], label = button.textContent, locked = [$('#fromlinks'), $('#fromrecent'), $('#another')].filter(Boolean);
     problem();
     locked.forEach(b => { b.disabled = true; });
     importing = true;
     for (const [i, job] of jobs.entries()) {
       button.textContent = `Adding ${i + 1} of ${jobs.length}`;
+      report?.(i + 1, jobs.length, job);
       draw();
       try {
         const m = await job.get();
@@ -594,13 +615,14 @@ function setUpComposer(composer) {
         f.ready = true;
         rowReady(f);
         if (m.kind === 'video') await checkVideo(f).catch(err => bad.push(`${m.name}: ${err.message}${composer.dataset.ffmpeg ? ' Click Edit to cut or crop it.' : ''}`));
-      } catch (err) { bad.push(`${job.name}: ${err.message}`); }
+      } catch (err) { bad.push(`${job.name}: ${err.message}`); failed.push({ job, why: err.message }); }
     }
     importing = false;
     locked.forEach(b => { b.disabled = false; });
     button.textContent = label;
     if (bad.length) problem(bad.join('\n'));
     draw();
+    return failed;
   }
 
   /** Opens the Studio. Every edit starts from the file the person added, so nothing is lost by editing twice. */

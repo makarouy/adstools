@@ -1710,3 +1710,13 @@ Slowest 5%, last 10 minutes · {n} slow answer	5% យឺតបំផុត, 10 �
 {n} · most at once {x}	{n} · ច្រើនបំផុតក្នុងពេលតែមួយ {x}
 Normal	ធម្មតា
 Asked apps to slow down. Auto Reply and results wait until {x}	Facebook ស្នើឲ្យ App ហៅយឺតជាងមុន។ Auto Reply និងលទ្ធផលរង់ចាំរហូតដល់ {x}
+Use links to the file itself (.mp4, .mov, .webm, .jpg, .png), public Dropbox and Google Drive links, or Facebook video links from your connected Pages. Only use videos and photos you own or may share.	ប្រើ Link ទៅឯកសារផ្ទាល់ (.mp4, .mov, .webm, .jpg, .png), Link Dropbox និង Google Drive សាធារណៈ ឬ Link វីដេអូ Facebook ពី Page ដែលអ្នកបានភ្ជាប់។ ប្រើតែវីដេអូ និងរូបដែលអ្នកមាន ឬមានសិទ្ធិចែករំលែក។
+Added 1 file.	បានដាក់ 1 ឯកសារ។
+Added {n} files.	បានដាក់ {n} ឯកសារ។
+Added {n} of {n}. These links didn’t work:	បានដាក់ {1} ក្នុងចំណោម {2}។ Link ទាំងនេះមិនដំណើរការ៖
+These links didn’t work:	Link ទាំងនេះមិនដំណើរការ៖
+That Facebook link isn’t a video. Open the video on Facebook, copy its link (it has /videos/, /reel/ or watch?v= in it), and try again.	Link Facebook នេះមិនមែនជាវីដេអូទេ។ សូមបើកវីដេអូនៅលើ Facebook ចម្លង Link របស់វា (មាន /videos/, /reel/ ឬ watch?v=) ហើយសាកម្តងទៀត។
+Connect the Facebook Page that posted this video first. Only videos from your own connected Pages can be added.	សូមភ្ជាប់ Page ដែលបានផុសវីដេអូនេះជាមុនសិន។ អាចដាក់បានតែវីដេអូពី Page ដែលអ្នកបានភ្ជាប់ប៉ុណ្ណោះ។
+That video belongs to a Page you haven’t connected. Only videos from your own connected Pages can be added. Download the original and upload it instead.	វីដេអូនេះជារបស់ Page ដែលអ្នកមិនបានភ្ជាប់។ អាចដាក់បានតែវីដេអូពី Page ដែលអ្នកបានភ្ជាប់ប៉ុណ្ណោះ។ សូមទាញយកវីដេអូដើម ហើយ Upload វាជំនួសវិញ។
+Facebook didn’t give a file for this video. It may still be processing, be a Live video, or be blocked for download. Try again later, or upload the original.	Facebook មិនបានផ្តល់ឯកសារសម្រាប់វីដេអូនេះទេ។ វាប្រហែលកំពុងដំណើរការ ជាវីដេអូ Live ឬត្រូវបានហាមទាញយក។ សូមសាកម្តងទៀតពេលក្រោយ ឬ Upload វីដេអូដើម។
+This video isn’t on any of your connected Pages, or it isn’t public. Only videos from your own connected Pages can be added. Download the original and upload it instead.	វីដេអូនេះមិននៅលើ Page ណាមួយដែលអ្នកបានភ្ជាប់ ឬមិនមែនជាសាធារណៈ។ អាចដាក់បានតែវីដេអូពី Page ដែលអ្នកបានភ្ជាប់ប៉ុណ្ណោះ។ សូមទាញយកវីដេអូដើម ហើយ Upload វាជំនួសវិញ។
