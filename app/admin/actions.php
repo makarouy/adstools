@@ -31,17 +31,37 @@ function admin_action(string $room, array $admin): void
         }
         if (isset($_POST['admin_try']) !== (setting('admin_try') === '1')) { set_setting('admin_try', isset($_POST['admin_try']) ? '1' : ''); admin_log('Admins testing functions that are off: ' . (isset($_POST['admin_try']) ? 'yes' : 'no')); }
         flash('Functions saved.');
-    } elseif ($room === 'server' && $do === 'wipe') {
-        $files = 0;
-        foreach (array_slice(array_map('intval', (array)($_POST['ids'] ?? [])), 0, 500) as $uid) {
-            foreach (rows("SELECT m.* FROM media m WHERE m.user_id=? AND (m.post_id IS NULL OR NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND t.status IN ('pending','publishing')))", [$uid]) as $m) { @unlink(media_path($m)); q('DELETE FROM media WHERE id=?', [$m['id']]); $files++; }
-            foreach (rows('SELECT * FROM library WHERE user_id=?', [$uid]) as $i) {
-                if (library_in_use($uid, (int)$i['id'])) continue;
-                q('DELETE FROM library WHERE id=?', [$i['id']]); delete_files([$i, ['path' => $i['path'] . '.t']]); $files++;
+    } elseif ($room === 'storage') {
+        need($admin, 'storage');
+        if (preg_match('/^admin\.php\?s=storage(&[\w%=+.\-@]*)?$/', (string)input('back'))) $back = (string)input('back');
+        if ($do === 'save') {
+            $t = (int)input('trigger'); $g = (int)input('target');
+            if ($t < 1 || $t > 99 || $g < 1 || $g > 99) throw new UserError('Use percentages from 1 to 99.');
+            if ($g >= $t) throw new UserError('The target must be lower than the trigger, so cleanup has room to stop.');
+            $types = array_values(array_intersect(array_keys(STORAGE_TYPES), (array)($_POST['types'] ?? [])));
+            set_setting('storage_auto', input('auto') ? '1' : '0');
+            set_setting('storage_trigger', (string)$t); set_setting('storage_target', (string)$g);
+            set_setting('storage_types', $types ? implode(',', $types) : 'none');
+            set_setting('storage_order', input('order') === 'largest' ? 'largest' : 'oldest');
+            admin_log("Storage cleanup: " . (input('auto') ? 'on' : 'off') . ", $t% to $g%, " . ($types ? implode(', ', $types) : 'nothing') . ', ' . (input('order') === 'largest' ? 'largest' : 'oldest') . ' first');
+            flash('Cleanup settings saved.');
+        } elseif ($do === 'measure') {
+            set_setting('storage_scan_now', '1');
+            flash('The timer job measures the storage within a minute.');
+        } elseif ($do === 'run') {
+            set_setting('storage_run_now', '1');
+            flash('Cleanup starts with the timer job within a minute. It runs in the background and stops at the target.');
+        } elseif ($do === 'delete') {
+            $ok = 0; $kept = [];
+            foreach (array_slice((array)($_POST['ids'] ?? []), 0, 200) as $key) {
+                if (!is_string($key) || !preg_match('/^(media|library):(\d+)$/', $key, $m)) continue;
+                try { storage_delete($m[1], (int)$m[2], null, 'admin', trim((string)input('reason')) ?: 'Deleted by an admin in Storage.', (int)$admin['id']); $ok++; }
+                catch (UserError $ex) { $kept[] = ($i = storage_item($m[1], (int)$m[2], null)) ? $i['name'] . ': ' . $ex->getMessage() : $ex->getMessage(); }
             }
+            if ($ok) admin_log('Deleted ' . plural($ok, 'stored file'));
+            if ($kept && !$ok) throw new UserError(implode("\n", array_slice($kept, 0, 5)));
+            flash(plural($ok, 'file') . ' deleted.' . ($kept ? ' Kept: ' . implode(' ', array_slice($kept, 0, 5)) : ''));
         }
-        admin_log("Deleted $files stored files");
-        flash(plural($files, 'file') . ' deleted. Files for waiting posts and comment rules were kept.');
     } elseif ($room === 'server' && $do === 'ffmpeg') {
         $f = find_ffmpeg();
         set_setting('cfg.ffmpeg', $f);

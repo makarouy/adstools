@@ -20,11 +20,12 @@ const PERMS = [
     'settings' => 'Change functions, home page and site settings',
     'secrets' => 'Change the Facebook app, payment methods, email and server',
     'log' => 'See the activity log',
+    'storage' => 'See every stored file, delete files, and set the automatic cleanup',
     'roles' => 'Give and remove staff roles',
 ];
 const ROLE_PERMS = [
-    'owner' => ['stats', 'users_view', 'users_plans', 'users_manage', 'users_delete', 'payments', 'plans', 'settings', 'secrets', 'log', 'roles'],
-    'admin' => ['stats', 'users_view', 'users_plans', 'users_manage', 'users_delete', 'payments', 'plans', 'settings', 'log'],
+    'owner' => ['stats', 'users_view', 'users_plans', 'users_manage', 'users_delete', 'payments', 'plans', 'settings', 'secrets', 'log', 'roles', 'storage'],
+    'admin' => ['stats', 'users_view', 'users_plans', 'users_manage', 'users_delete', 'payments', 'plans', 'settings', 'log', 'storage'],
     'finance' => ['stats', 'users_view', 'users_plans', 'payments'],
     'support' => ['users_view', 'users_plans', 'users_manage', 'log'],
 ];
@@ -32,7 +33,7 @@ const ROLE_PERMS = [
 const ROOM_PERM = [
     'overview' => 'stats', 'functions' => 'settings', 'users' => 'users_view', 'orders' => 'payments', 'paylog' => 'payments',
     'plans' => 'plans', 'coupons' => 'plans', 'home' => 'settings', 'general' => 'settings', 'legal' => 'settings', 'roles' => 'users_view',
-    'facebook' => 'secrets', 'payment' => 'secrets', 'email' => 'secrets', 'server' => 'secrets', 'log' => 'log',
+    'facebook' => 'secrets', 'payment' => 'secrets', 'email' => 'secrets', 'server' => 'secrets', 'storage' => 'storage', 'log' => 'log',
 ];
 
 function role_of(?array $u): string

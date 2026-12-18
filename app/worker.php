@@ -48,6 +48,7 @@ function quick_jobs(): void
     });
     $job('First comments', function () { foreach (rows("SELECT id FROM targets WHERE comment_status='pending' AND comment_after<=? LIMIT 40", [now()]) as $t) send_first_comment((int)$t['id']); });
     $job('Payments', 'check_open_payments');
+    $job('Storage', 'storage_tick');
     // Reading from Facebook can wait while Facebook asks apps to slow down (see fb_slow_down).
     if (!fb_resting()) {
         $job('Auto Reply', 'run_auto_replies');

@@ -6,21 +6,15 @@ $error = on_post(function () use ($u) {
     if (input('do') === 'many') {
         $done = 0; $kept = 0;
         foreach (array_slice(array_map('intval', (array)($_POST['ids'] ?? [])), 0, 500) as $id) {
-            $i = row('SELECT * FROM library WHERE id=? AND user_id=?', [$id, $u['id']]);
-            if (!$i) continue;
-            if (library_in_use((int)$u['id'], $id)) { $kept++; continue; }
-            q('DELETE FROM library WHERE id=?', [$id]);
-            delete_files([$i, ['path' => $i['path'] . '.t']]);
-            $done++;
+            try { storage_delete('library', $id, (int)$u['id'], 'user', 'Deleted in My pictures.', (int)$u['id']); $done++; }
+            catch (UserError $ex) { if (storage_item('library', $id, (int)$u['id'])) $kept++; }
         }
         flash(plural($done, 'picture') . ' deleted.' . ($kept ? ' ' . plural($kept, 'picture') . ' kept, because a comment rule or a waiting post uses them.' : ''));
         redirect('images.php');
     }
-    $i = row('SELECT * FROM library WHERE id=? AND user_id=?', [(int)input('id'), $u['id']]);
-    if ($i) {
-        if (library_in_use((int)$u['id'], (int)$i['id'])) throw new UserError('This image is the sticker for a waiting comment or an auto-reply rule. Change that first.');
-        q('DELETE FROM library WHERE id=?', [$i['id']]);
-        delete_files([$i, ['path' => $i['path'] . '.t']]);
+    if (storage_item('library', (int)input('id'), (int)$u['id'])) {
+        if (library_in_use((int)$u['id'], (int)input('id'))) throw new UserError('This image is the sticker for a waiting comment or an auto-reply rule. Change that first.');
+        storage_delete('library', (int)input('id'), (int)$u['id'], 'user', 'Deleted in My pictures.', (int)$u['id']);
         flash('Image deleted.');
     }
     redirect('images.php');

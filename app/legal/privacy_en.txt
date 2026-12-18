@@ -11,7 +11,7 @@ To show your Pages, publish and schedule the posts you create, answer comments w
 # Who we share it with
 Only with services needed to do what you ask: Facebook, to publish to your Pages; ABA PayWay and Bakong (KHQR), to take payments; and our email and hosting providers. We do not share or sell your information or pictures to anyone else, unless the law requires it.
 # How long we keep it
-Photos and videos uploaded for a post are deleted from our server {days} after the post is done. The post stays on Facebook. Pictures you save in My pictures stay until you delete them, or until the time set by the site. Account, payment and invoice records are kept while your account is open, and longer only if the law requires it.
+Photos and videos you upload stay on our server until you delete them in My Storage. Uploads never used in a post are deleted after {days}. When the server runs short of space, the oldest published videos may be deleted automatically; files that a waiting or failed post still needs are always kept. The post stays on Facebook. Account, payment and invoice records are kept while your account is open, and longer only if the law requires it.
 # Keeping it safe
 Passwords and Facebook access keys are encrypted. The site uses HTTPS. Only staff who need it can see account details, and each staff role has limited permissions.
 # Removing your data

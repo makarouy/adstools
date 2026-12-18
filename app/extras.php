@@ -102,6 +102,11 @@ function notifications(array $u): array
             : ['k' => 'pay', 't' => 'Payment confirmed', 'p' => $o['name'] . ' plan, ' . money($o['amount']) . '. Your invoice is ready.', 'h' => url('billing.php'), 'at' => $o['decided_at']];
     foreach (rows("SELECT title, page_name, created_at FROM lives WHERE user_id=? AND status='ended' AND created_at>? ORDER BY id DESC LIMIT 2", [$id, now(-7 * 86400)]) as $l)
         $out[] = ['k' => 'live', 't' => 'Live video ended', 'p' => '“' . mb_substr($l['title'], 0, 60) . '” on ' . $l['page_name'], 'h' => url('live.php'), 'at' => $l['created_at']];
+    if (can($u, 'storage')) {
+        $pct = storage_pct(); $lvl = storage_level($pct);
+        if ($lvl >= 70) $out[] = ['k' => 'bad', 't' => STORAGE_LEVELS[$lvl], 'p' => "$pct% of the server disk is used.", 'h' => url('admin.php?s=storage'), 'at' => now()];
+        if (($stuck = setting('storage_stuck')) > now(-86400) && $pct > storage_conf()['target']) $out[] = ['k' => 'bad', 't' => 'Cleanup can’t free more space', 'p' => 'Nothing more can be deleted safely. Open Storage.', 'h' => url('admin.php?s=storage'), 'at' => $stuck];
+    }
     usort($out, fn($a, $b) => strcmp((string)$b['at'], (string)$a['at']));
     $seen = (string)($u['notes_seen'] ?? '');
     foreach ($out as &$n) { $n['t'] = tr($n['t']); $n['new'] = $n['k'] !== 'wait' && $n['at'] > $seen; $n['at'] = str_replace(' ', 'T', (string)$n['at']) . 'Z'; if (isset($n['when'])) $n['when'] = str_replace(' ', 'T', $n['when']) . 'Z'; }

@@ -87,6 +87,7 @@ function import_link(array $u, string $url): array
     $fb = preg_match(FACEBOOK_HOSTS, (string)parse_url($url, PHP_URL_HOST)) ? facebook_video_file($u, $url) : null;
     if (!$fb && preg_match(SOCIAL_HOSTS, (string)parse_url($url, PHP_URL_HOST))) throw new UserError('This is a page on a social site, not a video file. Download your original video from that site and upload it here.');
     if (!array_filter(NEEDS, fn($col) => plan_of($u)[$col])) throw new UserError('Your plan doesn’t include photo or video posts. Upgrade to use them.');
+    storage_guard();
     if ((int)val('SELECT COUNT(*) FROM media WHERE user_id=? AND post_id IS NULL', [$u['id']]) >= 100) throw new UserError('Too many unused uploads. Wait a day for them to clear, or finish a post first.');
 
     $path = bin2hex(random_bytes(20));

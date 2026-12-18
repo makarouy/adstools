@@ -112,7 +112,7 @@ CREATE TABLE media (
   ready TINYINT NOT NULL DEFAULT 0,
   fb_ref VARCHAR(160) NULL,         -- reused when one post goes to many Pages
   created_at DATETIME NOT NULL,
-  KEY (post_id),
+  KEY (post_id), KEY path (path), KEY user_kind (user_id, kind, created_at),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -202,7 +202,9 @@ CREATE TABLE library (
   name VARCHAR(190) NOT NULL,
   path VARCHAR(190) NOT NULL,
   mime VARCHAR(60) NOT NULL,
+  size BIGINT UNSIGNED NULL,         -- bytes on disk, kept right by the timer job
   created_at DATETIME NOT NULL,
+  KEY path (path),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -291,6 +293,25 @@ CREATE TABLE server_stats (
   reqs INT NOT NULL DEFAULT 0,          -- pages and quick API answers in the minute
   req_p95 INT NULL,                     -- the slowest 5% took at least this long (ms)
   req_slow INT NOT NULL DEFAULT 0       -- answers that took over 2 seconds
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every stored file deleted, by whom and why, and the cleanup's own notes (kind 'event').
+CREATE TABLE storage_log (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  at DATETIME NOT NULL,
+  user_id INT UNSIGNED NULL,        -- the file's owner
+  owner VARCHAR(190) NOT NULL DEFAULT '',
+  file_name VARCHAR(190) NOT NULL DEFAULT '',
+  kind VARCHAR(10) NOT NULL DEFAULT 'event',   -- video, photo, picture, temp or event
+  size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  freed BIGINT UNSIGNED NOT NULL DEFAULT 0,    -- bytes really freed on disk
+  by_who VARCHAR(10) NOT NULL DEFAULT 'system', -- admin, user, auto, temp or system
+  actor_id INT UNSIGNED NULL,
+  reason VARCHAR(300) NOT NULL DEFAULT '',
+  disk_before FLOAT NULL,
+  disk_after FLOAT NULL,
+  KEY (at), KEY owner_at (user_id, at), KEY by_at (by_who, at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE settings (

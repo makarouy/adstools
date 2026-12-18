@@ -45,6 +45,7 @@ function has_audio(string $path): bool
 function start_video_edit(array $u, array $in): int
 {
     if (!ffmpeg_ok()) throw new UserError('Video editing isn’t available on this hosting.');
+    storage_guard();
     $find = fn($id, $kind) => row('SELECT * FROM media WHERE id=? AND user_id=? AND kind=? AND ready=1 AND post_id IS NULL', [(int)$id, $u['id'], $kind]);
     $num = fn($k, $min, $max) => max($min, min($max, (float)(is_scalar($in[$k] ?? null) ? $in[$k] : 0)));
     $m = $find($in['id'] ?? 0, 'video');
@@ -95,7 +96,7 @@ function library_add(array $u, int $id): array
     $m = row("SELECT * FROM media WHERE id=? AND user_id=? AND kind='photo' AND ready=1 AND post_id IS NULL", [$id, $u['id']]);
     if (!$m) throw new UserError('The image didn’t finish uploading. Add it again.');
     db()->beginTransaction();
-    q('INSERT INTO library (user_id,name,path,mime,created_at) VALUES (?,?,?,?,?)', [$u['id'], $m['original_name'], $m['path'], $m['mime'], now()]);
+    q('INSERT INTO library (user_id,name,path,mime,size,created_at) VALUES (?,?,?,?,?,?)', [$u['id'], $m['original_name'], $m['path'], $m['mime'], (int)@filesize(media_path($m)), now()]);
     $new = (int)db()->lastInsertId();
     q('DELETE FROM media WHERE id=?', [$id]);
     db()->commit();
@@ -186,6 +187,7 @@ function recent_use(array $u, int $id): array
 {
     $m = row('SELECT * FROM media WHERE id=? AND user_id=? AND ready=1', [$id, $u['id']]);
     if (!$m || !is_file(media_path($m))) throw new UserError('That file is no longer on the server. Upload it again.');
+    storage_guard();
     if ((int)val('SELECT COUNT(*) FROM media WHERE user_id=? AND post_id IS NULL', [$u['id']]) >= 100) throw new UserError('Too many unused uploads. Wait a day for them to clear, or finish a post first.');
     $path = bin2hex(random_bytes(20));
     $to = storage_dir() . '/' . $path;

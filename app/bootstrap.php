@@ -93,6 +93,7 @@ require __DIR__ . '/media.php';
 require __DIR__ . '/extras.php';
 require __DIR__ . '/import.php';
 require __DIR__ . '/worker.php';
+require __DIR__ . '/storage.php';
 require __DIR__ . '/server.php';
 require __DIR__ . '/layout.php';
 

@@ -635,3 +635,6 @@ body:not(.app) footer.sitefoot .legal a:hover,body:not(.app) footer.sitefoot .re
 .linkstate{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:var(--well,rgba(127,127,127,.08));font-size:.92em}
 .linkstate progress{width:100%;height:6px}.linkstate p{margin:0;overflow-wrap:anywhere}.linkstate ul{margin:0;padding-left:18px;display:grid;gap:4px;overflow-wrap:anywhere}.linkstate ul:empty{display:none}
 .linkstate.good p{color:var(--good,#3fb68b)}.linkstate.bad p{color:var(--bad)}
+/* Storage: My Storage and Admin > Storage */
+.storewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.storetable{min-width:640px}.storetable td{vertical-align:middle}.storename{max-width:280px;overflow-wrap:anywhere}.storewhy{max-width:360px;font-size:.9em;color:var(--muted)}
+.storefilter{flex-wrap:wrap}.storefilter label{min-width:130px}.storetable .tick{width:28px}button.small{padding:6px 12px;font-size:.875rem}

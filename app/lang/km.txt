@@ -1720,3 +1720,88 @@ Connect the Facebook Page that posted this video first. Only videos from your ow
 That video belongs to a Page you haven’t connected. Only videos from your own connected Pages can be added. Download the original and upload it instead.	វីដេអូនេះជារបស់ Page ដែលអ្នកមិនបានភ្ជាប់។ អាចដាក់បានតែវីដេអូពី Page ដែលអ្នកបានភ្ជាប់ប៉ុណ្ណោះ។ សូមទាញយកវីដេអូដើម ហើយ Upload វាជំនួសវិញ។
 Facebook didn’t give a file for this video. It may still be processing, be a Live video, or be blocked for download. Try again later, or upload the original.	Facebook មិនបានផ្តល់ឯកសារសម្រាប់វីដេអូនេះទេ។ វាប្រហែលកំពុងដំណើរការ ជាវីដេអូ Live ឬត្រូវបានហាមទាញយក។ សូមសាកម្តងទៀតពេលក្រោយ ឬ Upload វីដេអូដើម។
 This video isn’t on any of your connected Pages, or it isn’t public. Only videos from your own connected Pages can be added. Download the original and upload it instead.	វីដេអូនេះមិននៅលើ Page ណាមួយដែលអ្នកបានភ្ជាប់ ឬមិនមែនជាសាធារណៈ។ អាចដាក់បានតែវីដេអូពី Page ដែលអ្នកបានភ្ជាប់ប៉ុណ្ណោះ។ សូមទាញយកវីដេអូដើម ហើយ Upload វាជំនួសវិញ។
+Videos, photos and pictures you added that are kept on the server. Deleting a file here doesn’t touch posts already on Facebook.	វីដេអូ រូបថត និងរូបភាពដែលអ្នកបានដាក់ ហើយរក្សាទុកនៅលើ Server។ ការលុប File នៅទីនេះ មិនប៉ះពាល់ផុសដែលនៅលើ Facebook រួចហើយទេ។
+All my files	File ទាំងអស់របស់ខ្ញុំ
+Files a post still needs (drafts, scheduled, sending or failed posts, Live videos, comment stickers) are kept and can’t be deleted. Uploads never used in a post are cleared after 1 day. When the server runs short of space, the oldest published videos may be removed by the automatic cleanup.	File ដែលផុសនៅត្រូវការ (Draft, ផុសដែល Schedule, កំពុងផុស ឬផុសបរាជ័យ, វីដេអូ Live, Sticker ក្នុង Comment) ត្រូវបានរក្សាទុក ហើយលុបមិនបានទេ។ File ដែល Upload តែមិនបានប្រើក្នុងផុស នឹងត្រូវលុបក្រោយ 1 ថ្ងៃ។ ពេល Server ខ្វះកន្លែងផ្ទុក វីដេអូដែលបានផុសចាស់ៗអាចត្រូវលុបដោយ Auto Cleanup។
+File name	ឈ្មោះ File
+Type	ប្រភេទ
+At least (MB)	យ៉ាងតិច (MB)
+Newest first	ថ្មីមុន
+Oldest first	ចាស់មុន
+Largest first	ធំមុន
+Added	បានដាក់
+Kept	រក្សាទុក
+In use	កំពុងប្រើ
+In Pictures	នៅក្នុង Pictures
+Not used	មិនបានប្រើ
+In a Live video	កំពុងប្រើក្នុង Live
+No files match.	គ្មាន File ត្រូវនឹងការស្វែងរកទេ។
+Deleted files	File ដែលបានលុប
+Why	មូលហេតុ
+By	ដោយ
+You	អ្នក
+Nothing yet.	មិនទាន់មានទេ។
+Delete the selected files? Files that are still in use are kept.	លុប File ដែលបានជ្រើស? File ដែលនៅកំពុងប្រើ នឹងត្រូវរក្សាទុក។
+Delete this file?	លុប File នេះ?
+Delete “{x}” ({x})? It is removed from the server and can’t be brought back. Posts already on Facebook stay.	លុប “{1}” ({2})? វានឹងត្រូវលុបចេញពី Server ហើយយកមកវិញមិនបានទេ។ ផុសដែលនៅលើ Facebook នៅដដែល។
+{n} file deleted.	បានលុប {n} File។
+{n} files deleted.	បានលុប {n} File។
+That file doesn’t exist any more, or it isn’t yours.	File នេះលែងមាន ឬមិនមែនជារបស់អ្នកទេ។
+It is still uploading.	វានៅកំពុង Upload។
+It was added to a post that isn’t sent yet. Finish or clear that post first.	វាត្រូវបានដាក់ក្នុងផុសដែលមិនទាន់ផ្ញើ។ សូមបញ្ចប់ ឬលុបផុសនោះជាមុនសិន។
+A scheduled post uses it. Cancel the post first.	ផុសដែលបាន Schedule កំពុងប្រើវា។ សូមបោះបង់ផុសនោះជាមុនសិន។
+A post that is about to go out uses it.	ផុសដែលជិតចេញកំពុងប្រើវា។
+A post is being sent with it right now.	ផុសមួយកំពុងផ្ញើជាមួយវាឥឡូវនេះ។
+A failed post uses it and can still be retried. Remove that post from Post History first.	ផុសបរាជ័យកំពុងប្រើវា ហើយនៅអាចសាកម្តងទៀតបាន។ សូមលុបផុសនោះចេញពី Post History ជាមុនសិន។
+A Live video is playing it.	វីដេអូ Live កំពុងចាក់វា។
+A comment rule or a waiting first comment uses this picture. Change that first.	ច្បាប់ Comment ឬ Comment ដំបូងដែលកំពុងរង់ចាំ កំពុងប្រើរូបនេះ។ សូមប្តូរវាជាមុនសិន។
+The server’s storage is almost full, so new uploads are paused for now. Try again later.	កន្លែងផ្ទុករបស់ Server ជិតពេញហើយ ដូច្នេះការ Upload ថ្មីត្រូវផ្អាកសិន។ សូមសាកម្តងទៀតពេលក្រោយ។
+The server's disk, the files adstools keeps on it, and the automatic cleanup.	Disk របស់ Server, File ដែល adstools រក្សាទុក និង Auto Cleanup។
+Cleanup history	ប្រវត្តិ Cleanup
+Files	File
+VPS disk	Disk VPS
+adstools files	File របស់ adstools
+Photos and Pictures	Photos និង Pictures
+Thumbnails	រូបតូច (Thumbnail)
+Temporary files	File បណ្តោះអាសន្ន
+Measure now	វាស់ឥឡូវ
+Run cleanup now	Cleanup ឥឡូវ
+Automatic cleanup	Auto Cleanup
+Auto Cleanup on	បើក Auto Cleanup
+Start when the disk is over (%)	ចាប់ផ្តើមពេល Disk លើស (%)
+Stop when it is under (%)	ឈប់ពេលវាតិចជាង (%)
+Must be lower than the start.	ត្រូវតែតិចជាងពេលចាប់ផ្តើម។
+Files it may delete	File ដែលអាចលុប
+Published videos	វីដេអូដែលបានផុស
+Published photos and Pictures	រូបថតដែលបានផុស និង Pictures
+Which first	លុបមួយណាមុន
+Oldest files first	File ចាស់មុន
+Largest files first	File ធំមុន
+By person	តាមអ្នកប្រើ
+Not measured yet	មិនទាន់វាស់
+Not measured yet.	មិនទាន់វាស់។
+Owner's email	អ៊ីមែលម្ចាស់
+Cleanup settings saved.	បានរក្សាទុកការកំណត់ Cleanup។
+Use percentages from 1 to 99.	ប្រើភាគរយពី 1 ដល់ 99។
+The target must be lower than the trigger, so cleanup has room to stop.	គោលដៅត្រូវតែតិចជាងកម្រិតចាប់ផ្តើម ដើម្បីឲ្យ Cleanup មានកន្លែងឈប់។
+The timer job measures the storage within a minute.	Cron job នឹងវាស់កន្លែងផ្ទុកក្នុងរយៈពេល 1 នាទី។
+Cleanup starts with the timer job within a minute. It runs in the background and stops at the target.	Cleanup នឹងចាប់ផ្តើមជាមួយ Cron job ក្នុងរយៈពេល 1 នាទី។ វាដំណើរការនៅខាងក្រោយ ហើយឈប់ពេលដល់គោលដៅ។
+Warning: the disk is filling up	ការព្រមាន៖ Disk កំពុងពេញ
+Cleanup started	Cleanup បានចាប់ផ្តើម
+Critical: the disk is almost full	គ្រោះថ្នាក់៖ Disk ជិតពេញហើយ
+Emergency: new uploads are paused	បន្ទាន់៖ ការ Upload ថ្មីត្រូវផ្អាក
+Cleanup can’t free more space	Cleanup មិនអាចបង្កើនកន្លែងទំនេរបានទៀតទេ
+Nothing more can be deleted safely. Open Storage.	គ្មាន File ណាអាចលុបដោយសុវត្ថិភាពទៀតទេ។ សូមបើក Storage។
+Files, their owners and the automatic cleanup are in Storage.	File, ម្ចាស់ និង Auto Cleanup នៅក្នុង Storage។
+Open Storage	បើក Storage
+Auto Cleanup	Auto Cleanup
+Temporary files rule	ច្បាប់ File បណ្តោះអាសន្ន
+Note	កំណត់ចំណាំ
+Disk before → after	Disk មុន → ក្រោយ
+Deleted by	លុបដោយ
+Anyone	អ្នកណាក៏បាន
+Newer	ថ្មីជាង
+Older	ចាស់ជាង
+See every stored file, delete files, and set the automatic cleanup	មើល File ទាំងអស់, លុប File និងកំណត់ Auto Cleanup
+Pending	កំពុងរង់ចាំ
+Draft	Draft

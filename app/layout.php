@@ -34,6 +34,7 @@ const ICONS = [
     'cta' => '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 16h8M8 8h8"/>',
     'vcta' => '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M10.5 7l3.5 2.5-3.5 2.5zM8 16h8"/>',
     'ie' => '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 11h12M9 14.5h6M9 17.5h4"/>',
+    'storage' => '<ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/>',
     'images' => '<rect x="7" y="4" width="14" height="12" rx="2"/><path d="M3 8v10a2 2 0 0 0 2 2h12M7 13l4-3 3 3 3-2 4 3"/>',
     'trash' => '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
     'live' => '<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.7 4.7a10.3 10.3 0 0 0 0 14.6M19.3 4.7a10.3 10.3 0 0 1 0 14.6"/>',
@@ -68,7 +69,7 @@ function theme_button(): string { return '<button type="button" class="iconbtn" 
 /* A sidebar on wide screens. On phones it is a bar at the bottom with New in the middle, and the rest is under More. */
 const NAV = [
     ['dashboard.php', 'home', 'Dashboard', null, 1], ['scheduled.php', 'calendar', 'Calendar', null, 1], ['posts.php', 'clock', 'Post History', null, 1], ['post.php', 'plus', 'Create Post', null, 1],
-    ['replies.php', 'reply', 'Replies', 'autoreply', 2], ['live.php', 'live', 'Live', 'live', 2], ['images.php', 'images', 'Pictures', 'library', 2], ['accounts.php', 'link', 'Pages', null, 3], ['delete.php', 'trash', 'Delete Post', 'delete', 3], ['billing.php', 'tag', 'Billing', null, 3],
+    ['replies.php', 'reply', 'Replies', 'autoreply', 2], ['live.php', 'live', 'Live', 'live', 2], ['images.php', 'images', 'Pictures', 'library', 2], ['storage.php', 'storage', 'My Storage', null, 2], ['accounts.php', 'link', 'Pages', null, 3], ['delete.php', 'trash', 'Delete Post', 'delete', 3], ['billing.php', 'tag', 'Billing', null, 3],
 ];
 function art(): string
 {

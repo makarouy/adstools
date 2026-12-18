@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/../app/bootstrap.php';
 $u = require_admin();
-const ROOMS = ['overview' => 'Overview', 'functions' => 'Functions', 'users' => 'Users', 'orders' => 'Payments', 'paylog' => 'Payment log', 'plans' => 'Plans', 'coupons' => 'Discount codes', 'home' => 'Home page', 'general' => 'Site settings', 'legal' => 'Contact and terms', 'facebook' => 'Facebook app', 'payment' => 'Payment methods', 'email' => 'Email', 'server' => 'Server', 'roles' => 'Staff and roles', 'log' => 'Activity'];
+const ROOMS = ['overview' => 'Overview', 'functions' => 'Functions', 'users' => 'Users', 'orders' => 'Payments', 'paylog' => 'Payment log', 'plans' => 'Plans', 'coupons' => 'Discount codes', 'home' => 'Home page', 'general' => 'Site settings', 'legal' => 'Contact and terms', 'facebook' => 'Facebook app', 'payment' => 'Payment methods', 'email' => 'Email', 'server' => 'Server', 'storage' => 'Storage', 'roles' => 'Staff and roles', 'log' => 'Activity'];
 $mine = array_filter(ROOMS, fn($k) => can($u, ROOM_PERM[$k]), ARRAY_FILTER_USE_KEY);
 if (!$mine) { http_response_code(404); exit('Page not found.'); }
 $room = isset($mine[query('s')]) ? query('s') : array_key_first($mine);

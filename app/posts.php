@@ -28,6 +28,7 @@ function start_upload(array $u, string $kind, string $name, int $size): int
     if ($size < 1 || $size > $max * 1048576) throw new UserError(ucfirst($kind) . "s can be up to $max MB.");
     $p = plan_of($u);
     if (!array_filter(NEEDS, fn($col) => $p[$col])) throw new UserError('Your plan doesn’t include photo or video posts. Upgrade to use them.');
+    storage_guard();
     $open = (int)val('SELECT COUNT(*) FROM media WHERE user_id=? AND post_id IS NULL', [$u['id']]);
     if ($open >= 100) throw new UserError('Too many unused uploads. Wait a day for them to clear, or finish a post first.');
     $path = bin2hex(random_bytes(20));
@@ -394,20 +395,13 @@ function delete_files(array $media): void
     foreach ($media as $m) @unlink(media_path($m));
 }
 
-/** Runs from cron: clears stuck jobs, old files and old login records. */
+/** Runs from cron: clears stuck jobs and old login records. Files are handled in app/storage.php (storage_tick). */
 function housekeeping(): void
 {
     // Never resend by itself: the post may already be on the Page.
     q("UPDATE targets SET status='failed', finished_at=?, error='Publishing stopped halfway. Check the Page before you retry.' WHERE status='publishing' AND started_at<?", [now(), now(-3600)]);
     q("UPDATE targets SET comment_status='failed' WHERE comment_status='sending' AND finished_at<? AND comment_after<?", [now(-3600), now(-3600)]);
-    clean_post_files();
-    if ($days = (int)setting('keep_pictures_days')) foreach (rows('SELECT * FROM library WHERE created_at<? LIMIT 500', [now(-$days * 86400)]) as $i) {
-        if (library_in_use((int)$i['user_id'], (int)$i['id'])) continue;
-        q('DELETE FROM library WHERE id=?', [$i['id']]);
-        delete_files([$i, ['path' => $i['path'] . '.t']]);
-    }
     q('DELETE FROM login_attempts WHERE created_at<?', [now(-86400)]);
-    foreach (glob(storage_dir() . '/cache/*') ?: [] as $f) if (filemtime($f) < time() - 3600) @unlink($f);
     q('DELETE FROM password_resets WHERE expires_at<?', [now()]);
 }
 
@@ -424,33 +418,3 @@ function remove_from_history(array $u, array $ids): int
 }
 
 
-/** Files uploaded for posts leave the server once the post is done: videos after a few minutes or hours, photos into the customer's Pictures or deleted after some days (Admin, Server). */
-function clean_post_files(): void
-{
-    $gone = fn($m) => [@unlink(media_path($m)), q('DELETE FROM media WHERE id=?', [$m['id']])];
-    // Uploads never used in a post.
-    foreach (rows('SELECT * FROM media WHERE post_id IS NULL AND created_at<? LIMIT 500', [now(-86400)]) as $m) $gone($m);
-    // Done: nothing waiting or going out, finished before the time given.
-    $done = "NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND (t.status IN ('pending','publishing') OR t.finished_at>?))";
-    $mins = max(5, (int)(setting('keep_videos_minutes') ?: 60));
-    foreach (rows("SELECT m.* FROM media m WHERE m.post_id IS NOT NULL AND m.kind='video' AND $done LIMIT 500", [now(-$mins * 60)]) as $m) $gone($m);
-    $keep = (string)(setting('keep_post_photos') ?: 'library');
-    if ($keep !== 'library') {
-        $secs = $keep[0] === 'h' ? max(1, (int)substr($keep, 1)) * 3600 : max(1, (int)$keep) * 86400;
-        foreach (rows("SELECT m.* FROM media m WHERE m.post_id IS NOT NULL AND m.kind='photo' AND $done LIMIT 500", [now(-$secs)]) as $m) $gone($m);
-        return;
-    }
-    // Into Pictures: right away when every Page got it, after 7 days when some failed (so Retry still works).
-    $failed = "EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND t.status='failed')";
-    foreach (rows("SELECT m.* FROM media m WHERE m.post_id IS NOT NULL AND m.kind='photo' AND m.ready=1 AND $done AND (NOT $failed OR m.created_at<?) LIMIT 200", [now(-60), now(-7 * 86400)]) as $m) {
-        $full = (int)val('SELECT COUNT(*) FROM library WHERE user_id=?', [$m['user_id']]) >= 500;
-        $twice = (int)val('SELECT COUNT(*) FROM library WHERE user_id=? AND path=?', [$m['user_id'], $m['path']]) > 0;
-        if ($full || $twice || !is_file(media_path($m))) {
-            if ($twice) q('DELETE FROM media WHERE id=?', [$m['id']]); else $gone($m);
-            continue;
-        }
-        q('INSERT INTO library (user_id,name,path,mime,created_at) VALUES (?,?,?,?,?)', [$m['user_id'], $m['original_name'], $m['path'], $m['mime'], now()]);
-        q('DELETE FROM media WHERE id=?', [$m['id']]);   // the file stays: Pictures uses it now
-        make_thumb(media_path($m));
-    }
-}
