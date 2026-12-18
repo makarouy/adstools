@@ -12,7 +12,8 @@ function fb_http(string $method, string $url, array $params = [], array $headers
     $ch = curl_init();
     $opt = [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,   // a VPS with half-working IPv6 makes every call wait
         CURLOPT_TIMEOUT => $file ? 1800 : 120,
         CURLOPT_HTTPHEADER => $headers,
     ];

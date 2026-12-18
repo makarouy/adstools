@@ -46,7 +46,7 @@ function import_link(array $u, string $url): array
             $ch = curl_init($next);
             curl_setopt_array($ch, [
                 CURLOPT_RESOLVE => ["{$p['host']}:$port:$ip"],   // connect to the address that was just checked
-                CURLOPT_PROXY => '', CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_TIMEOUT => 1800,
+                CURLOPT_PROXY => '', CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4, CURLOPT_TIMEOUT => 1800,
                 CURLOPT_LOW_SPEED_LIMIT => 2000, CURLOPT_LOW_SPEED_TIME => 60, CURLOPT_USERAGENT => 'adstools/1.0',
                 CURLOPT_WRITEFUNCTION => function ($c, $b) use ($out, &$got, $max) { $got += strlen($b); return $got > $max ? 0 : fwrite($out, $b); },
             ]);

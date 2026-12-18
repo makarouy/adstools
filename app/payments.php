@@ -81,7 +81,7 @@ function payment_methods(): array
 function json_post(string $url, array $body, array $headers = []): array
 {
     $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body), CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 25,
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body), CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4, CURLOPT_TIMEOUT => 25,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', ...$headers]]);
     $r = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);

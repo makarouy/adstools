@@ -5,7 +5,7 @@ $page = row('SELECT * FROM fb_pages WHERE id=? AND user_id=?', [(int)query('id')
 session_write_close();
 header('Cache-Control: private, max-age=21600');
 header('X-Content-Type-Options: nosniff');
-$file = $page ? page_pic_file($page) : null;
+$file = $page ? page_pic_file($page, false) : null;
 if ($file) {
     header('Content-Type: ' . (new finfo(FILEINFO_MIME_TYPE))->file($file));
     header('Content-Length: ' . filesize($file));

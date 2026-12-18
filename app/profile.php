@@ -47,14 +47,29 @@ function page_pic(?int $id, string $name, string $class = 'pagepic'): string
     return '<img class="' . $class . '" src="' . e(url('pagepic.php?id=' . $id)) . '" alt="" loading="lazy" width="40" height="40">';
 }
 function page_pic_dir(): string { return storage_dir() . '/pagepics'; }
+/** The timer job refreshes a few old or missing Page pictures each minute. */
+function refresh_page_pics(int $max = 8): void
+{
+    foreach (rows('SELECT * FROM fb_pages ORDER BY id') as $p) {
+        if ($max <= 0) return;
+        $f = page_pic_dir() . "/{$p['id']}.img";
+        if (is_file($f) && filemtime($f) > time() - 86400) continue;
+        $t = page_pic_dir() . "/{$p['id']}.tried";
+        if (is_file($t) && filemtime($t) > time() - 3600) continue;
+        page_pic_file($p);
+        $max--;
+    }
+}
+
 /** Fetches the picture from Facebook at most once a day for each Page. Returns the saved file, or null. */
-function page_pic_file(array $page): ?string
+function page_pic_file(array $page, bool $fetch = true): ?string
 {
     $dir = page_pic_dir();
     if (!is_dir($dir)) @mkdir($dir, 0755, true);
     $file = "$dir/{$page['id']}.img";
     $tried = "$dir/{$page['id']}.tried";
     if (is_file($file) && filemtime($file) > time() - 86400) return $file;
+    if (!$fetch) return is_file($file) ? $file : null;   // web pages never wait for Facebook; the timer job refreshes
     if (is_file($tried) && filemtime($tried) > time() - 3600) return is_file($file) ? $file : null;   // a failed look waits an hour
     @touch($tried);
     try {
@@ -63,7 +78,7 @@ function page_pic_file(array $page): ?string
         if (!preg_match('~^https?://~i', $src) || !empty($r['data']['is_silhouette'])) return is_file($file) ? $file : null;
         $ch = curl_init($src);
         $data = '';
-        curl_setopt_array($ch, [CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8,
+        curl_setopt_array($ch, [CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_WRITEFUNCTION => function ($c, $chunk) use (&$data) { $data .= $chunk; return strlen($data) > 3 * 1048576 ? 0 : strlen($chunk); }]);
         curl_exec($ch);
         curl_close($ch);
