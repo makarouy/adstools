@@ -9,6 +9,17 @@ const CHUNK = 2 * 1024 * 1024;   // small pieces get through a weak or busy conn
 
 function storage_dir(): string { return cfg('storage_dir') ?: __DIR__ . '/../storage/uploads'; }
 function media_path(array $m): string { return storage_dir() . '/' . $m['path']; }
+/** Keeps an answer that is slow to work out for a little while, in a file. $key must change when the answer should. */
+function cached(string $key, int $seconds, callable $make): string
+{
+    $dir = storage_dir() . '/cache';
+    $f = $dir . '/' . hash('sha256', cfg('app_key') . $key);
+    if (is_file($f) && filemtime($f) > time() - $seconds && ($s = @file_get_contents($f)) !== false) return $s;
+    $s = $make();
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    if (@file_put_contents("$f.tmp" . getmypid(), $s) !== false) @rename("$f.tmp" . getmypid(), $f);
+    return $s;
+}
 
 function start_upload(array $u, string $kind, string $name, int $size): int
 {
@@ -159,7 +170,7 @@ function create_post(array $u, array $in, bool $onlyCheck = false): array
         }
         $targets = [];
         foreach ($pageIds as $i => $pid) {
-            q('INSERT INTO targets (post_id,page_id,page_name,run_at) VALUES (?,?,?,?)', [$postId, $pid, $pages[$pid], gmdate('Y-m-d H:i:s', $start + $i * $gap)]);
+            q('INSERT INTO targets (post_id,user_id,page_id,page_name,run_at) VALUES (?,?,?,?,?)', [$postId, $u['id'], $pid, $pages[$pid], gmdate('Y-m-d H:i:s', $start + $i * $gap)]);
             $targets[] = ['id' => (int)db()->lastInsertId(), 'page' => $pages[$pid], 'now' => !$scheduled && ($i === 0 || $gap <= 300), 'at' => $start + $i * $gap];   // short gaps are waited out in the open page
         }
         $onlyCheck ? db()->rollBack() : db()->commit();
@@ -396,6 +407,7 @@ function housekeeping(): void
         delete_files([$i, ['path' => $i['path'] . '.t']]);
     }
     q('DELETE FROM login_attempts WHERE created_at<?', [now(-86400)]);
+    foreach (glob(storage_dir() . '/cache/*') ?: [] as $f) if (filemtime($f) < time() - 3600) @unlink($f);
     q('DELETE FROM password_resets WHERE expires_at<?', [now()]);
 }
 
@@ -406,7 +418,7 @@ function remove_from_history(array $u, array $ids): int
     $ids = array_slice(array_values(array_filter(array_map('intval', $ids))), 0, 500);
     if (!$ids) return 0;
     $in = implode(',', array_fill(0, count($ids), '?'));
-    $n = q("DELETE t FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status IN ('failed','cancelled') AND t.id IN ($in)", [$u['id'], ...$ids])->rowCount();
+    $n = q("DELETE t FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status IN ('failed','cancelled') AND t.id IN ($in)", [$u['id'], ...$ids])->rowCount();
     if ($n) q('DELETE FROM posts WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=posts.id)', [$u['id']]);
     return $n;
 }

@@ -9,14 +9,14 @@ $error = on_post(function () use ($u) {
         $ids = array_slice(array_filter(array_map(fn($v) => is_string($v) ? (int)$v : 0, (array)($_POST['ids'] ?? []))), 0, 500);
         if (!$ids) throw new UserError('Choose at least one post.');
         $marks = implode(',', array_fill(0, count($ids), '?'));
-        $n = q("UPDATE targets t JOIN posts p ON p.id=t.post_id SET t.status='cancelled', t.finished_at=? WHERE p.user_id=? AND t.status='pending' AND t.id IN ($marks)", [now(), $u['id'], ...$ids])->rowCount();
+        $n = q("UPDATE targets t JOIN posts p ON p.id=t.post_id SET t.status='cancelled', t.finished_at=? WHERE t.user_id=? AND t.status='pending' AND t.id IN ($marks)", [now(), $u['id'], ...$ids])->rowCount();
         $n ? flash(plural($n, 'post') . ' cancelled.') : flash('Too late to cancel: already publishing or finished.', 'bad');
     }
     redirect('scheduled.php');
 });
 $list = rows("SELECT t.*, COALESCE(t.message,p.message) AS text, p.link, p.type, (SELECT COUNT(*) FROM targets x WHERE x.post_id=t.post_id AND x.status='pending') AS same,
     (SELECT m.id FROM media m WHERE m.post_id=p.id ORDER BY m.position LIMIT 1) AS media, (SELECT m.kind FROM media m WHERE m.post_id=p.id ORDER BY m.position LIMIT 1) AS kind
-    FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='pending' ORDER BY t.run_at, t.id LIMIT 300", [$u['id']]);
+    FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status='pending' ORDER BY t.run_at, t.id LIMIT 300", [$u['id']]);
 page_top('Calendar', $u, 'scheduled.php');
 ?>
 <div class="head"><h1>Calendar</h1><a class="button primary" href="<?= url('post.php') ?>">Create post</a></div>

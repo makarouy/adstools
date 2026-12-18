@@ -1692,3 +1692,21 @@ Last minute · 	នាទីចុងក្រោយ ·
 End Live	បញ្ចប់ Live
 Starting Live…	កំពុងចាប់ផ្តើម Live…
 End this live stream?	បញ្ចប់ Live នេះមែនទេ?
+Facebook is limiting how often this app can ask right now. Wait about 30 minutes, then try again.	Facebook កំពុងកំណត់ចំនួនដងដែល App នេះអាចហៅបាន។ សូមរង់ចាំប្រហែល 30 នាទី រួចសាកម្តងទៀត។
+The server is busy playing other live videos. Try again when one ends, or use OBS.	Server កំពុងចាក់វីដេអូ Live ផ្សេងទៀតពេញហើយ។ សូមសាកម្តងទៀតពេលមួយបញ្ចប់ ឬប្រើ OBS។
+Page speed	ល្បឿនទំព័រ
+Page speed (slowest 5%)	ល្បឿនទំព័រ (5% យឺតបំផុត)
+Pages and API answers	ទំព័រ និងចម្លើយ API
+Answers	ចម្លើយ
+Over 2 seconds	លើស 2 វិនាទី
+Swap and disk	Swap និង Disk
+Swap used (MB)	Swap ដែលបានប្រើ (MB)
+Disk busy (%)	Disk រវល់ (%)
+Video programs	កម្មវិធីវីដេអូ
+Video programs (ffmpeg)	កម្មវិធីវីដេអូ (ffmpeg)
+No pages opened in the last 10 minutes	គ្មានទំព័របើកក្នុង 10 នាទីចុងក្រោយ
+Slowest 5%, last 10 minutes · {n} slow answers	5% យឺតបំផុត, 10 នាទីចុងក្រោយ · ចម្លើយយឺត {n}
+Slowest 5%, last 10 minutes · {n} slow answer	5% យឺតបំផុត, 10 នាទីចុងក្រោយ · ចម្លើយយឺត {n}
+{n} · most at once {x}	{n} · ច្រើនបំផុតក្នុងពេលតែមួយ {x}
+Normal	ធម្មតា
+Asked apps to slow down. Auto Reply and results wait until {x}	Facebook ស្នើឲ្យ App ហៅយឺតជាងមុន។ Auto Reply និងលទ្ធផលរង់ចាំរហូតដល់ {x}

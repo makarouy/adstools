@@ -13,7 +13,8 @@ try {
     if (isset($needs[query('do')])) need_feature($needs[query('do')], $u);
     switch (query('do')) {
         case 'notes':
-            $out = ['items' => notifications($u)];
+            // Every open tab asks; one answer is kept for 30 seconds.
+            $out = ['items' => json_decode(cached('notes:' . $u['id'] . ':' . $u['notes_seen'] . ':' . lang(), 30, fn() => json_encode(notifications($u), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)), true)];
             break;
         case 'notes_seen':
             q('UPDATE users SET notes_seen=? WHERE id=?', [now(), $u['id']]);

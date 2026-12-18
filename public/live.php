@@ -14,6 +14,7 @@ $error = on_post(function () use ($u, $plan) {
         $minutes = max(1, min(480, (int)input('minutes')));
         if (input('source') === 'file') {
             if (!ffmpeg_ok()) throw new UserError('This hosting can’t play videos to Facebook Live. Use OBS instead.');
+            if ((int)val("SELECT COUNT(*) FROM lives WHERE status='open' AND pid IS NOT NULL") >= max_players()) throw new UserError('The server is busy playing other live videos. Try again when one ends, or use OBS.');
             $file = row("SELECT * FROM media WHERE id=? AND user_id=? AND kind='video' AND ready=1 AND post_id IS NULL", [(int)input('media'), $u['id']]);
             if (!$file) throw new UserError('Add the video first.');
         }

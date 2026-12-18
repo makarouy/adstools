@@ -73,7 +73,7 @@ function import_link(array $u, string $url): array
     if (!mb_check_encoding($name, 'UTF-8')) $name = $p['host'];
     if ($convert) {
         rename($full, "$full.src");
-        $cmd = escapeshellarg(cfg('ffmpeg')) . ' -y -v error -i ' . escapeshellarg("$full.src") . ' -vf ' . escapeshellarg("scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
+        $cmd = ffmpeg_cmd(true) . ' -y -v error -i ' . escapeshellarg("$full.src") . ' -vf ' . escapeshellarg("scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2")
             . ' -map 0:v:0 -map "0:a:0?" -c:v libx264 -preset veryfast -crf 21 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 48000 -movflags +faststart -f mp4 ' . escapeshellarg($full);
         run_background("$cmd; r=\$?; rm -f " . escapeshellarg("$full.src") . '; [ $r = 0 ] && touch ' . escapeshellarg("$full.ok") . ' || touch ' . escapeshellarg("$full.bad"));
     }

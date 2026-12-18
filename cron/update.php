@@ -46,6 +46,7 @@ foreach ([
     ['users', 'role', "role VARCHAR(20) NOT NULL DEFAULT ''"],
     ['users', 'notes_seen', 'notes_seen DATETIME NULL'],
     ['targets', 'progress', 'progress TINYINT NULL'],
+    ['targets', 'user_id', 'user_id INT UNSIGNED NULL AFTER post_id'],
 ] as [$table, $column, $how]) if (!val("SHOW COLUMNS FROM $table LIKE '$column'")) db()->exec("ALTER TABLE $table ADD $how");
 db()->exec("ALTER TABLE presets MODIFY kind ENUM('comment','button','headline','link') NOT NULL");
 foreach ([
@@ -140,7 +141,11 @@ q("UPDATE rules SET sticker='' WHERE sticker IN ($marks)", $gone);
 foreach (rows('SELECT id,data FROM presets WHERE kind=\'comment\'') as $pr) { $d = json_decode($pr['data'], true) ?: []; if (in_array($d['sticker'] ?? '', $gone, true)) { $d['sticker'] = ''; q('UPDATE presets SET data=? WHERE id=?', [json_encode($d, JSON_UNESCAPED_UNICODE), $pr['id']]); } }
 // People who paid before invoices existed get theirs, in the order they paid.
 foreach (rows("SELECT o.* FROM orders o LEFT JOIN invoices i ON i.order_id=o.id WHERE o.status='approved' AND i.id IS NULL ORDER BY o.decided_at, o.id") as $o) invoice_for($o);
+foreach (['swap_used' => 'INT NOT NULL DEFAULT 0', 'io_busy' => 'FLOAT NULL', 'videos' => 'SMALLINT NOT NULL DEFAULT 0', 'reqs' => 'INT NOT NULL DEFAULT 0', 'req_p95' => 'INT NULL', 'req_slow' => 'INT NOT NULL DEFAULT 0'] as $c => $how)
+    if (!val("SHOW COLUMNS FROM server_stats LIKE '$c'")) db()->exec("ALTER TABLE server_stats ADD $c $how");
+// Each Page's row knows its owner, so a person's lists never need to read everyone's posts.
+while (q('UPDATE targets t JOIN posts p ON p.id=t.post_id SET t.user_id=p.user_id WHERE t.user_id IS NULL AND t.id IN (SELECT id FROM (SELECT id FROM targets WHERE user_id IS NULL LIMIT 5000) x)')->rowCount());
 // Indexes so busy pages and the timer job stay quick as the tables grow.
-foreach ([['targets', 'finished', 'status, finished_at'], ['targets', 'comment_due', 'comment_status, comment_after'], ['users', 'last_seen', 'last_seen'], ['orders', 'decided', 'status, decided_at'], ['lives', 'state', 'status'], ['media', 'created', 'created_at'], ['posts', 'user_made', 'user_id, created_at']] as [$table, $name, $cols])
+foreach ([['targets', 'finished', 'status, finished_at'], ['targets', 'comment_due', 'comment_status, comment_after'], ['users', 'last_seen', 'last_seen'], ['orders', 'decided', 'status, decided_at'], ['lives', 'state', 'status'], ['media', 'created', 'created_at'], ['posts', 'user_made', 'user_id, created_at'], ['targets', 'user_state', 'user_id, status, finished_at'], ['targets', 'user_wait', 'user_id, status, run_at'], ['targets', 'user_time', 'user_id, run_at'], ['replies', 'made', 'created_at'], ['fb_pages', 'checked', 'checked_at']] as [$table, $name, $cols])
     if (!val("SHOW INDEX FROM $table WHERE Key_name=?", [$name])) db()->exec("ALTER TABLE $table ADD KEY $name ($cols)");
 echo "Database is up to date.\n";

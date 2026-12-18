@@ -14,10 +14,18 @@ WORKERS=$(( MEM / 25 )); [ $WORKERS -lt 20 ] && WORKERS=20; [ $WORKERS -gt 120 ]
 if [ "$(awk '/SwapTotal/{print $2}' /proc/meminfo)" = 0 ] && [ ! -e /swapfile ]; then
   if fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none; then
     chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
-    sysctl -q vm.swappiness=10; echo 'vm.swappiness=10' > /etc/sysctl.d/99-adstools.conf
     echo "Added 1 GB of swap."
   fi
 fi
+# Memory: keep programs in RAM and use swap only in an emergency. Network: room for many connections at once.
+cat > /etc/sysctl.d/99-adstools.conf <<SYS
+vm.swappiness = 10
+vm.vfs_cache_pressure = 50
+net.core.somaxconn = 1024
+net.ipv4.tcp_max_syn_backlog = 2048
+net.ipv4.tcp_fin_timeout = 20
+SYS
+sysctl -q -p /etc/sysctl.d/99-adstools.conf >/dev/null 2>&1 || true
 
 # PHP settings, for every way PHP runs.
 for d in /etc/php/*/apache2/conf.d /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d; do
@@ -32,6 +40,9 @@ opcache.memory_consumption = 96
 opcache.max_accelerated_files = 6000
 opcache.validate_timestamps = 1
 opcache.revalidate_freq = 2
+opcache.interned_strings_buffer = 16
+realpath_cache_size = 4096K
+realpath_cache_ttl = 600
 INI
 done
 
@@ -49,6 +60,10 @@ pm.min_spare_servers = 4
 pm.max_spare_servers = 12
 pm.max_requests = 1000
 request_terminate_timeout = 0
+listen.backlog = 1024
+; Any request over 10 seconds is written down with what it was doing, to find slow code.
+request_slowlog_timeout = 10s
+slowlog = /var/log/php$PHPV-fpm-slow.log
 POOL
     systemctl enable -q php$PHPV-fpm 2>/dev/null; systemctl restart php$PHPV-fpm 2>/dev/null
     if systemctl is-active -q php$PHPV-fpm; then
@@ -88,8 +103,19 @@ Timeout 30
 # Publishing a big video to Facebook can take many minutes inside PHP.
 ProxyTimeout 1800
 RequestReadTimeout header=20-40,MinRate=500 body=120,MinRate=100
+ListenBacklog 1024
+# Smaller answers: pages, scripts, styles, JSON and pictures drawn in SVG are sent compressed.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+# Scripts and styles have their version in the address (?v=...), so browsers keep them and don't ask again.
+<IfModule mod_headers.c>
+    <If "%{QUERY_STRING} =~ /^v=/ && %{REQUEST_URI} =~ m#/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>
 CONF
-a2enmod -q reqtimeout >/dev/null 2>&1; a2enconf -q adstools-tune >/dev/null 2>&1
+a2enmod -q reqtimeout headers deflate >/dev/null 2>&1; a2enconf -q adstools-tune >/dev/null 2>&1
 
 # The database: enough memory to keep everything cached, and room for every PHP worker.
 if [ -d /etc/mysql/mariadb.conf.d ]; then
@@ -98,7 +124,13 @@ if [ -d /etc/mysql/mariadb.conf.d ]; then
 innodb_buffer_pool_size = ${POOL}M
 max_connections = $(( KIDS + 60 ))
 innodb_flush_log_at_trx_commit = 2
-skip_name_resolve = 1"
+skip_name_resolve = 1
+tmp_table_size = 64M
+max_heap_table_size = 64M
+table_open_cache = 2000
+slow_query_log = 1
+slow_query_log_file = /var/log/mysql/adstools-slow.log
+long_query_time = 1"
   if [ "$(cat /etc/mysql/mariadb.conf.d/99-adstools.cnf 2>/dev/null)" != "$NEW" ]; then
     echo "$NEW" > /etc/mysql/mariadb.conf.d/99-adstools.cnf
     systemctl restart mariadb 2>/dev/null || service mariadb restart >/dev/null 2>&1

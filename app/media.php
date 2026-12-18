@@ -14,6 +14,22 @@ function find_ffmpeg(): string
     return '';
 }
 /** Starts a command that keeps going after the page has loaded, and returns its process id. */
+/** Video work runs at low priority, so web pages stay quick while it works. $queue: one at a time, in turn. */
+function ffmpeg_cmd(bool $queue = false, int $nice = 10): string
+{
+    static $flock = null;
+    $flock ??= is_executable('/usr/bin/flock') || is_executable('/bin/flock');
+    $nice = is_executable('/usr/bin/nice') || is_executable('/bin/nice') ? "nice -n $nice " : '';
+    return ($queue && $flock ? 'flock -w 3600 ' . escapeshellarg(sys_get_temp_dir() . '/adstools-video.lock') . ' ' : '') . $nice . escapeshellarg(cfg('ffmpeg'));
+}
+/** How many videos the server may play to Facebook Live at once: one for each processor, at least 2. */
+function max_players(): int
+{
+    $n = (int)setting('max_players');
+    if ($n > 0) return $n;
+    $cpus = is_readable('/proc/cpuinfo') ? substr_count((string)file_get_contents('/proc/cpuinfo'), "\nprocessor") + (str_starts_with((string)file_get_contents('/proc/cpuinfo'), 'processor') ? 1 : 0) : 2;
+    return max(2, $cpus);
+}
 function run_background(string $cmd): int
 {
     return (int)exec('nohup sh -c ' . escapeshellarg($cmd) . ' >/dev/null 2>&1 & echo $!');
@@ -46,7 +62,7 @@ function start_video_edit(array $u, array $in): int
     $full = storage_dir() . '/' . $path;
     $f = fn($n) => number_format($n, 5, '.', '');
     $filter = "[0:v]crop=iw*{$f($cw)}:ih*{$f($ch)}:iw*{$f($cx)}:ih*{$f($cy)},scale=$w:$h,setsar=1[v0]" . ($layer ? ";[1:v]scale={$w}:{$h}[o];[v0][o]overlay=0:0[v]" : ';[v0]null[v]');
-    $cmd = escapeshellarg(cfg('ffmpeg')) . " -y -v error -ss {$f($start)} -i " . escapeshellarg(media_path($m)) . ($layer ? ' -i ' . escapeshellarg(media_path($layer)) : '')
+    $cmd = ffmpeg_cmd(true) . " -y -v error -ss {$f($start)} -i " . escapeshellarg(media_path($m)) . ($layer ? ' -i ' . escapeshellarg(media_path($layer)) : '')
         . ' -t ' . $f($len) . ' -filter_complex ' . escapeshellarg($filter) . ' -map "[v]" ' . (empty($in['mute']) ? '-map "0:a?" -c:a aac -b:a 128k -ar 48000 ' : '-an ')
         . '-c:v libx264 -preset veryfast -crf 21 -pix_fmt yuv420p -movflags +faststart -f mp4 ' . escapeshellarg($full);
     q("INSERT INTO media (user_id,kind,original_name,path,mime,size,created_at) VALUES (?,'video',?,?,'editing',0,?)", [$u['id'], $m['original_name'], $path, now()]);
@@ -132,9 +148,9 @@ function send_file(string $path, string $mime): never
 function start_player(string $path, string $target, int $minutes): int
 {
     $silent = has_audio($path) ? '' : ' -f lavfi -i anullsrc=r=44100:cl=stereo';
-    return run_background('exec ' . escapeshellarg(cfg('ffmpeg')) . ' -v error -re -stream_loop -1 -i ' . escapeshellarg($path) . $silent . ' -t ' . $minutes * 60
+    return run_background('exec ' . ffmpeg_cmd(false, 5) . ' -v error -re -stream_loop -1 -i ' . escapeshellarg($path) . $silent . ' -t ' . $minutes * 60
         . ' -map 0:v:0 -map ' . ($silent ? '1' : '0') . ':a:0 -vf ' . escapeshellarg("scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30")
-        . ' -c:v libx264 -preset veryfast -b:v 3000k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p -g 60 -c:a aac -b:a 128k -ar 44100 -f flv ' . escapeshellarg($target));
+        . ' -c:v libx264 -preset superfast -b:v 3000k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p -g 60 -c:a aac -b:a 128k -ar 44100 -f flv ' . escapeshellarg($target));
 }
 function player_running(array $l): bool
 {
@@ -196,6 +212,6 @@ function video_still(array $m): void
 {
     $src = media_path($m);
     if (is_file("$src.jpg") || !ffmpeg_ok()) return;
-    exec(escapeshellarg(cfg('ffmpeg')) . ' -y -v error -ss 1 -i ' . escapeshellarg($src) . ' -frames:v 1 -vf "scale=1080:-2" -q:v 3 ' . escapeshellarg("$src.jpg") . ' 2>&1', $out, $code);
-    if ($code !== 0 || !is_file("$src.jpg")) exec(escapeshellarg(cfg('ffmpeg')) . ' -y -v error -i ' . escapeshellarg($src) . ' -frames:v 1 -q:v 3 ' . escapeshellarg("$src.jpg"));
+    exec(ffmpeg_cmd() . ' -y -v error -ss 1 -i ' . escapeshellarg($src) . ' -frames:v 1 -vf "scale=1080:-2" -q:v 3 ' . escapeshellarg("$src.jpg") . ' 2>&1', $out, $code);
+    if ($code !== 0 || !is_file("$src.jpg")) exec(ffmpeg_cmd() . ' -y -v error -i ' . escapeshellarg($src) . ' -frames:v 1 -q:v 3 ' . escapeshellarg("$src.jpg"));
 }

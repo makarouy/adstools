@@ -121,6 +121,7 @@ CREATE TABLE media (
 CREATE TABLE targets (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   post_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NULL,        -- the post's owner, copied so a person's lists stay quick
   page_id INT UNSIGNED NULL,
   page_name VARCHAR(190) NOT NULL,
   message TEXT NULL,                -- set when the text was changed for this Page only
@@ -138,7 +139,7 @@ CREATE TABLE targets (
   comments INT NULL,
   shares INT NULL,
   stats_at DATETIME NULL,
-  KEY (status, run_at), KEY (post_id),
+  KEY (status, run_at), KEY (post_id), KEY user_state (user_id, status, finished_at), KEY user_wait (user_id, status, run_at), KEY user_time (user_id, run_at),
   FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
   FOREIGN KEY (page_id) REFERENCES fb_pages(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -283,7 +284,13 @@ CREATE TABLE server_stats (
   workers SMALLINT NOT NULL DEFAULT 0,
   late INT NOT NULL DEFAULT 0,
   busy INT NOT NULL DEFAULT 0,
-  online INT NOT NULL DEFAULT 0
+  online INT NOT NULL DEFAULT 0,
+  swap_used INT NOT NULL DEFAULT 0,
+  io_busy FLOAT NULL,                   -- % of the minute the disk was busy
+  videos SMALLINT NOT NULL DEFAULT 0,   -- ffmpeg programs running
+  reqs INT NOT NULL DEFAULT 0,          -- pages and quick API answers in the minute
+  req_p95 INT NULL,                     -- the slowest 5% took at least this long (ms)
+  req_slow INT NOT NULL DEFAULT 0       -- answers that took over 2 seconds
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE settings (

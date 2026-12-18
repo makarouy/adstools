@@ -104,13 +104,23 @@ if (PHP_SAPI !== 'cli') {
     ini_set('session.use_strict_mode', '1');
     session_name('adstools');
     session_set_cookie_params(['path' => '/', 'httponly' => true, 'secure' => $https, 'samesite' => 'Lax']);
-    session_start();
+    if (!defined('NO_SESSION')) session_start();   // the word list and app manifest don't need to know who is asking
     // ?lang=km or ?lang=en switches the language, then the address is cleaned.
     if (isset($_GET['lang']) && is_string($_GET['lang']) && isset(['km' => 1, 'en' => 1][$_GET['lang']]) && $_SERVER['REQUEST_METHOD'] === 'GET') {
         setcookie('lang', $_GET['lang'], ['expires' => time() + 31536000, 'path' => '/', 'samesite' => 'Lax', 'secure' => $https]);
         $back = preg_replace('/([?&])lang=\w*&?/', '$1', $_SERVER['REQUEST_URI']);
         header('Location: ' . rtrim($back, '?&'));
         exit;
+    }
+    // How long each page and quick API answer takes, for Admin > Server. File streams and uploads take as long as the file does, so they are left out.
+    $skipTiming = ['media.php', 'image.php', 'card.php', 'pagepic.php', 'cron.php'];
+    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), $skipTiming, true) && !in_array($_GET['do'] ?? '', ['publish', 'upload_chunk', 'edit_video', 'import_link', 'page_delete'], true)) {
+        register_shutdown_function(function () {
+            $ms = (int)round((microtime(true) - (float)$_SERVER['REQUEST_TIME_FLOAT']) * 1000);
+            $dir = storage_dir() . '/cache';
+            if (!is_dir($dir)) @mkdir($dir, 0755, true);
+            @file_put_contents("$dir/req-" . gmdate('YmdHi'), "$ms\n", FILE_APPEND);
+        });
     }
     set_exception_handler(function (Throwable $ex) {
         error_log((string)$ex);

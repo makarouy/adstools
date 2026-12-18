@@ -37,8 +37,15 @@ function fb_http(string $method, string $url, array $params = [], array $headers
         $opt[CURLOPT_NOPROGRESS] = false;
         $opt[CURLOPT_XFERINFOFUNCTION] = function ($c, $dt, $dn, $ut, $un) { if ($ut > 0) ($GLOBALS['fb_progress'])($un / $ut); return 0; };
     }
+    // Facebook says in these headers how much of the app's allowance is used (in %).
+    $usage = [];
+    $opt[CURLOPT_HEADERFUNCTION] = function ($c, $h) use (&$usage) {
+        if (preg_match('/^x-(app|page|business-use-case|ad-account)-usage:\s*(.+)$/i', trim($h), $m)) $usage[] = $m[2];
+        return strlen($h);
+    };
     curl_setopt_array($ch, $opt);
     $body = curl_exec($ch);
+    if ($usage) fb_watch_usage($usage);
     $err = curl_error($ch);
     curl_close($ch);
     if ($fh) fclose($fh);
@@ -51,9 +58,37 @@ function fb_http(string $method, string $url, array $params = [], array $headers
     if (isset($data['error'])) {
         $x = is_array($data['error']) ? $data['error'] : ['message' => (string)$data['error']];
         if ((int)($x['code'] ?? 0) === 190) throw FacebookError::refused('The Facebook connection has ended. Reconnect the account, then retry.');
+        if (in_array((int)($x['code'] ?? 0), [4, 17, 32, 613], true) || ((int)($x['code'] ?? 0) >= 80000 && (int)($x['code'] ?? 0) <= 80014)) {
+            fb_slow_down(30);
+            throw FacebookError::refused('Facebook is limiting how often this app can ask right now. Wait about 30 minutes, then try again.');
+        }
         throw FacebookError::refused('Facebook: ' . mb_substr((string)($x['error_user_msg'] ?? $x['message'] ?? 'unknown error'), 0, 400));
     }
     return $data;
+}
+/** Too many calls: reading from Facebook in the background (Auto Reply, results, Page pictures) waits, so what people send still goes. */
+function fb_slow_down(int $minutes): void
+{
+    if (fb_resting() && $minutes <= 5) return;
+    try { set_setting('fb_rest_until', now($minutes * 60)); } catch (Throwable) {}
+    error_log("Facebook asked to slow down: background reading paused for $minutes minutes.");
+}
+function fb_resting(): bool { return setting('fb_rest_until') > now(); }
+/** Over 85% of an allowance used: pause background reading for a while. */
+function fb_watch_usage(array $headers): void
+{
+    $top = 0; $wait = 0;
+    foreach ($headers as $h) {
+        $d = json_decode($h, true);
+        if (!is_array($d)) continue;
+        // x-business-use-case-usage nests lists of numbers under each id; the others are flat.
+        array_walk_recursive($d, function ($v, $k) use (&$top, &$wait) {
+            if (in_array($k, ['call_count', 'total_cputime', 'total_time', 'acc_id_util_pct'], true)) $top = max($top, (int)$v);
+            if ($k === 'estimated_time_to_regain_access') $wait = max($wait, (int)$v);
+        });
+    }
+    if ($wait > 0) fb_slow_down(min(60, max(5, $wait)));
+    elseif ($top >= 85) fb_slow_down($top >= 95 ? 30 : 10);
 }
 function fb_call(string $method, string $path, string $token, array $params = [], bool $video = false): array
 {

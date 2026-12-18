@@ -89,13 +89,13 @@ function preset_save(array $u, array $in): array
 function notifications(array $u): array
 {
     $id = (int)$u['id']; $out = [];
-    $failed = rows("SELECT t.page_name, t.error, t.finished_at FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='failed' AND t.finished_at>? ORDER BY t.finished_at DESC LIMIT 20", [$id, now(-7 * 86400)]);
+    $failed = rows("SELECT t.page_name, t.error, t.finished_at FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status='failed' AND t.finished_at>? ORDER BY t.finished_at DESC LIMIT 20", [$id, now(-7 * 86400)]);
     if ($failed) $out[] = ['k' => 'bad', 't' => plural(count($failed), 'post') . ' failed', 'p' => $failed[0]['page_name'] . ': ' . mb_substr((string)$failed[0]['error'], 0, 120), 'h' => url('posts.php?show=failed'), 'at' => $failed[0]['finished_at']];
-    foreach (rows("SELECT p.id, p.type, COALESCE(NULLIF(p.message,''), p.link) AS msg, MAX(t.finished_at) AS at, GROUP_CONCAT(DISTINCT t.page_name ORDER BY t.page_name SEPARATOR ', ') AS pages, COUNT(*) AS n FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='published' AND t.finished_at>? GROUP BY p.id ORDER BY at DESC LIMIT 5", [$id, now(-7 * 86400)]) as $x)
+    foreach (rows("SELECT p.id, p.type, COALESCE(NULLIF(p.message,''), p.link) AS msg, MAX(t.finished_at) AS at, GROUP_CONCAT(DISTINCT t.page_name ORDER BY t.page_name SEPARATOR ', ') AS pages, COUNT(*) AS n FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status='published' AND t.finished_at>? GROUP BY p.id ORDER BY at DESC LIMIT 5", [$id, now(-7 * 86400)]) as $x)
         $out[] = ['k' => 'good', 't' => (POST_TYPES[$x['type']] ?? 'Post') . ' published', 'p' => ($x['msg'] !== '' ? '“' . mb_substr($x['msg'], 0, 60) . '” · ' : '') . mb_substr($x['pages'], 0, 120), 'h' => url('posts.php?show=published'), 'at' => $x['at']];
     $r = row('SELECT COUNT(*) AS n, MAX(created_at) AS at FROM replies WHERE user_id=? AND ok=1 AND created_at>?', [$id, now(-86400)]);
     if ((int)$r['n']) $out[] = ['k' => 'reply', 't' => 'Auto Reply answered ' . plural((int)$r['n'], 'comment'), 'p' => 'In the last 24 hours.', 'h' => url('replies.php'), 'at' => $r['at']];
-    $w = row("SELECT COUNT(*) AS n, MIN(t.run_at) AS first FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='pending' AND t.run_at BETWEEN ? AND ?", [$id, now(), now(86400)]);
+    $w = row("SELECT COUNT(*) AS n, MIN(t.run_at) AS first FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status='pending' AND t.run_at BETWEEN ? AND ?", [$id, now(), now(86400)]);
     if ((int)$w['n']) $out[] = ['k' => 'wait', 't' => plural((int)$w['n'], 'post') . ' scheduled in the next 24 hours', 'p' => 'The first one goes out soon.', 'h' => url('scheduled.php'), 'at' => now(), 'when' => $w['first']];
     foreach (rows("SELECT o.amount, o.why, o.decided_at, p.name FROM orders o JOIN plans p ON p.id=o.plan_id WHERE o.user_id=? AND o.status='approved' AND o.decided_at>? ORDER BY o.decided_at DESC LIMIT 3", [$id, now(-30 * 86400)]) as $o)
         $out[] = $o['why'] === 'Gift' ? ['k' => 'pay', 't' => 'You got a gift', 'p' => $o['name'] . ' plan', 'h' => url('account.php'), 'at' => $o['decided_at']]

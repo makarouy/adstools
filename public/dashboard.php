@@ -5,16 +5,20 @@ $id = (int)$u['id'];
 $plan = plan_of($u);
 $used = posts_today($id);
 $pages = rows('SELECT id,name FROM fb_pages WHERE user_id=? ORDER BY name', [$id]);
-// Half a year, so that 90 days can be compared with the 90 days before.
-$sent = rows("SELECT t.finished_at AS at, t.status, t.page_name, p.type, t.likes, t.comments, t.shares, t.fb_post_id, COALESCE(t.message,p.message) AS text FROM targets t JOIN posts p ON p.id=t.post_id
-    WHERE p.user_id=? AND t.status IN ('published','failed') AND t.finished_at>? ORDER BY t.finished_at DESC LIMIT 10000", [$id, now(-181 * 86400)]);
-$score = fn($t) => (int)$t['likes'] + (int)$t['comments'] + (int)$t['shares'];
-$best = $sent; usort($best, fn($a, $b) => $score($b) <=> $score($a));
-$keep = []; foreach (array_slice($best, 0, 300) as $b) $keep[$b['fb_post_id'] . $b['at']] = true;   // only the best ones need their words
-$data = array_map(fn($t) => [strtotime($t['at'] . ' UTC'), $t['status'] === 'published' ? 1 : 0, $t['page_name'], $t['type'], $t['likes'] === null ? null : [(int)$t['likes'], (int)$t['comments'], (int)$t['shares']], isset($keep[$t['fb_post_id'] . $t['at']]) ? mb_substr($t['text'] ?: POST_TYPES[$t['type']], 0, 90) : ''], $sent);
-$next = rows("SELECT p.type, COALESCE(MAX(t.message),p.message) AS text, MIN(t.run_at) AS at, COUNT(*) AS n, MIN(t.page_name) AS page, MIN(t.page_id) AS pid FROM posts p JOIN targets t ON t.post_id=p.id WHERE p.user_id=? AND t.status='pending' GROUP BY p.id ORDER BY at LIMIT 6", [$id]);
-$bad = rows("SELECT p.type, t.page_name AS page, t.page_id AS pid, t.error, t.finished_at AS at FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='failed' AND t.finished_at>? ORDER BY t.finished_at DESC LIMIT 6", [$id, now(-14 * 86400)]);
-$waiting = (int)val("SELECT COUNT(*) FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='pending'", [$id]);
+// Half a year, so that 90 days can be compared with the 90 days before. Worked out again when a post finishes, or after 2 minutes.
+$last = (string)val("SELECT MAX(finished_at) FROM targets WHERE user_id=? AND status IN ('published','failed')", [$id]);
+$sentJson = cached("dash:$id:$last", 120, function () use ($id) {
+    $sent = rows("SELECT t.finished_at AS at, t.status, t.page_name, p.type, t.likes, t.comments, t.shares, t.fb_post_id, COALESCE(t.message,p.message) AS text FROM targets t JOIN posts p ON p.id=t.post_id
+        WHERE t.user_id=? AND t.status IN ('published','failed') AND t.finished_at>? ORDER BY t.finished_at DESC LIMIT 10000", [$id, now(-181 * 86400)]);
+    $score = fn($t) => (int)$t['likes'] + (int)$t['comments'] + (int)$t['shares'];
+    $best = $sent; usort($best, fn($a, $b) => $score($b) <=> $score($a));
+    $keep = []; foreach (array_slice($best, 0, 300) as $b) $keep[$b['fb_post_id'] . $b['at']] = true;   // only the best ones need their words
+    return json_encode(array_map(fn($t) => [strtotime($t['at'] . ' UTC'), $t['status'] === 'published' ? 1 : 0, $t['page_name'], $t['type'], $t['likes'] === null ? null : [(int)$t['likes'], (int)$t['comments'], (int)$t['shares']], isset($keep[$t['fb_post_id'] . $t['at']]) ? mb_substr($t['text'] ?: POST_TYPES[$t['type']], 0, 90) : ''], $sent), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+});
+$soon = array_slice(array_values(array_unique(array_column(rows("SELECT post_id FROM targets WHERE user_id=? AND status='pending' ORDER BY run_at LIMIT 60", [$id]), 'post_id'))), 0, 6);
+$next = $soon ? rows("SELECT p.type, COALESCE(MAX(t.message),p.message) AS text, MIN(t.run_at) AS at, COUNT(*) AS n, MIN(t.page_name) AS page, MIN(t.page_id) AS pid FROM posts p JOIN targets t ON t.post_id=p.id WHERE p.id IN (" . implode(',', array_map('intval', $soon)) . ") AND t.status='pending' GROUP BY p.id ORDER BY at LIMIT 6") : [];
+$bad = rows("SELECT p.type, t.page_name AS page, t.page_id AS pid, t.error, t.finished_at AS at FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status='failed' AND t.finished_at>? ORDER BY t.finished_at DESC LIMIT 6", [$id, now(-14 * 86400)]);
+$waiting = (int)val("SELECT COUNT(*) FROM targets WHERE user_id=? AND status='pending'", [$id]);
 $owed = rows("SELECT id,amount FROM orders WHERE user_id=? AND by_admin=1 AND status='waiting' ORDER BY id", [$id]);
 page_top('Dashboard', $u, 'dashboard.php');
 ?>
@@ -23,7 +27,7 @@ page_top('Dashboard', $u, 'dashboard.php');
 <?php foreach ($owed as $o): ?><p class="notice wait">You have an invoice of <?= money($o['amount']) ?> to pay. <a href="<?= url('pay.php?order=' . (int)$o['id']) ?>">See it and pay</a></p><?php endforeach;
 if (!$pages): ?><section class="hello"><div><h2>Welcome, <?= e($u['name']) ?></h2><p>Connect Facebook, and your Pages are ready to post to. It takes about a minute.</p><a class="button big dark" href="<?= url('accounts.php') ?>">Connect Facebook</a></div><?= art() ?></section>
 <?php else: ?>
-<div id="dash" data-pics="<?= e(json_encode(array_combine(array_column($pages, 'name'), array_map(fn($p) => url('pagepic.php?id=' . (int)$p['id']), $pages)), JSON_UNESCAPED_UNICODE)) ?>" data-sent="<?= e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) ?>" data-types="<?= e(json_encode(POST_TYPES, JSON_UNESCAPED_UNICODE)) ?>">
+<div id="dash" data-pics="<?= e(json_encode(array_combine(array_column($pages, 'name'), array_map(fn($p) => url('pagepic.php?id=' . (int)$p['id']), $pages)), JSON_UNESCAPED_UNICODE)) ?>" data-sent="<?= e($sentJson) ?>" data-types="<?= e(json_encode(POST_TYPES, JSON_UNESCAPED_UNICODE)) ?>">
 <?php $arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6M8 6h10v10"/></svg>'; $dial = fn($k) => '<span class="dial"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="rail" cx="42" cy="42" r="38"/><circle class="arc" cx="42" cy="42" r="38" pathLength="100" stroke-dasharray="0 100"/></svg><span data-k="' . $k . '">0%</span></span>'; ?>
 <div class="board"><div>
 <div class="keys"><div class="tile"><span class="puck"><?= icon('send') ?></span><span>Posts sent</span><strong data-k="sent">0</strong><small data-k="sentd"></small></div>

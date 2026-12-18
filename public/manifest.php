@@ -1,5 +1,6 @@
 <?php
 // Lets people add the site to their phone's home screen, where it opens like an app.
+const NO_SESSION = true;
 require __DIR__ . '/../app/bootstrap.php';
 header('Content-Type: application/manifest+json');
 header('Cache-Control: public, max-age=86400');

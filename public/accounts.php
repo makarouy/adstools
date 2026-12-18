@@ -27,7 +27,7 @@ page_top('Facebook accounts', $u, 'accounts.php');
 <?php notice($error);
 if (!$ready) notice('Facebook isn’t set up yet. The site owner needs to add the Facebook app on the Admin page first.');
 $allPages = (int)val('SELECT COUNT(*) FROM fb_pages WHERE user_id=?', [$u['id']]);
-$counts = array_column(rows("SELECT t.page_id, COUNT(*) AS n FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='published' AND t.finished_at>? GROUP BY t.page_id", [$u['id'], now(-30 * 86400)]), 'n', 'page_id');
+$counts = array_column(rows("SELECT page_id, COUNT(*) AS n FROM targets WHERE user_id=? AND status='published' AND finished_at>? GROUP BY page_id", [$u['id'], now(-30 * 86400)]), 'n', 'page_id');
 $initials = fn($s) => mb_strtoupper(implode('', array_map(fn($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/u', trim($s)), 0, 2))));
 if (!$accounts): ?>
 <section class="panel closed"><h2>No accounts yet</h2><p>When you connect, Facebook asks which Pages <?= e(cfg('site_name')) ?> may use. You log in on Facebook, so <?= e(cfg('site_name')) ?> never sees your password.</p></section>

@@ -1,5 +1,6 @@
 <?php
 // The Khmer word list for scripts. Cached by the browser; the address changes when the list does.
+const NO_SESSION = true;
 require __DIR__ . '/../app/bootstrap.php';
 header('Content-Type: text/javascript; charset=utf-8');
 header('Cache-Control: public, max-age=31536000, immutable');

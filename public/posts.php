@@ -5,7 +5,7 @@ $show = in_array(query('show'), ['pending', 'published', 'failed'], true) ? quer
 $error = on_post(function () use ($u, $show) {
     if (input('do') === 'many_remove' || input('do') === 'clear_failed') {
         $ids = input('do') === 'clear_failed'
-            ? array_column(rows("SELECT t.id FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? AND t.status='failed'", [$u['id']]), 'id')
+            ? array_column(rows("SELECT t.id FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.user_id=? AND t.status='failed'", [$u['id']]), 'id')
             : array_map('intval', (array)($_POST['ids'] ?? []));
         $n = remove_from_history($u, $ids);
         flash($n ? plural($n, 'post') . ' removed from history.' : 'Nothing to remove. Only failed or cancelled posts can be removed.');
@@ -50,7 +50,7 @@ $error = on_post(function () use ($u, $show) {
 });
 $per = 30;
 $n = max(1, (int)query('page'));
-$where = 'p.user_id=?' . ($show === 'all' ? '' : ' AND t.status=?');
+$where = 't.user_id=?' . ($show === 'all' ? '' : ' AND t.status=?');
 $args = $show === 'all' ? [$u['id']] : [$u['id'], $show];
 $find = mb_substr(query('q'), 0, 100);
 $also = $find !== '' ? '&q=' . rawurlencode($find) : '';
