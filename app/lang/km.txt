@@ -1688,3 +1688,4 @@ Download CSV	Download CSV
 Code cache (OPcache)	Code cache (OPcache)
 Link Telegram	Link Telegram
 Uploading to Facebook	កំពុង Upload ទៅ Facebook
+Last minute · 	នាទីចុងក្រោយ · 

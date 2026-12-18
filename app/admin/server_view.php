@@ -8,10 +8,12 @@ $gb = fn($mb) => round($mb / 1024, 1);
 $level = fn($p) => $p >= 90 ? 'bad' : ($p >= 70 ? 'warn' : 'ok');
 $m = $snap['mem']; $d = $snap['disk']; $w = $snap['workers']; $qq = $snap['queue'];
 $online = (int)val('SELECT COUNT(*) FROM users WHERE last_seen>?', [now(-300)]);
-$cpu = $snap['cpu'] ?? 0;
+// The average over the last minute, from the timer job. A look taken right now would mostly see this page being made.
+$last = row('SELECT cpu FROM server_stats WHERE at>? AND cpu IS NOT NULL ORDER BY at DESC LIMIT 1', [now(-180)]);
+$cpu = $last ? (float)$last['cpu'] : ($snap['cpu'] ?? 0);
 $loadp = $pct($snap['load'][0], $snap['cores']);
 $tiles = [
-    ['CPU', round($cpu) . '%', $cpu, plural($snap['cores'], 'core') . ' · load ' . implode(' / ', $snap['load'])],
+    ['CPU', round($cpu) . '%', $cpu, ($last ? 'Last minute · ' : '') . plural($snap['cores'], 'core') . ' · load ' . implode(' / ', $snap['load'])],
     ['Memory', $gb($m['used']) . ' / ' . $gb($m['total']) . ' GB', $pct($m['used'], $m['total']), $m['swap'] ? 'Swap ' . $gb($m['swap_used']) . ' / ' . $gb($m['swap']) . ' GB' : 'No swap'],
     ['Disk', $d['used'] . ' / ' . $d['total'] . ' GB', $pct($d['used'], $d['total']), round($d['total'] - $d['used'], 1) . ' GB free'],
     ['Web workers', $w['now'] . ($w['max'] ? ' / ' . $w['max'] : ''), $w['max'] ? $pct($w['now'], $w['max']) : 0, $w['max'] ? 'When all are busy, pages wait.' : 'Most allowed is unknown.'],

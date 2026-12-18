@@ -69,7 +69,7 @@ function server_snapshot(): array
     $db = row("SELECT COALESCE(SUM(data_length+index_length),0) AS bytes, COUNT(*) AS tables FROM information_schema.tables WHERE table_schema=DATABASE()");
     $op = function_exists('opcache_get_status') ? @opcache_get_status(false) : false;
     return [
-        'cpu' => server_cpu(), 'cores' => server_cores(), 'load' => array_map(fn($v) => round((float)$v, 2), $load),
+        'cpu' => null, 'cores' => server_cores(), 'load' => array_map(fn($v) => round((float)$v, 2), $load),
         'mem' => server_memory(), 'disk' => server_disk(), 'workers' => server_workers(), 'queue' => server_queue(),
         'uptime' => (int)(float)read_proc('/proc/uptime'), 'os' => $os, 'host' => gethostname() ?: '',
         'php' => PHP_VERSION, 'php_mem' => ini_get('memory_limit'), 'upload' => ini_get('upload_max_filesize'), 'post' => ini_get('post_max_size'),
