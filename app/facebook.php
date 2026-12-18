@@ -68,7 +68,7 @@ function fb_login_url(string $state): string
         'client_id' => cfg('fb_app_id'),
         'redirect_uri' => url('fb_callback.php'),
         'state' => $state,
-        'scope' => 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,pages_manage_engagement,publish_video' . (cfg('fb_ads') ? ',ads_management,pages_manage_ads' : ''),
+        'scope' => 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,pages_manage_engagement' . (cfg('fb_ads') ? ',ads_management,pages_manage_ads' : ''),
     ]);
 }
 
