@@ -726,8 +726,8 @@ function setUpComposer(composer) {
     const set = (t, cls, text, err = '') => { const g = $('.tag', t.li); g.className = `tag ${cls}`; g.textContent = text; $('.err', t.li).textContent = err; };
     const go = list.filter(t => t.now);
     list.filter(t => !t.now).forEach(t => set(t, 'pending', 'Scheduled'));
-    const leave = ev => ev.preventDefault();
-    if (go.length) addEventListener('beforeunload', leave);
+    // Posting runs on the server: leaving this page doesn't stop it, so the browser doesn't ask.
+    if (go.length) { const n = make('p', 'muted bgnote'); n.innerHTML = `${T('You can leave this page. Posting keeps going in the background.')} <a href="${meta('base')}posts.php"></a>`; $('a', n).textContent = T('See Post History'); head.after(n); }
     let good = 0, halt = false;
     $('#stop').hidden = go.length < 2;
     $('#stop').onclick = () => { halt = true; $('#stop').disabled = true; $('#stop').textContent = 'Stopping'; };
@@ -766,7 +766,7 @@ function setUpComposer(composer) {
       else if (x?.status === 'failed') set(t, 'failed', T('Failed'), x.error || '');
       else set(t, 'publishing', T('Not confirmed'), T('No answer yet. Check the Posts page in a few minutes.'));
     }
-    removeEventListener('beforeunload', leave);
+    $('.bgnote')?.remove();
     $('#stop').hidden = true;
     const wait = list.length - go.length;
     head.textContent = [go.length ? `Published ${good} of ${go.length}` : '', wait ? `${wait} scheduled` : ''].filter(Boolean).join(', ');
@@ -1093,3 +1093,90 @@ if (document.querySelector('.dates input[type=date]')) datePickers();
   addEventListener('scroll', ev => { if ($('.notepick') && !ev.target.closest?.('.notepick')) closePick(); }, true);
   addEventListener('resize', closePick);
 })();
+/** New post, Schedule: one button opens a calendar with quick picks and a time, in the page's own look. */
+const pad2 = n => String(n).padStart(2, '0');
+function whenPicker() {
+  const input = $('#runat');
+  if (!input || input.dataset.pretty) return;
+  input.dataset.pretty = 1;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'ddbtn datebtn whenbtn';
+  b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+  b.setAttribute('aria-label', input.getAttribute('aria-label') || 'Date and time');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  input.classList.add('whenhide'); input.tabIndex = -1;
+  input.after(b);
+  input.paint = () => {
+    const km = document.documentElement.lang === 'km';
+    b.classList.toggle('empty', !input.value);
+    $('span', b).textContent = input.value ? new Date(input.value).toLocaleString(LOC, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : (km ? 'ជ្រើសថ្ងៃ និងម៉ោង' : 'Choose date and time');
+  };
+  input.paint();
+  b.onclick = () => { const open = $('.datepop')?.owner === b; closeDates(); if (!open) openWhen(input, b); };
+}
+function openWhen(input, b) {
+  const km = document.documentElement.lang === 'km', pop = document.createElement('div'), now = new Date();
+  let pick = input.value ? new Date(input.value) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0);
+  let shown = new Date(pick.getFullYear(), pick.getMonth(), 1);
+  const at = (dd, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + dd); d.setHours(h, m, 0, 0); return d; };
+  const quick = [
+    [km ? 'ក្នុង ១ ម៉ោង' : 'In 1 hour', new Date(Math.ceil((now.getTime() + 36e5) / 3e5) * 3e5)],
+    now.getHours() < 19 ? [km ? 'យប់នេះ ៨:០០' : 'Tonight 8:00 pm', at(0, 20)] : [km ? 'ស្អែក ៨:០០ យប់' : 'Tomorrow 8:00 pm', at(1, 20)],
+    [km ? 'ស្អែក ៨:០០ ព្រឹក' : 'Tomorrow 8:00 am', at(1, 8)],
+  ];
+  pop.className = 'ddpop datepop whenpop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', b.getAttribute('aria-label'));
+  pop.setAttribute('translate', 'no');
+  pop.owner = b;
+  const save = () => { input.value = `${isoDay(pick)}T${pad2(pick.getHours())}:${pad2(pick.getMinutes())}`; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); input.paint(); };
+  const draw = () => {
+    const today = isoDay(now), first = new Date(shown), chosen = isoDay(pick);
+    first.setDate(1 - (first.getDay() + 6) % 7);
+    const days = Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
+    const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === pick.getHours() ? ' selected' : ''}>${new Date(2000, 0, 1, h).toLocaleTimeString(LOC, { hour: 'numeric' })}</option>`).join('');
+    const mins = Array.from({ length: 12 }, (_, i) => i * 5).map(m => `<option value="${m}"${m === pick.getMinutes() - pick.getMinutes() % 5 ? ' selected' : ''}>:${pad2(m)}</option>`).join('');
+    pop.innerHTML = `<div class="dpquick">${quick.map(([t, d], i) => `<button type="button" data-q="${i}" aria-pressed="${+d === +pick}">${t}</button>`).join('')}</div><div class="dphead"><button type="button" data-m="-1" aria-label="${km ? 'ខែមុន' : 'Earlier month'}">‹</button><strong></strong><button type="button" data-m="1" aria-label="${km ? 'ខែក្រោយ' : 'Later month'}">›</button></div><div class="dpgrid"></div><div class="dptime"><span>${km ? 'ម៉ោង' : 'Time'}</span><select data-h aria-label="${km ? 'ម៉ោង' : 'Hour'}">${hours}</select><select data-min aria-label="${km ? 'នាទី' : 'Minute'}">${mins}</select></div><div class="dpfoot"><button type="button" class="go" data-done>${km ? 'រួចរាល់' : 'Done'}</button></div>`;
+    $('strong', pop).textContent = shown.toLocaleDateString(LOC, { month: 'long', year: 'numeric' });
+    const grid = $('.dpgrid', pop);
+    days.slice(0, 7).forEach(d => grid.append(Object.assign(document.createElement('span'), { className: 'dow', textContent: d.toLocaleDateString(LOC, { weekday: 'narrow' }) })));
+    days.forEach(d => {
+      const k = isoDay(d), x = document.createElement('button');
+      x.type = 'button'; x.dataset.d = k; x.textContent = d.toLocaleDateString(LOC, { day: 'numeric' });
+      x.disabled = k < today;
+      x.setAttribute('aria-label', d.toLocaleDateString(LOC, { dateStyle: 'full' }));
+      if (d.getMonth() !== shown.getMonth()) x.classList.add('out');
+      if (k === today) x.classList.add('now');
+      x.setAttribute('aria-pressed', k === chosen);
+      grid.append(x);
+    });
+    $('[data-m="-1"]', pop).disabled = shown.getFullYear() === now.getFullYear() && shown.getMonth() <= now.getMonth();
+  };
+  pop.addEventListener('click', ev => {
+    const m = ev.target.closest('[data-m]'), d = ev.target.closest('[data-d]'), q = ev.target.closest('[data-q]');
+    if (m) { shown = new Date(shown.getFullYear(), shown.getMonth() + +m.dataset.m, 1); draw(); $(`[data-m="${m.dataset.m}"]`, pop)?.focus(); }
+    else if (q) { pick = new Date(quick[+q.dataset.q][1]); shown = new Date(pick.getFullYear(), pick.getMonth(), 1); save(); closeDates(); b.focus(); }
+    else if (d) { const [y, mo, da] = d.dataset.d.split('-').map(Number); pick = new Date(y, mo - 1, da, pick.getHours(), pick.getMinutes()); save(); draw(); $('[aria-pressed=true][data-d]', pop)?.focus(); }
+    else if (ev.target.closest('[data-done]')) { save(); closeDates(); b.focus(); }
+  });
+  pop.addEventListener('change', ev => {
+    if (ev.target.matches('[data-h]')) pick.setHours(+ev.target.value);
+    if (ev.target.matches('[data-min]')) pick.setMinutes(+ev.target.value);
+    pick = new Date(pick); save();
+    $('.dpquick', pop).querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-pressed', +quick[+x.dataset.q][1] === +pick));
+  });
+  pop.addEventListener('keydown', ev => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key], all = [...pop.querySelectorAll('[data-d]')], i = all.indexOf(document.activeElement);
+    if (step && i >= 0) { ev.preventDefault(); all[i + step]?.focus(); }
+  });
+  document.body.append(pop);
+  draw();
+  b.setAttribute('aria-expanded', 'true');
+  const r = b.getBoundingClientRect(), w = Math.min(330, innerWidth - 24), below = innerHeight - r.bottom - 12;
+  pop.style.width = `${w}px`;
+  pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
+  pop.style.top = `${below >= pop.offsetHeight || below >= r.top ? r.bottom + 6 : Math.max(12, r.top - 6 - pop.offsetHeight)}px`;
+  ($('[data-d][aria-pressed=true]', pop) || $('[data-q]', pop))?.focus();
+}
+
+if ($('#runat')) whenPicker();

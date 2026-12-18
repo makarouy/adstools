@@ -1678,3 +1678,5 @@ No answer yet. Check the Posts page in a few minutes.	មិនទាន់ម�
 Create Post	ផុសថ្មី
 Now sends straight away. Schedule lets you pick a date and time.	Now ផុសភ្លាមៗ។ Schedule ឲ្យអ្នកជ្រើសថ្ងៃ និងម៉ោង។
 Delete old posts	លុបផុសចាស់ៗ
+You can leave this page. Posting keeps going in the background.	អាចចាកចេញពីទំព័រនេះបាន។ ការផុសនៅតែបន្តនៅ Background។
+See Post History	មើល Post History
