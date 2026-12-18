@@ -157,16 +157,24 @@ function ad_media(array $m, string $act, string $token): string
     return $ref;
 }
 
+/** The button as Facebook wants it. Follow is LIKE_PAGE there, and "no button" means no call_to_action at all. */
+function fb_button(string $button, string $link, string $pageId): ?array
+{
+    if ($button === 'NO_BUTTON' || $button === '') return null;
+    if ($button === 'FOLLOW_PAGE') return ['type' => 'LIKE_PAGE', 'value' => ['page' => $pageId] + ($link !== '' ? ['link' => $link] : [])];
+    return ['type' => $button, 'value' => ['link' => $link]];
+}
+
 /** Carousels and button posts made through the ad account, then published on the Page. No ad runs and nothing is charged. */
 function fb_publish_story(array $post, array $o, array $media, array $page, string $act, string $userToken, string $pageToken): string
 {
     $ref = fn($m) => ad_media($m, $act, $userToken);
-    $cta = fn($link) => ['type' => $o['button'] ?? 'LEARN_MORE'] + (($o['button'] ?? '') === 'NO_BUTTON' ? [] : ['value' => ['link' => $link]]);
-    $card = fn($i, $hash, $extra = []) => ['link' => $o['cards'][$i]['link'], 'name' => $o['cards'][$i]['title'], 'image_hash' => $hash, 'call_to_action' => $cta($o['cards'][$i]['link'])] + $extra;
+    $cta = fn($link) => fb_button($o['button'] ?? 'FOLLOW_PAGE', $link, $page['fb_page_id']);
+    $card = fn($i, $hash, $extra = []) => array_filter(['link' => $o['cards'][$i]['link'] ?: $post['link'], 'name' => $o['cards'][$i]['title'], 'image_hash' => $hash, 'call_to_action' => $cta($o['cards'][$i]['link'] ?: $post['link'])]) + $extra;
     $link = ['link' => $post['link'], 'message' => $post['message']];
     $spec = match ($post['type']) {
-        'vcta' => ['video_data' => ['video_id' => $ref($media[0]), 'image_hash' => $ref($media[1]), 'message' => $post['message'], 'title' => $o['title'], 'call_to_action' => $cta($post['link'])]],
-        'cta' => ['link_data' => $link + ['name' => $o['title'], 'call_to_action' => $cta($post['link'])] + ($media ? ['image_hash' => $ref($media[0])] : [])],
+        'vcta' => ['video_data' => ['video_id' => $ref($media[0]), 'image_hash' => $ref($media[1]), 'message' => $post['message'], 'title' => $o['title']] + array_filter(['call_to_action' => $cta($post['link'])])],
+        'cta' => ['link_data' => $link + ['name' => $o['title']] + array_filter(['call_to_action' => $cta($post['link'])]) + ($media ? ['image_hash' => $ref($media[0])] : [])],
         'vcarousel' => ['link_data' => $link + ['multi_share_end_card' => false, 'multi_share_optimized' => false, 'child_attachments' => [
             $card(0, $ref($media[2]), ['video_id' => $ref($media[0])]), $card(1, $ref($media[1]))]]],
         'carousel' => ['link_data' => $link + ['multi_share_end_card' => false, 'multi_share_optimized' => false,
@@ -248,7 +256,7 @@ function fb_publish(array $post, array $media, array $page, array $account): str
 
         case 'cta':
             $f = ['message' => $post['message'], 'link' => $post['link']];
-            if ($o['button'] !== 'NO_BUTTON') $f['call_to_action'] = json_encode(['type' => $o['button'], 'value' => ['link' => $post['link']]]);
+            if ($b = fb_button($o['button'], $post['link'], $page['fb_page_id'] ?? '')) $f['call_to_action'] = json_encode($b);
             if ($o['title'] !== '') $f['name'] = $o['title'];
             if ($media) $f['thumbnail'] = fb_photo($media[0]);
             return fb_call('POST', "$id/feed", $token, $f)['id'];

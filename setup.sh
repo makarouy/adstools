@@ -55,6 +55,7 @@ cat > /etc/apache2/sites-available/adstools.conf <<CONF
 CONF
 a2enmod -q rewrite headers deflate
 a2ensite -q adstools
+bash "$SRC/tune.sh" || true
 apache2ctl configtest 2>/dev/null
 service apache2 restart >/dev/null
 echo "* * * * * www-data php $TO/cron/publish.php >/dev/null 2>&1" > /etc/cron.d/adstools
