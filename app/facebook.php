@@ -1,0 +1,278 @@
+<?php
+class FacebookError extends UserError
+{
+    /** True when Facebook clearly refused, so nothing was posted and trying again is safe. */
+    public bool $refused = false;
+    public static function refused(string $m): self { $e = new self($m); $e->refused = true; return $e; }
+}
+
+/** One HTTP request to Facebook. $file sends a file as the raw request body. */
+function fb_http(string $method, string $url, array $params = [], array $headers = [], ?string $file = null): array
+{
+    $ch = curl_init();
+    $opt = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 20,
+        CURLOPT_TIMEOUT => $file ? 1800 : 120,
+        CURLOPT_HTTPHEADER => $headers,
+    ];
+    $fh = null;
+    if ($method === 'GET' || $method === 'DELETE') {
+        $url .= ($params ? '?' . http_build_query($params) : '');
+        if ($method === 'DELETE') $opt[CURLOPT_CUSTOMREQUEST] = 'DELETE';
+    } elseif ($file !== null) {
+        $fh = fopen($file, 'rb');
+        $opt += [CURLOPT_UPLOAD => true, CURLOPT_INFILE => $fh, CURLOPT_INFILESIZE => filesize($file)];
+        $opt[CURLOPT_CUSTOMREQUEST] = 'POST';
+        $opt[CURLOPT_HTTPHEADER][] = 'Expect:';
+    } else {
+        $opt[CURLOPT_POST] = true;
+        $hasFile = (bool)array_filter($params, fn($p) => $p instanceof CURLFile);
+        $opt[CURLOPT_POSTFIELDS] = $hasFile ? $params : http_build_query($params);
+    }
+    $opt[CURLOPT_URL] = $url;
+    curl_setopt_array($ch, $opt);
+    $body = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($fh) fclose($fh);
+    if ($body === false) {
+        error_log('Facebook request failed: ' . $err);
+        throw new FacebookError('Facebook didn’t answer. Check the Page before you try again, in case the post went through.');
+    }
+    $data = json_decode($body, true);
+    if (!is_array($data)) throw new FacebookError('Facebook sent an answer adstools couldn’t read. Check the Page before you try again.');
+    if (isset($data['error'])) {
+        $x = is_array($data['error']) ? $data['error'] : ['message' => (string)$data['error']];
+        if ((int)($x['code'] ?? 0) === 190) throw FacebookError::refused('The Facebook connection has ended. Reconnect the account, then retry.');
+        throw FacebookError::refused('Facebook: ' . mb_substr((string)($x['error_user_msg'] ?? $x['message'] ?? 'unknown error'), 0, 400));
+    }
+    return $data;
+}
+function fb_call(string $method, string $path, string $token, array $params = [], bool $video = false): array
+{
+    $params['access_token'] = $token;
+    $params['appsecret_proof'] = hash_hmac('sha256', $token, cfg('fb_app_secret'));
+    return fb_http($method, cfg($video ? 'fb_video_url' : 'fb_graph_url') . '/' . cfg('fb_version') . '/' . $path, $params);
+}
+
+function fb_login_url(string $state): string
+{
+    return cfg('fb_dialog_url') . '/' . cfg('fb_version') . '/dialog/oauth?' . http_build_query([
+        'client_id' => cfg('fb_app_id'),
+        'redirect_uri' => url('fb_callback.php'),
+        'state' => $state,
+        'scope' => 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,pages_manage_engagement' . (cfg('fb_ads') ? ',ads_management,pages_manage_ads' : ''),
+    ]);
+}
+
+/** Turns the code Facebook sends back into a saved account with its Pages. */
+function fb_connect(array $u, string $code): array
+{
+    $base = cfg('fb_graph_url') . '/' . cfg('fb_version') . '/oauth/access_token';
+    $app = ['client_id' => cfg('fb_app_id'), 'client_secret' => cfg('fb_app_secret')];
+    $short = fb_http('GET', $base, $app + ['redirect_uri' => url('fb_callback.php'), 'code' => $code]);
+    $long = fb_http('GET', $base, $app + ['grant_type' => 'fb_exchange_token', 'fb_exchange_token' => $short['access_token']]);
+    $token = $long['access_token'];
+    $me = fb_call('GET', 'me', $token, ['fields' => 'id,name']);
+
+    $exists = val('SELECT id FROM fb_accounts WHERE user_id=? AND fb_user_id=?', [$u['id'], $me['id']]);
+    $count = (int)val('SELECT COUNT(*) FROM fb_accounts WHERE user_id=?', [$u['id']]);
+    $max = (int)plan_of($u)['max_accounts'];
+    if (!$exists && $count >= $max) throw new UserError("Your plan allows $max Facebook account" . ($max === 1 ? '' : 's') . '. Upgrade to connect more.');
+
+    $pages = [];
+    $after = null;
+    do {
+        $r = fb_call('GET', 'me/accounts', $token, array_filter(['fields' => 'id,name,access_token,tasks', 'limit' => 100, 'after' => $after]));
+        foreach ($r['data'] ?? [] as $p) {
+            if (empty($p['access_token'])) continue;
+            if (isset($p['tasks']) && !in_array('CREATE_CONTENT', $p['tasks'], true)) continue;
+            $pages[$p['id']] = $p;
+        }
+        $after = isset($r['paging']['next']) ? ($r['paging']['cursors']['after'] ?? null) : null;
+    } while ($after && count($pages) < 5000);
+
+    $ads = [];
+    if (cfg('fb_ads')) {
+        $r = fb_call('GET', 'me/adaccounts', $token, ['fields' => 'id,name,account_status', 'limit' => 100]);
+        foreach ($r['data'] ?? [] as $a) if ((int)($a['account_status'] ?? 1) === 1) $ads[$a['id']] = $a['name'];
+    }
+    $expires = isset($long['expires_in']) ? now((int)$long['expires_in']) : null;
+    db()->beginTransaction();
+    q('INSERT INTO fb_accounts (user_id,fb_user_id,name,token,token_expires,updated_at) VALUES (?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE name=VALUES(name),token=VALUES(token),token_expires=VALUES(token_expires),updated_at=VALUES(updated_at)',
+        [$u['id'], $me['id'], mb_substr($me['name'], 0, 190), encrypt($token), $expires, now()]);
+    $accountId = (int)val('SELECT id FROM fb_accounts WHERE user_id=? AND fb_user_id=?', [$u['id'], $me['id']]);
+    $chosen = val('SELECT ad_account FROM fb_accounts WHERE id=?', [$accountId]);
+    if (!isset($ads[$chosen])) $chosen = array_key_first($ads);
+    q('UPDATE fb_accounts SET ad_accounts=?, ad_account=? WHERE id=?', [json_encode($ads, JSON_UNESCAPED_UNICODE), $chosen, $accountId]);
+    foreach ($pages as $p) {
+        q('INSERT INTO fb_pages (user_id,account_id,fb_page_id,name,token) VALUES (?,?,?,?,?)
+           ON DUPLICATE KEY UPDATE account_id=VALUES(account_id),name=VALUES(name),token=VALUES(token)',
+            [$u['id'], $accountId, $p['id'], mb_substr($p['name'], 0, 190), encrypt($p['access_token'])]);
+    }
+    foreach (rows('SELECT id,fb_page_id FROM fb_pages WHERE account_id=?', [$accountId]) as $old) {
+        if (!isset($pages[$old['fb_page_id']])) remove_page((int)$old['id']);
+    }
+    db()->commit();
+    return ['name' => $me['name'], 'pages' => count($pages)];
+}
+function remove_page(int $id): void
+{
+    q("UPDATE targets SET status='cancelled', error='The Page was disconnected.', finished_at=? WHERE page_id=? AND status='pending'", [now(), $id]);
+    q('DELETE FROM fb_pages WHERE id=?', [$id]);
+}
+
+/** Sends the file to Facebook in one go, for Reels and video Stories. */
+function fb_send_video(string $edge, string $pageId, string $token, array $m, array $finish = []): array
+{
+    $s = fb_call('POST', "$pageId/$edge", $token, ['upload_phase' => 'start']);
+    fb_http('POST', $s['upload_url'], [],
+        ["Authorization: OAuth $token", 'offset: 0', 'file_size: ' . $m['size'], 'Content-Type: application/octet-stream'], media_path($m));
+    return fb_call('POST', "$pageId/$edge", $token, ['upload_phase' => 'finish', 'video_id' => $s['video_id']] + $finish) + ['video_id' => $s['video_id']];
+}
+function fb_photo(array $m): CURLFile { return new CURLFile(media_path($m), $m['mime'], $m['mime'] === 'image/png' ? 'photo.png' : 'photo.jpg'); }
+
+/** Uploads a file to the ad account once and remembers it for the other Pages. */
+function ad_media(array $m, string $act, string $token): string
+{
+    $saved = (string)val('SELECT fb_ref FROM media WHERE id=?', [$m['id']]);
+    if (str_starts_with($saved, "$act:")) return substr($saved, strlen($act) + 1);
+    if ($m['kind'] === 'photo') {
+        $r = fb_call('POST', "$act/adimages", $token, ['filename' => fb_photo($m)]);
+        $ref = (string)(reset($r['images'])['hash'] ?? '');
+        if ($ref === '') throw FacebookError::refused('Facebook didn’t accept the picture.');
+    } else {
+        $ref = (string)fb_call('POST', "$act/advideos", $token, ['source' => new CURLFile(media_path($m), 'video/mp4', 'video.mp4')], true)['id'];
+        for ($i = 0; ; $i++) {
+            $st = fb_call('GET', $ref, $token, ['fields' => 'status'])['status']['video_status'] ?? 'ready';
+            if ($st === 'ready') break;
+            if ($st === 'error') throw FacebookError::refused('Facebook couldn’t process the video.');
+            if ($i >= 100) throw FacebookError::refused('Facebook is still processing the video. Retry in a few minutes.');
+            sleep(3);
+        }
+    }
+    q('UPDATE media SET fb_ref=? WHERE id=?', ["$act:$ref", $m['id']]);
+    return $ref;
+}
+
+/** Carousels and button posts made through the ad account, then published on the Page. No ad runs and nothing is charged. */
+function fb_publish_story(array $post, array $o, array $media, array $page, string $act, string $userToken, string $pageToken): string
+{
+    $ref = fn($m) => ad_media($m, $act, $userToken);
+    $cta = fn($link) => ['type' => $o['button'] ?? 'LEARN_MORE'] + (($o['button'] ?? '') === 'NO_BUTTON' ? [] : ['value' => ['link' => $link]]);
+    $card = fn($i, $hash, $extra = []) => ['link' => $o['cards'][$i]['link'], 'name' => $o['cards'][$i]['title'], 'image_hash' => $hash, 'call_to_action' => $cta($o['cards'][$i]['link'])] + $extra;
+    $link = ['link' => $post['link'], 'message' => $post['message']];
+    $spec = match ($post['type']) {
+        'vcta' => ['video_data' => ['video_id' => $ref($media[0]), 'image_hash' => $ref($media[1]), 'message' => $post['message'], 'title' => $o['title'], 'call_to_action' => $cta($post['link'])]],
+        'cta' => ['link_data' => $link + ['name' => $o['title'], 'call_to_action' => $cta($post['link'])] + ($media ? ['image_hash' => $ref($media[0])] : [])],
+        'vcarousel' => ['link_data' => $link + ['multi_share_end_card' => false, 'multi_share_optimized' => false, 'child_attachments' => [
+            $card(0, $ref($media[2]), ['video_id' => $ref($media[0])]), $card(1, $ref($media[1]))]]],
+        'carousel' => ['link_data' => $link + ['multi_share_end_card' => false, 'multi_share_optimized' => false,
+            'child_attachments' => array_map(fn($m, $i) => $card($i, $ref($m)), $media, array_keys($media))]],
+    };
+    $c = fb_call('POST', "$act/adcreatives", $userToken, ['name' => 'adstools post ' . $post['id'], 'object_story_spec' => json_encode(['page_id' => $page['fb_page_id']] + $spec, JSON_UNESCAPED_UNICODE)]);
+    $story = fb_call('GET', $c['id'], $userToken, ['fields' => 'effective_object_story_id'])['effective_object_story_id'] ?? '';
+    if ($story === '') throw FacebookError::refused('Facebook didn’t finish creating the post.');
+    fb_call('POST', $story, $pageToken, ['is_published' => 'true']);
+    return $story;
+}
+
+/** Builds a full-screen Instant Experience on the Page, then shares its link. */
+function fb_instant_experience(array $post, array $o, array $media, string $id, string $token): array
+{
+    $el = fn($kind, $data) => fb_call('POST', "$id/canvas_elements", $token, [$kind => json_encode($data, JSON_UNESCAPED_UNICODE)])['id'];
+    $text = fn($t, $size) => $el('canvas_text', ['rich_text' => ['plain_text' => $t], 'font_size' => $size, 'text_color' => 'FF222222', 'text_alignment' => 'LEFT', 'top_padding' => 16, 'bottom_padding' => 8]);
+    $body = [];
+    foreach ($media as $i => $m) {
+        $photo = fb_call('POST', "$id/photos", $token, ['source' => fb_photo($m), 'published' => 'false'])['id'];
+        $body[] = $el('canvas_photo', ['photo_id' => $photo, 'style' => 'FIT_TO_WIDTH', 'open_url_action' => ['url' => $post['link']]]);
+        if ($i === 0 && $o['title'] !== '') $body[] = $text($o['title'], 28);
+        if ($i === 0 && $o['body'] !== '') $body[] = $text($o['body'], 17);
+    }
+    if ($o['button'] !== 'NO_BUTTON') {
+    $button = $el('canvas_button', ['rich_text' => ['plain_text' => $o['button'] === 'FOLLOW_PAGE' ? 'Follow Page' : BUTTONS[$o['button']]], 'button_style' => 'BUTTON_FILLED', 'button_color' => 'FF1877F2', 'text_color' => 'FFFFFFFF', 'open_url_action' => ['url' => $post['link']]]);
+    $body[] = $el('canvas_footer', ['child_elements' => [$button]]);
+    }
+    $c = fb_call('POST', "$id/canvases", $token, ['name' => 'adstools post ' . $post['id'], 'background_color' => 'FFFFFFFF', 'body_element_ids' => json_encode($body), 'is_published' => 'true']);
+    $link = fb_call('GET', $c['id'], $token, ['fields' => 'canvas_link'])['canvas_link'] ?? '';
+    if ($link === '') throw FacebookError::refused('Facebook didn’t finish the Instant Experience.');
+    return ['link' => $link];
+}
+
+/** Sends one post to one Page and returns Facebook's id for it. */
+function fb_publish(array $post, array $media, array $page, array $account): string
+{
+    $token = decrypt($page['token']);
+    $id = $page['fb_page_id'];
+    $o = json_decode($post['options'] ?? '', true) ?: [];
+    foreach ($media as $m) {
+        if (!is_file(media_path($m))) throw new UserError('The uploaded file is no longer on the server. Create the post again.');
+    }
+    if ((NEEDS[$post['type']] ?? '') === 'can_carousel') {
+        // Without a link of its own, the post opens the Page it is on.
+        if ($post['link'] === '') $post['link'] = "https://www.facebook.com/$id";
+        foreach ($o['cards'] ?? [] as $i => $c) if ($c['link'] === '') $o['cards'][$i]['link'] = $post['link'];
+    }
+    if ($post['type'] === 'ie') {
+        $post = fb_instant_experience($post, $o, $media, $id, $token) + $post;
+        $media = [$media[0]];
+        $post['type'] = 'cta';   // shared like a link with a picture and a button
+    }
+    $act = cfg('fb_ads') ? (string)$account['ad_account'] : '';
+    if (in_array($post['type'], ['carousel', 'vcarousel', 'cta', 'vcta'], true) && $act !== '') {
+        return fb_publish_story($post, $o, $media, $page, $act, decrypt($account['token']), $token);
+    }
+    switch ($post['type']) {
+        case 'text':
+            return fb_call('POST', "$id/feed", $token, array_filter(['message' => $post['message'], 'link' => $post['link']], 'strlen'))['id'];
+
+        case 'photo':
+            if (count($media) === 1) {
+                $r = fb_call('POST', "$id/photos", $token, ['source' => fb_photo($media[0]), 'caption' => $post['message']]);
+                return $r['post_id'] ?? $r['id'];
+            }
+            $feed = ['message' => $post['message']];
+            foreach ($media as $i => $m) {
+                $r = fb_call('POST', "$id/photos", $token, ['source' => fb_photo($m), 'published' => 'false']);
+                $feed["attached_media[$i]"] = json_encode(['media_fbid' => $r['id']]);
+            }
+            return fb_call('POST', "$id/feed", $token, $feed)['id'];
+
+        case 'carousel':
+            // Facebook fetches each picture from card.php.
+            $cards = array_map(fn($m, $i) => ['link' => $o['cards'][$i]['link'], 'name' => $o['cards'][$i]['title'], 'picture' => url('card.php?f=' . $m['path'])], $media, array_keys($media));
+            return fb_call('POST', "$id/feed", $token, ['message' => $post['message'], 'link' => $post['link'],
+                'child_attachments' => json_encode($cards, JSON_UNESCAPED_UNICODE), 'multi_share_end_card' => 'false', 'multi_share_optimized' => 'false'])['id'];
+
+        case 'cta':
+            $f = ['message' => $post['message'], 'link' => $post['link']];
+            if ($o['button'] !== 'NO_BUTTON') $f['call_to_action'] = json_encode(['type' => $o['button'], 'value' => ['link' => $post['link']]]);
+            if ($o['title'] !== '') $f['name'] = $o['title'];
+            if ($media) $f['thumbnail'] = fb_photo($media[0]);
+            return fb_call('POST', "$id/feed", $token, $f)['id'];
+
+        case 'vcarousel':
+        case 'vcta':
+            throw new UserError('This post type needs an ad account. Choose one on the Facebook accounts page.');
+
+        case 'video':
+            // The file goes up with the person's token; the Page token publishes it.
+            $m = $media[0];
+            $ut = decrypt($account['token']);
+            $s = fb_call('POST', cfg('fb_app_id') . '/uploads', $ut, ['file_name' => 'video.mp4', 'file_length' => $m['size'], 'file_type' => 'video/mp4']);
+            $up = fb_http('POST', cfg('fb_graph_url') . '/' . cfg('fb_version') . '/' . $s['id'], [],
+                ["Authorization: OAuth $ut", 'file_offset: 0', 'Content-Type: application/octet-stream'], media_path($m));
+            return fb_call('POST', "$id/videos", $token, ['description' => $post['message'], 'fbuploader_video_file_chunk' => $up['h']], true)['id'];
+
+        case 'reel':
+            return (string)fb_send_video('video_reels', $id, $token, $media[0], ['video_state' => 'PUBLISHED', 'description' => $post['message']])['video_id'];
+
+        case 'story':
+            if ($media[0]['kind'] === 'video') return (string)(fb_send_video('video_stories', $id, $token, $media[0])['post_id'] ?? '');
+            $r = fb_call('POST', "$id/photos", $token, ['source' => fb_photo($media[0]), 'published' => 'false']);
+            return (string)(fb_call('POST', "$id/photo_stories", $token, ['photo_id' => $r['id']])['post_id'] ?? '');
+    }
+    throw new UserError('Unknown post type.');
+}

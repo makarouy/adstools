@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a5a"/><stop offset=".55" stop-color="#ffc98a"/><stop offset=".56" stop-color="#3f6f8f"/><stop offset="1" stop-color="#1e3e58"/></linearGradient></defs>
+<rect width="640" height="360" fill="url(#k)"/><circle cx="320" cy="196" r="58" fill="#fff1c9"/><rect y="198" width="640" height="162" fill="#2c5a78" opacity=".55"/>
+<g stroke="#fff1c9" stroke-width="4" stroke-linecap="round" opacity=".7"><path d="M270 222h100M285 238h70M300 254h40M310 270h20"/></g>
+<path d="M0 200l70-40 60 30 70-50 80 60H0z" fill="#5a3a3a" opacity=".7"/><path d="M420 200l60-30 50 20 60-36 50 46z" fill="#5a3a3a" opacity=".7"/>
+<g fill="#1e2a33"><path d="M120 330q30-14 60 0l-10 14h-40z"/><path d="M150 300v30" stroke="#1e2a33" stroke-width="4"/><path d="M150 300l26 22h-26z"/><path d="M520 120q-30 20-40 90M520 120q-10 30-60 40M520 120q20 10 40 50M520 120q-40-4-70 20" stroke="#1e2a33" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M520 120q-10 100 20 240" stroke="#1e2a33" stroke-width="10" fill="none"/></g></svg>

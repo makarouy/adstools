@@ -1,0 +1,6 @@
+# Used when the whole adstools folder sits inside public_html.
+# Better: point the domain's document root at the "public" folder.
+Options -Indexes
+RewriteEngine On
+RewriteCond %{REQUEST_URI} !/public/
+RewriteRule ^(.*)$ public/$1 [L]

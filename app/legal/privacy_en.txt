@@ -1,0 +1,24 @@
+# Our promise
+We take your privacy seriously. This page explains what {site} keeps, why, and how you can remove it. We never sell your information.
+# What this policy covers
+This policy covers the {site} website and the information you give it. It does not cover Facebook itself or other websites you open from here. Words not explained here have the same meaning as in our Terms of Service.
+# What we keep
+Your name, email address and an encrypted form of your password. Your plan, payments and invoices. If you connect Facebook: your Facebook name and ID, the names and IDs of the Pages you allow, and access keys for them, stored encrypted. The posts, comment rules, photos and videos you create here. Basic technical records, such as sign-in times and the internet address used, to keep accounts safe.
+# Facebook permissions
+When you connect Facebook, you choose which Pages to allow. {site} asks only for what it needs: to list your Pages, publish and delete posts on them, read their posts and comments, answer comments, and read simple results such as reactions and shares. {site} never sees or keeps your Facebook password.
+# How we use it
+To show your Pages, publish and schedule the posts you create, answer comments with your rules, show your results, take payments, send invoices and important account emails, and keep the service safe.
+# Who we share it with
+Only with services needed to do what you ask: Facebook, to publish to your Pages; ABA PayWay and Bakong (KHQR), to take payments; and our email and hosting providers. We do not share or sell your information or pictures to anyone else, unless the law requires it.
+# How long we keep it
+Photos and videos uploaded for a post are deleted from our server {days} after the post is done. The post stays on Facebook. Pictures you save in My pictures stay until you delete them, or until the time set by the site. Account, payment and invoice records are kept while your account is open, and longer only if the law requires it.
+# Keeping it safe
+Passwords and Facebook access keys are encrypted. The site uses HTTPS. Only staff who need it can see account details, and each staff role has limited permissions.
+# Removing your data
+Disconnect a Facebook account on the Facebook accounts page to delete its keys and Pages. Delete pictures on the My pictures page. Delete your whole account on the My account page. You can also remove {site} in Facebook under Settings, Business integrations, or ask us to delete your data.
+# Cookies
+We use only the cookies the site needs: to keep you signed in, remember your language and theme, and protect forms. We do not use advertising cookies.
+# Children
+{site} is not for children under 13, and we do not knowingly keep their information.
+# Changes to this policy
+We may update this policy. The newest version is always on this page.

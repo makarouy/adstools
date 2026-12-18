@@ -1,0 +1,381 @@
+<?php
+const POST_TYPES = ['text' => 'Status or link', 'photo' => 'Photos', 'video' => 'Video', 'reel' => 'Reel', 'story' => 'Story', 'carousel' => 'Photo carousel', 'vcarousel' => 'Video carousel', 'cta' => 'Photo with button', 'vcta' => 'Video with button', 'ie' => 'Full-screen page'];
+const BUTTONS = ['NO_BUTTON' => 'No button', 'FOLLOW_PAGE' => 'Follow', 'LEARN_MORE' => 'Learn more', 'SHOP_NOW' => 'Shop now', 'SIGN_UP' => 'Sign up', 'BOOK_TRAVEL' => 'Book now', 'DOWNLOAD' => 'Download', 'SUBSCRIBE' => 'Subscribe', 'WATCH_MORE' => 'Watch more'];
+/** Which plan column unlocks each post type. */
+const NEEDS = ['photo' => 'max_photos', 'video' => 'can_video', 'reel' => 'can_reel', 'story' => 'can_story', 'carousel' => 'can_carousel', 'vcarousel' => 'can_carousel', 'cta' => 'can_carousel', 'vcta' => 'can_carousel', 'ie' => 'can_carousel'];
+function plan_can(array $plan, string $type): bool { return !isset(NEEDS[$type]) || $plan[NEEDS[$type]]; }
+function good_link(string $l): bool { return strlen($l) <= 2000 && preg_match('~^https?://~i', $l) && filter_var($l, FILTER_VALIDATE_URL); }
+const CHUNK = 4 * 1024 * 1024;
+
+function storage_dir(): string { return cfg('storage_dir') ?: __DIR__ . '/../storage/uploads'; }
+function media_path(array $m): string { return storage_dir() . '/' . $m['path']; }
+
+function start_upload(array $u, string $kind, string $name, int $size): int
+{
+    if (!in_array($kind, ['photo', 'video'], true)) throw new UserError('Unknown file type.');
+    $max = (int)cfg($kind === 'photo' ? 'max_photo_mb' : 'max_video_mb');
+    if ($size < 1 || $size > $max * 1048576) throw new UserError(ucfirst($kind) . "s can be up to $max MB.");
+    $p = plan_of($u);
+    if (!array_filter(NEEDS, fn($col) => $p[$col])) throw new UserError('Your plan doesn’t include photo or video posts. Upgrade to use them.');
+    $open = (int)val('SELECT COUNT(*) FROM media WHERE user_id=? AND post_id IS NULL', [$u['id']]);
+    if ($open >= 100) throw new UserError('Too many unused uploads. Wait a day for them to clear, or finish a post first.');
+    $path = bin2hex(random_bytes(20));
+    if (file_put_contents(storage_dir() . '/' . $path, '') === false) throw new UserError('The server can’t save files. The storage/uploads folder must be writable.');
+    q('INSERT INTO media (user_id,kind,original_name,path,size,created_at) VALUES (?,?,?,?,?,?)', [$u['id'], $kind, mb_substr($name, 0, 190), $path, $size, now()]);
+    return (int)db()->lastInsertId();
+}
+function add_chunk(array $u, int $id, int $offset, string $tmp): array
+{
+    db()->beginTransaction();
+    $m = row('SELECT * FROM media WHERE id=? AND user_id=? AND post_id IS NULL AND ready=0 FOR UPDATE', [$id, $u['id']]);
+    $len = filesize($tmp);
+    if (!$m || $offset !== (int)$m['received'] || $offset + $len > (int)$m['size']) {
+        db()->rollBack();
+        throw new UserError('The upload was interrupted. Add the file again.');
+    }
+    if (file_put_contents(media_path($m), file_get_contents($tmp), FILE_APPEND) !== $len) {
+        db()->rollBack();
+        throw new UserError('The server ran out of space for this file.');
+    }
+    $got = $offset + $len;
+    q('UPDATE media SET received=? WHERE id=?', [$got, $id]);
+    if ($got === (int)$m['size']) {
+        // Trust what the file contains, not its name.
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file(media_path($m));
+        $ok = $m['kind'] === 'photo' ? ['image/jpeg', 'image/png'] : ['video/mp4'];
+        if (!in_array($mime, $ok, true)) {
+            q('DELETE FROM media WHERE id=?', [$id]);
+            db()->commit();
+            @unlink(media_path($m));
+            throw new UserError($m['kind'] === 'photo' ? 'Use a JPG or PNG photo.' : 'Use an MP4 video.');
+        }
+        q('UPDATE media SET ready=1, mime=? WHERE id=?', [$mime, $id]);
+    }
+    db()->commit();
+    return ['received' => $got, 'ready' => $got === (int)$m['size']];
+}
+
+/** Checks everything, then saves the post with one target per Page. With $onlyCheck nothing is kept. */
+function create_post(array $u, array $in, bool $onlyCheck = false): array
+{
+    foreach (['type', 'message', 'link', 'run_at', 'title', 'button', 'comment', 'body', 'sticker'] as $k) if (is_array($in[$k] ?? null)) throw new UserError('Reload the page and try again.');
+    $text = fn($k, $max) => mb_substr(trim((string)($in[$k] ?? '')), 0, $max);
+    $type = $text('type', 20);
+    $message = $text('message', 20000);
+    $link = $text('link', 2001);
+    $comment = $text('comment', 2000);
+    $sticker = clean_sticker($u, $text('sticker', 60));
+    if ($sticker !== '') need_feature('stickers', $u);
+    $ids = fn($k) => array_values(array_unique(array_map(fn($v) => (int)(is_scalar($v) ? $v : 0), (array)($in[$k] ?? []))));
+    $pageIds = $ids('pages');
+    $mediaIds = $ids('media');
+    $gap = max(0, min(86400, (int)($in['gap'] ?? 0)));   // seconds between Pages
+    $plan = plan_of($u);
+
+    if (!isset(POST_TYPES[$type])) throw new UserError('Choose a post type.');
+    need_feature($type, $u);
+    if (!plan_can($plan, $type)) throw new UserError('Your plan doesn’t include this post type (' . POST_TYPES[$type] . '). Upgrade to use it.');
+    // Files each type takes, in order: p = photo, v = video. The last photo of a video card is its thumbnail.
+    $want = ['text' => '', 'photo' => 'p{1,' . (int)$plan['max_photos'] . '}', 'carousel' => 'p{2,5}', 'vcarousel' => 'vpp', 'cta' => 'p?', 'vcta' => 'vp', 'video' => 'v', 'reel' => 'v', 'story' => '[pv]', 'ie' => 'p{1,5}'][$type];
+    $kinds = '';
+    foreach ($mediaIds as $mid) {
+        $k = val('SELECT kind FROM media WHERE id=? AND user_id=? AND post_id IS NULL AND ready=1', [$mid, $u['id']]);
+        if (!$k) throw new UserError('A file didn’t finish uploading. Add it again.');
+        $kinds .= $k[0];
+    }
+    if (!preg_match("/^$want$/", $kinds)) throw new UserError([
+        'text' => 'Text posts can’t have files.', 'photo' => 'Add 1 to ' . (int)$plan['max_photos'] . ' photos.', 'carousel' => 'Add 2 to 5 photos.', 'vcarousel' => 'Add a video for card 1. A photo for card 2 is optional.',
+        'cta' => 'Add only one photo.', 'vcta' => 'Add one video.', 'video' => 'Add one video.', 'reel' => 'Add one video.', 'story' => 'Add one photo or video.', 'ie' => 'Add 1 to 5 photos.'][$type]);
+
+    $options = [];
+    if ($type === 'text') {
+        if ($message === '' && $link === '') throw new UserError('Write some text or add a link.');
+    } elseif (NEEDS[$type] === 'can_carousel') {
+        // An empty link means each Page's own address, worked out when the post is sent. Cards offer only Follow or no button.
+        $cards = $type === 'carousel' || $type === 'vcarousel';
+        $button = $text('button', 30);
+        if (!in_array($button, ['NO_BUTTON', 'FOLLOW_PAGE'], true)) $button = 'FOLLOW_PAGE';   // every format: no button, or Follow
+        if ($button === 'FOLLOW_PAGE') $link = '';
+        $options = ['title' => $text('title', 100), 'button' => $button];
+        if ($type === 'ie') $options['body'] = $text('body', 3000);
+        if ($cards) {
+            foreach (array_slice($mediaIds, 0, $type === 'vcarousel' ? 2 : 5) as $i => $x) {
+                $c = (array)($in['cards'][$i] ?? []);
+                $cl = is_string($c['link'] ?? null) && trim($c['link']) !== '' ? trim($c['link']) : $link;
+                if ($button === 'FOLLOW_PAGE') $cl = '';
+                if ($cl !== '' && !good_link($cl)) throw new UserError('Card ' . ($i + 1) . ': the link must be a full address that starts with https://');
+                $options['cards'][] = ['title' => is_string($c['title'] ?? null) ? mb_substr(trim($c['title']), 0, 100) : '', 'link' => $cl];
+            }
+        }
+    } else {
+        $link = '';
+    }
+    if ($link !== '' && !good_link($link)) throw new UserError('The link must be a full address that starts with https://');
+    if ($type === 'story') { $message = $comment = $sticker = ''; }
+    if ($comment !== '' || $sticker !== '') $options += ['comment' => $comment, 'sticker' => $sticker];
+    if (!$pageIds) throw new UserError('Choose at least one Page.');
+
+    $start = time();
+    $scheduled = !empty($in['run_at']);
+    if ($scheduled || $gap > 0) {
+        need_feature('schedule', $u);
+        if (!$plan['can_schedule']) throw new UserError('Your plan doesn’t include scheduling. Upgrade to use it.');
+    }
+    if ($scheduled) {
+        $start = strtotime((string)$in['run_at']);
+        if (!$start || $start < time() - 60) throw new UserError('Choose a time in the future.');
+        if ($start > time() + 90 * 86400) throw new UserError('You can schedule up to 90 days ahead.');
+    }
+
+    db()->beginTransaction();
+    try {
+        // Locking the user row stops two tabs from passing the daily limit together.
+        val('SELECT id FROM users WHERE id=? FOR UPDATE', [$u['id']]);
+        $left = (int)$plan['daily_posts'] - posts_today((int)$u['id']);
+        if (count($pageIds) > $left) throw new UserError('You have ' . max(0, $left) . ' posts left today, and this needs ' . count($pageIds) . '. Each Page counts as one.');
+        $marks = implode(',', array_fill(0, count($pageIds), '?'));
+        $pages = array_column(rows("SELECT id,name FROM fb_pages WHERE user_id=? AND id IN ($marks)", [$u['id'], ...$pageIds]), 'name', 'id');
+        if (count($pages) !== count($pageIds)) throw new UserError('One of the Pages is no longer connected. Reload and choose again.');
+        if ($type === 'vcarousel' || $type === 'vcta') {
+            $no = cfg('fb_ads') ? val("SELECT p.name FROM fb_pages p JOIN fb_accounts a ON a.id=p.account_id WHERE p.id IN ($marks) AND COALESCE(a.ad_account,'')='' LIMIT 1", $pageIds) : reset($pages);
+            if ($no) throw new UserError("$no needs an ad account for this post type. Choose one on the Facebook accounts page.");
+        }
+
+        q('INSERT INTO posts (user_id,type,message,link,options,created_at) VALUES (?,?,?,?,?,?)', [$u['id'], $type, $message, $link, json_encode($options, JSON_UNESCAPED_UNICODE), now()]);
+        $postId = (int)db()->lastInsertId();
+        foreach ($mediaIds as $i => $mid) {
+            $n = q('UPDATE media SET post_id=?, position=? WHERE id=? AND user_id=? AND post_id IS NULL AND ready=1', [$postId, $i, $mid, $u['id']])->rowCount();
+            if ($n !== 1) throw new UserError('A file didn’t finish uploading. Add it again.');
+        }
+        $targets = [];
+        foreach ($pageIds as $i => $pid) {
+            q('INSERT INTO targets (post_id,page_id,page_name,run_at) VALUES (?,?,?,?)', [$postId, $pid, $pages[$pid], gmdate('Y-m-d H:i:s', $start + $i * $gap)]);
+            $targets[] = ['id' => (int)db()->lastInsertId(), 'page' => $pages[$pid], 'now' => !$scheduled && ($i === 0 || $gap <= 300), 'at' => $start + $i * $gap];   // short gaps are waited out in the open page
+        }
+        $onlyCheck ? db()->rollBack() : db()->commit();
+    } catch (Throwable $ex) {
+        if (db()->inTransaction()) db()->rollBack();
+        throw $ex;
+    }
+    if ($onlyCheck) return ['ok' => true];
+    return ['post' => $postId, 'targets' => $targets, 'scheduled' => $scheduled];
+}
+
+/**
+ * Publishes one target. The status change works as a lock, so the browser
+ * and the cron job can never both send the same post to the same Page.
+ */
+function publish_target(int $id): array
+{
+    $mine = q("UPDATE targets SET status='publishing', started_at=?, error=NULL WHERE id=? AND status='pending' AND run_at<=?", [now(), $id, now()])->rowCount();
+    $t = row('SELECT * FROM targets WHERE id=?', [$id]);
+    if (!$mine) return ['status' => $t['status'], 'error' => $t['error']];
+    try {
+        $post = row('SELECT * FROM posts WHERE id=?', [$t['post_id']]);
+        $post['message'] = $t['message'] ?? $post['message'];
+        $page = $t['page_id'] ? row('SELECT * FROM fb_pages WHERE id=?', [$t['page_id']]) : null;
+        if (!$page) throw new UserError('The Page is no longer connected.');
+        $account = row('SELECT * FROM fb_accounts WHERE id=?', [$page['account_id']]);
+        $media = rows('SELECT * FROM media WHERE post_id=? ORDER BY position', [$post['id']]);
+        $fbId = fb_publish($post, $media, $page, $account);
+        $comment = isset((json_decode($post['options'] ?? '', true) ?: [])['comment']);
+        q("UPDATE targets SET status='published', fb_post_id=?, finished_at=?, comment_status=?, comment_after=? WHERE id=?", [$fbId, now(), $comment ? 'pending' : null, now(), $id]);
+        if ($comment) send_first_comment($id);
+        return ['status' => 'published', 'error' => null];
+    } catch (Throwable $ex) {
+        $msg = $ex instanceof UserError ? $ex->getMessage() : 'Something went wrong on the server. Check the Page before you try again.';
+        if (!$ex instanceof UserError) error_log((string)$ex);
+        q("UPDATE targets SET status='failed', error=?, finished_at=? WHERE id=?", [mb_substr($msg, 0, 500), now(), $id]);
+        return ['status' => 'failed', 'error' => $msg];
+    }
+}
+
+/** Adds the first comment. A video may still be processing, so a refusal is tried again later by cron. */
+function send_first_comment(int $id): void
+{
+    if (!q("UPDATE targets SET comment_status='sending', comment_tries=comment_tries+1 WHERE id=? AND status='published' AND comment_status='pending' AND comment_after<=?", [$id, now()])->rowCount()) return;
+    $t = row('SELECT t.*, p.options, p.user_id, g.token FROM targets t JOIN posts p ON p.id=t.post_id LEFT JOIN fb_pages g ON g.id=t.page_id WHERE t.id=?', [$id]);
+    $status = 'failed';
+    try {
+        if ($t['token']) {
+            $o = json_decode($t['options'], true);
+            fb_comment($t['fb_post_id'], decrypt($t['token']), (int)$t['user_id'], $o['comment'], $o['sticker'] ?? '');
+            $status = 'sent';
+        }
+    } catch (Throwable $ex) {
+        error_log('First comment: ' . $ex->getMessage());
+        if ($ex instanceof FacebookError && $ex->refused && $t['comment_tries'] < 8) $status = 'pending';
+    }
+    q('UPDATE targets SET comment_status=?, comment_after=? WHERE id=?', [$status, now(60 * (int)$t['comment_tries']), $id]);
+}
+
+/** Changes the text or time of a waiting post, for one Page or for every Page still waiting for it. */
+function edit_scheduled(array $u, int $id, string $message, string $runAt, bool $all): int
+{
+    $t = row("SELECT t.*, p.type, p.link FROM targets t JOIN posts p ON p.id=t.post_id WHERE t.id=? AND p.user_id=?", [$id, $u['id']]);
+    if (!$t) throw new UserError('That post no longer exists.');
+    $at = strtotime($runAt);
+    if (!$at || $at < time() - 60) throw new UserError('Choose a time in the future.');
+    if ($at > time() + 90 * 86400) throw new UserError('You can schedule up to 90 days ahead.');
+    $message = mb_substr(trim($message), 0, 20000);
+    if ($t['type'] === 'text' && $message === '' && $t['link'] === '') throw new UserError('Write some text. This post has nothing else in it.');
+    if ($t['type'] === 'story') $message = '';
+    // Pages that were spaced apart stay spaced apart.
+    $shift = $at - strtotime($t['run_at']);
+    $n = q("UPDATE targets SET message=?, run_at=GREATEST(?, DATE_ADD(run_at, INTERVAL ? SECOND)) WHERE status='pending' AND " . ($all ? 'post_id=?' : 'id=?'), [$message, now(), $shift, $all ? $t['post_id'] : $id])->rowCount();
+    if (!$n) throw new UserError('Too late to change: it’s already publishing or finished.');
+    return $n;
+}
+
+/** Reads reactions, comments and shares for recent posts: every hour in the first two days, then twice a day for a month. */
+function refresh_stats(int $most = 25): void
+{
+    $list = rows("SELECT t.id, t.fb_post_id, g.token FROM targets t JOIN posts p ON p.id=t.post_id JOIN fb_pages g ON g.id=t.page_id WHERE t.status='published' AND t.fb_post_id IS NOT NULL AND p.type<>'story'
+        AND t.finished_at BETWEEN ? AND ? AND COALESCE(t.stats_at,'2000-01-01')<IF(t.finished_at>?,?,?) ORDER BY t.stats_at LIMIT $most", [now(-30 * 86400), now(-300), now(-2 * 86400), now(-3600), now(-43200)]);
+    foreach ($list as $t) {
+        q('UPDATE targets SET stats_at=? WHERE id=?', [now(), $t['id']]);   // first, so one that fails waits its turn
+        $feed = str_contains($t['fb_post_id'], '_');
+        try {
+            $r = fb_call('GET', $t['fb_post_id'], decrypt($t['token']), ['fields' => ($feed ? 'reactions.summary(total_count).limit(0),shares' : 'likes.summary(true).limit(0)') . ',comments.summary(true).limit(0)']);
+            q('UPDATE targets SET likes=?, comments=?, shares=? WHERE id=?', [(int)($r[$feed ? 'reactions' : 'likes']['summary']['total_count'] ?? 0), (int)($r['comments']['summary']['total_count'] ?? 0), (int)($r['shares']['count'] ?? 0), $t['id']]);
+        } catch (Throwable $ex) { error_log('Reading results: ' . $ex->getMessage()); }
+    }
+}
+
+/** Lists what is on a Page, whoever made it. $kind is posts, reels or scheduled. */
+function browse_page(array $u, int $pageId, string $kind, string $after): array
+{
+    $g = row('SELECT * FROM fb_pages WHERE id=? AND user_id=?', [$pageId, $u['id']]);
+    if (!$g) throw new UserError('Choose one of your Pages.');
+    [$edge, $fields] = match ($kind) {
+        'posts' => ['feed', 'id,message,created_time,full_picture,permalink_url,is_published'],
+        'reels' => ['video_reels', 'id,description,created_time,picture,permalink_url'],
+        'scheduled' => ['scheduled_posts', 'id,message,scheduled_publish_time,full_picture'],
+        default => throw new UserError('Choose what to show.'),
+    };
+    $r = fb_call('GET', "{$g['fb_page_id']}/$edge", decrypt($g['token']), array_filter(['fields' => $fields, 'limit' => 25, 'after' => $after], 'strlen'));
+    $items = [];
+    foreach ($r['data'] ?? [] as $p) {
+        if (($p['is_published'] ?? true) === false) continue;
+        $link = (string)($p['permalink_url'] ?? '');
+        if (str_starts_with($link, '/')) $link = "https://www.facebook.com$link";
+        $time = $p['scheduled_publish_time'] ?? $p['created_time'] ?? '';
+        $items[] = ['id' => (string)$p['id'], 'text' => mb_substr((string)($p['message'] ?? $p['description'] ?? ''), 0, 300), 'picture' => (string)($p['full_picture'] ?? $p['picture'] ?? ''),
+            'link' => str_starts_with($link, 'https://') ? $link : '', 'time' => gmdate('c', is_numeric($time) ? (int)$time : (strtotime((string)$time) ?: time()))];
+    }
+    return ['items' => $items, 'after' => isset($r['paging']['next']) ? (string)($r['paging']['cursors']['after'] ?? '') : ''];
+}
+function delete_page_item(array $u, int $pageId, string $fbId): array
+{
+    $g = row('SELECT * FROM fb_pages WHERE id=? AND user_id=?', [$pageId, $u['id']]);
+    if (!$g || !preg_match('/^(\d+_)?\d+$/', $fbId) || $fbId === $g['fb_page_id'] || (str_contains($fbId, '_') && !str_starts_with($fbId, $g['fb_page_id'] . '_'))) throw new UserError('That post isn’t on the chosen Page.');
+    fb_delete($fbId, decrypt($g['token']));
+    q("UPDATE targets SET status='deleted', comment_status=NULL WHERE page_id=? AND fb_post_id=?", [$pageId, $fbId]);
+    return ['ok' => true];
+}
+
+/** Deletes a published post from its Page. */
+function delete_from_facebook(array $t): void
+{
+    $page = $t['page_id'] ? row('SELECT * FROM fb_pages WHERE id=?', [$t['page_id']]) : null;
+    if (!$page || !$t['fb_post_id']) throw new UserError('That Page is no longer connected, so delete the post on Facebook.');
+    $type = (string)val('SELECT type FROM posts WHERE id=?', [$t['post_id']]);
+    if ($type === 'story') throw new UserError('Facebook doesn’t let apps delete Stories. Delete it in the Facebook app. Stories also go away by themselves after 24 hours.');
+    fb_delete($t['fb_post_id'], decrypt($page['token']));
+    q("UPDATE targets SET status='deleted', comment_status=NULL WHERE id=?", [$t['id']]);
+}
+/** Deletes one thing on Facebook. Something that is already gone counts as deleted. */
+function fb_delete(string $id, string $token): void
+{
+    try {
+        $r = fb_call('DELETE', $id, $token);
+        if (isset($r['success']) && !$r['success']) throw new UserError('Facebook didn’t delete it. Try again in a minute.');
+    } catch (FacebookError $ex) {
+        if (preg_match('/does not exist|was deleted|cannot be loaded|Unknown path components/i', $ex->getMessage())) return;
+        if (preg_match('/permission|pages_manage_posts/i', $ex->getMessage())) throw new UserError('Facebook needs your permission to delete posts. Reconnect the account on the Facebook accounts page, keep every box ticked, then try again.');
+        throw $ex;
+    }
+}
+
+/** Looks for new comments on each Page's posts and Reels from the last 7 days, wherever they were made. */
+function run_auto_replies(): void
+{
+    $due = rows("SELECT g.* FROM fb_pages g WHERE (g.checked_at IS NULL OR g.checked_at<?)
+        AND (SELECT blocked FROM users u WHERE u.id=g.user_id)=0
+        AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id=g.user_id AND r.active=1 AND (r.page_id IS NULL OR r.page_id=g.id))
+        ORDER BY g.checked_at LIMIT 40", [now(-110)]);
+    foreach ($due as $g) {
+        q('UPDATE fb_pages SET checked_at=? WHERE id=?', [now(), $g['id']]);
+        $u = row('SELECT * FROM users WHERE id=?', [$g['user_id']]);
+        if (!feature_on('autoreply', $u)) continue;
+        $rules = rows('SELECT * FROM rules WHERE user_id=? ORDER BY id LIMIT ' . (int)plan_of($u)['max_rules'], [$u['id']]);
+        $rules = array_filter($rules, fn($r) => $r['active'] && (!$r['page_id'] || $r['page_id'] === $g['id']));
+        if (!$rules) continue;
+        $ask = ['fields' => 'id,created_time,comments.order(reverse_chronological).filter(toplevel).limit(25){id,message,created_time,from}', 'limit' => 50, 'since' => time() - 7 * 86400];
+        foreach (['feed', 'video_reels'] as $edge) {
+            try {
+                $token = decrypt($g['token']);
+                foreach (fb_call('GET', "{$g['fb_page_id']}/$edge", $token, $ask)['data'] ?? [] as $post) {
+                    if (strtotime($post['created_time'] ?? 'now') < time() - 7 * 86400) continue;
+                    foreach ($post['comments']['data'] ?? [] as $c) answer_comment($c, $rules, $g, $u, $token);
+                }
+            } catch (Throwable $ex) { error_log("Auto-reply, Page {$g['id']} $edge: " . $ex->getMessage()); }
+        }
+    }
+}
+function answer_comment(array $c, array $rules, array $g, array $u, string $token): void
+{
+    if (($c['from']['id'] ?? '') === $g['fb_page_id']) return;
+    $rule = pick_rule($rules, (string)($c['message'] ?? ''), strtotime($c['created_time'] ?? '') ?: 0);
+    if (!$rule) return;
+    // Several replies can be written with a line of --- between them; one is picked at random.
+    $options = array_values(array_filter(array_map('trim', preg_split('/^\s*-{3,}\s*$/m', $rule['reply'])), 'strlen'));
+    $text = $options ? $options[random_int(0, count($options) - 1)] : '';
+    $name = trim((string)($c['from']['name'] ?? ''));
+    $text = trim($name !== '' ? str_replace('{name}', $name, $text) : preg_replace('/\s?\{name\}/', '', $text));
+    // Saved before sending, so no comment is ever answered twice. A Reel's comment can show up in both lists under
+    // a different prefix, so only the last part of the id counts.
+    $key = substr((string)strrchr('_' . $c['id'], '_'), 1);
+    $new = q('INSERT IGNORE INTO replies (comment_id,user_id,page_name,comment,reply,created_at) VALUES (?,?,?,?,?,?)',
+        [$key, $u['id'], $g['name'], mb_substr((string)($c['message'] ?? ''), 0, 500), $text !== '' ? $text : 'Sticker', now()])->rowCount();
+    if (!$new) return;
+    try {
+        fb_comment($c['id'], $token, (int)$u['id'], $text, $rule['sticker']);
+        q('UPDATE replies SET ok=1 WHERE comment_id=?', [$key]);
+    } catch (Throwable $ex) { error_log("Auto-reply to {$c['id']}: " . $ex->getMessage()); }
+}
+/** Keyword rules win over rules that answer everything. Comments older than the rule are left alone. */
+function pick_rule(array $rules, string $text, int $at): ?array
+{
+    $any = null;
+    foreach ($rules as $r) {
+        if ($at < strtotime($r['created_at'])) continue;
+        $words = array_filter(array_map('trim', explode(',', $r['keywords'])), 'strlen');
+        if (!$words) { $any ??= $r; continue; }
+        foreach ($words as $w) if (mb_stripos($text, $w) !== false) return $r;
+    }
+    return $any;
+}
+
+function delete_files(array $media): void
+{
+    foreach ($media as $m) @unlink(media_path($m));
+}
+
+/** Runs from cron: clears stuck jobs, old files and old login records. */
+function housekeeping(): void
+{
+    // Never resend by itself: the post may already be on the Page.
+    q("UPDATE targets SET status='failed', finished_at=?, error='Publishing stopped halfway. Check the Page before you retry.' WHERE status='publishing' AND started_at<?", [now(), now(-3600)]);
+    q("UPDATE targets SET comment_status='failed' WHERE comment_status='sending' AND finished_at<? AND comment_after<?", [now(-3600), now(-3600)]);
+    $old = rows("SELECT m.* FROM media m WHERE (m.post_id IS NULL AND m.created_at<?)
+        OR (m.post_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM targets t WHERE t.post_id=m.post_id AND (t.status IN ('pending','publishing') OR t.finished_at>?)))", [now(-86400), now(-max(1, (int)(setting('keep_files_days') ?: 7)) * 86400)]);
+    foreach ($old as $m) { @unlink(media_path($m)); q('DELETE FROM media WHERE id=?', [$m['id']]); }
+    if ($days = (int)setting('keep_pictures_days')) foreach (rows('SELECT * FROM library WHERE created_at<? LIMIT 500', [now(-$days * 86400)]) as $i) {
+        if (library_in_use((int)$i['user_id'], (int)$i['id'])) continue;
+        q('DELETE FROM library WHERE id=?', [$i['id']]);
+        delete_files([$i, ['path' => $i['path'] . '.t']]);
+    }
+    q('DELETE FROM login_attempts WHERE created_at<?', [now(-86400)]);
+    q('DELETE FROM password_resets WHERE expires_at<?', [now()]);
+}

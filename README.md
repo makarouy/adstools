@@ -1,213 +1,88 @@
-# adstools
+# adstools setup
 
-A multi-tenant social media management SaaS monorepo.
+Post to many Facebook Pages from one place, with plans, payments and full admin control.
 
-## Stack
+## What you need
+- PHP 8.1 or newer (curl, pdo_mysql, openssl, mbstring, fileinfo; gd is nice to have), MySQL or MariaDB, HTTPS
+- A timer job (cron) that runs every minute
+- **ffmpeg** for editing videos, MOV files and playing videos to Facebook Live. Most shared hosting doesn't have it, so use a VPS if you want these.
 
-- `apps/web`: Next.js frontend
-- `apps/api`: NestJS REST API
-- `apps/worker`: BullMQ background worker
-- `packages/database`: Prisma schema and client
-- `packages/shared`: shared types
-- PostgreSQL, Redis, Docker Compose, Nginx
+## Fastest: one command on a VPS
+For a new Ubuntu 22.04 or 24.04 server, with your domain already pointing to it:
 
-## Prerequisites
+    sudo apt-get install -y unzip
+    unzip adstools-v12.zip && cd adstools
+    sudo bash setup.sh
 
-- Node.js 22+
-- pnpm 10+
-- Docker Engine + Docker Compose
+It asks for your domain, email and a password, then installs the web server, database, ffmpeg, timer job and HTTPS. During HTTPS setup, Let's Encrypt asks you to accept its terms.
 
-## Local preview (one command)
+## By hand
+1. Put `adstools` outside your web folder and point the domain at `adstools/public`. If your host won't allow that, put everything, including the hidden `.htaccess` files, in `public_html` (Apache or LiteSpeed only; on Nginx, point the domain at `public`).
+2. Create an empty MySQL database, then open `https://your-domain.com/install.php`. **Do this right after uploading**, because whoever opens it first sets up the site. It switches itself off when it finishes.
+3. Log in and open **Admin, Server**. Run the timer job shown there every minute.
 
-Runs the full production stack on your computer at `http://adstools.localhost`
-(needs Docker Desktop; Chrome, Edge or Firefox):
+Keep a private copy of `config.php`. Without its `app_key`, saved keys can't be read and every Facebook account must be reconnected.
 
-```bash
-git clone https://github.com/makarouy/adstools.git && cd adstools
-ADMIN_EMAIL=you@example.com bash infrastructure/local.sh
-```
+## Connect Facebook (Admin, Facebook app)
+1. At developers.facebook.com, create an app and add Facebook Login.
+2. Copy the redirect address and privacy address from the Admin page into it. Read the privacy page first and adjust it to your business.
+3. Paste the app ID and secret into the Admin page. You can now test with your own Pages.
+4. **Customers can't connect until Meta approves** these permissions, probably with business verification:
+   - Posting: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`
+   - Comments and auto-reply: `pages_read_user_content`, `pages_manage_engagement`
+   - Video carousels, video buttons and Instant Experience: `ads_management`, `pages_manage_ads`
 
-Then open http://adstools.localhost and create an account with that email to
-get admin access. `bash infrastructure/local.sh stop` stops it; `reset` wipes
-the local data. Connecting real Facebook/YouTube/TikTok accounts needs the
-public HTTPS site, since the providers won't redirect back to a local address.
+Turn on "Use ad accounts" once the last two are approved, then reconnect each Facebook account. No ad is ever started.
 
-## Video import & native Facebook video
+## Take payments (Admin, Payment methods)
+**ABA PayWay.** Enter the merchant ID and API key from PayWay. Start in Sandbox mode, make a test payment, then switch to Live with your live key. Ask PayWay to allow your domain on your merchant profile, or it refuses the callback address.
 
-Paste one or more links in **Add media → URLs**. Direct MP4/MOV/WebM files,
-Drive/Dropbox links, and videos from a Facebook Page or Instagram account you've
-connected are imported as real files; YouTube, TikTok, Threads and CapCut links
-are marked *unsupported source* (their APIs don't provide the file) with an
-**Upload original file** button. Video posts publish to Facebook as native
-videos and are marked published only after Facebook finishes processing them.
-Details: STATUS.md and docs/API.md → "Video import sources".
+**KHQR (Bakong).** Enter your Bakong account ID and name, and a token from api-bakong.nbc.gov.kh. Make one small real payment to yourself before you open it to customers. If Bakong doesn't answer your server, ask them whether it has to be in Cambodia. Enter the email you registered with, so the token can renew itself.
 
-## Local setup (development)
+**Bank transfer.** The customer sends a reference and you approve it under Admin, Payments.
 
-1. Copy environment variables:
+PayWay and KHQR orders start only after the payment company confirms the right amount, currency and account.
 
-   ```bash
-   cp .env.example .env
-   ```
+### Bank accounts
+Under Bank transfer, add each bank with its account name and number. At checkout the client taps a bank, copies the details, and sends you the transaction number. You approve it under Admin, Payments.
 
-2. Start infrastructure:
+### Invoices and the payment log
+- Set your business name, address and tax number under Payment methods, Invoices.
+- A client gets an invoice as soon as a payment is confirmed, and can save it as PNG or JPG or print it.
+- Admin, Payments, Create an invoice for a client: choose a plan, a length and, if you like, your own price. The client sees it on the dashboard and under Billing, and can pay it there.
+- Every step of every payment is in the log, for the client under Billing and for you under Admin, Payments. Both can be downloaded as CSV.
+- An invoice keeps the names and amounts it was made with, even if you change a plan later.
 
-   ```bash
-   docker compose up -d postgres redis
-   ```
+### Dashboard numbers
+The timer job reads reactions, comments and shares for posts of the last 30 days: every hour for the first two days, then twice a day.
 
-3. Install dependencies and generate Prisma Client:
+## Control everything
+- **Functions:** set each one to On, Coming soon, In maintenance, In development or Hidden, with your own message. Admins can still use them, to test. Scheduled posts wait while their type isn't on.
+- **Users:** gifts, plan, end date, +7/+30/+90/+365 days, no end date, personal discount, own limits, details, password reset link, see the site as them, block, delete. Tick several people to give a gift, add days or set a discount at once.
+- **Staff and roles:** Owner, Admin, Finance and Support, each with its own permissions. Only the owner gives roles.
+- **Overview:** pick any dates; income, new clients, posts, the sign-up to paying funnel, most active clients, plans ending soon. Download as CSV.
+- **Payment log:** every payment step, filtered by dates, client, method or step. Download as CSV.
+- **Contact and terms:** contact details, Terms of Service and Privacy Policy in English and Khmer.
+- **Server:** how long post files and My pictures are kept, and stored files by person.
+- **Plans, discount codes, home page text, colors, announcement, free trial, sign-up, maintenance mode, size limits, email.**
+- **Activity:** what each admin changed.
 
-   ```bash
-   corepack enable
-   pnpm install
-   pnpm db:generate
-   pnpm build:packages   # compiles @socialflow/shared and @socialflow/database to dist/
-   ```
+## Update an installed copy
+From version 3 or later on a VPS, unzip the new version and run this inside its folder. It keeps your settings, database and uploads:
 
-   Re-run `pnpm build:packages` after changing code in `packages/`.
+    sudo bash update.sh /var/www/adstools
 
-4. Apply database migrations:
+On shared hosting, upload the new files over the old ones, keep `config.php` and `storage`, then run `php cron/update.php`. Make a copy of your database first.
 
-   ```bash
-   # clean database — runs the committed migrations in order
-   pnpm db:deploy
-   # OR, for an existing db-push database, baseline first (see docs/API.md → Migrations):
-   #   npx prisma migrate resolve --applied 20241201000000_init \
-   #     --schema packages/database/prisma/schema.prisma && pnpm db:deploy
-   ```
+## How it behaves
+- **Failed posts are not resent automatically**, because the post may already be on the Page. Use Retry on the Posts page.
+- **Auto-reply** covers posts and Reels from the last 7 days on each connected Page, and answers each comment once.
+- **Playing a video to Live** uses a lot of processor time and about 1.4 GB of upload data an hour for each stream.
+- **Uploads** are deleted after their posts finish, 7 days by default (Admin, Server). My pictures stay unless the admin sets a time.
+- **Changing plan:** renewing the same plan adds time after the end date. Another plan starts at once, and the days left are turned into days on the new plan, by price.
+- **Daily limits** count each Page as one post, over the last 24 hours.
 
-   During local development you can use `pnpm db:migrate` instead to create new
-   migrations as you change the schema.
-
-5. Start the apps in separate terminals:
-
-   ```bash
-   pnpm --filter @socialflow/api dev
-   pnpm --filter @socialflow/web dev
-   pnpm --filter @socialflow/worker dev
-   ```
-
-6. Open:
-   - Web: http://localhost:3000
-   - API health: http://localhost:4000/v1/health
-   - Prisma Studio: `pnpm db:studio`
-
-### Tests
-
-```bash
-# shared + worker suites (pure unit / in-memory doubles)
-npx tsx --test packages/shared/test/*.test.ts
-npx tsx --test apps/worker/test/*.test.ts
-# API service/reconciliation tests use test-only module stubs:
-TSX_TSCONFIG_PATH=apps/api/test/tsconfig.test.json npx tsx --test apps/api/test/*.test.ts
-```
-
-Ambiguous Instagram publishes land in `NEEDS_RECONCILIATION`; admins manage them
-via the reconciliation endpoints (see docs/API.md → Reconciliation).
-
-Optional full containerized application stack (builds web, API, worker and Nginx):
-
-```bash
-docker compose --profile app up --build -d
-```
-
-Optional local S3-compatible storage:
-
-```bash
-docker compose --profile storage up -d
-```
-
-## Environment variables
-
-See `.env.example`. Never commit `.env`, production secrets, OAuth tokens, or payment credentials.
-
-## Production notes
-
-For a full step-by-step VPS deployment to a single domain with automatic HTTPS
-(Caddy), see **[DEPLOY.md](DEPLOY.md)** (`docker-compose.prod.yml` overlay).
-
-- Replace all development passwords and secrets.
-- Terminate TLS at Caddy (see DEPLOY.md), Nginx, or a managed load balancer.
-- Do not expose PostgreSQL, Redis, or MinIO ports publicly.
-- Use managed object storage or a secured private S3-compatible service.
-- Run Prisma migrations with `pnpm db:deploy` during deployment.
-- Configure provider OAuth apps and obtain required API permissions/reviews.
-- Configure payment provider webhook signatures and idempotency before accepting real payments.
-- Add authentication, workspace authorization, rate limits, upload scanning, backups, monitoring, and security tests before public launch.
-
-## Current implementation status
-
-The **core publishing engine is implemented** and the apps run end to end:
-
-- **Auth** — register / login / refresh / logout. scrypt password hashing, HS256
-  access tokens, rotating refresh sessions.
-- **Workspaces** — multi-tenant workspaces with role-based membership; creating
-  one seeds Free-plan entitlements.
-- **Social (Facebook)** — OAuth connect, long-lived token exchange, Page listing,
-  per-Page token encryption (AES-256-GCM).
-- **Media** — presigned S3 direct uploads (SigV4), finalize-to-ready.
-- **Publishing** — create text / photo / video / reel posts, schedule them,
-  fan out to many Pages; one idempotent BullMQ job per target.
-- **Worker** — decrypts the Page token and publishes via the Facebook adapter,
-  recording results, attempts and rolled-up post status.
-- **Billing** — plan catalogue + per-workspace entitlement enforcement
-  (account and monthly-post limits). `pnpm db:seed` seeds the plans.
-- **Web** — login, connect account, and create-post screens wired to the API.
-
-After cloning, run `pnpm db:generate` once (it downloads Prisma's query engine)
-before building the API or worker.
-
-Facebook is complete, and **Instagram publishing** (with duplicate-safe recovery, reconciliation of ambiguous results, strict media validation, and correct scheduled-post status) (official Content Publishing API: single posts, reels, and mixed-media carousels) is implemented — it activates once an Instagram professional account is linked to a connected Page and the app has `instagram_basic` + `instagram_content_publish` approved.
-
-The Facebook feature set:
-
-- **All post types** — text/link (with a call-to-action button), photos, video
-  (with title), reels, photo & video stories, and 2–5 card link carousels.
-- **First comment** — added automatically after an immediate publish.
-- **Post management** — list a Page's published or scheduled posts and
-  batch-delete them (`/profiles/:id/provider-posts`).
-- **TikTok** — OAuth v2 connect; publish videos via the official Content Posting
-  API (init → upload → poll). No native scheduling (worker-delayed). Needs an
-  approved TikTok app; unaudited apps post `SELF_ONLY`.
-- **Analytics** — pull engagement metrics from the official insights APIs
-  (Facebook post, Instagram media, YouTube video) into per-post snapshots, shown
-  as totals + a table (`/workspaces/:ws/analytics`). Plan-gated; no fabricated
-  numbers.
-- **Admin dashboard** — platform-operator view (`/admin`, gated by
-  `isPlatformAdmin` or `ADMIN_EMAILS`): fleet totals, revenue, publishing-queue
-  health, and user/workspace tables.
-- **Team** — invite members by email (signed token), accept flow, role
-  management, workspace switcher; seats capped by plan.
-- **Auth hardening** — email verification, forgot/reset password (reset revokes
-  all sessions, no user enumeration), and TOTP two-factor with **one-time backup
-  codes** (RFC 6238; secret + code hashes stored). Email uses a transport-less
-  MailService by default (logs instead of sending) — wire a provider for
-  production.
-- **Billing** — Stripe, **PayPal**, and **ABA PayWay** behind one checkout
-  endpoint (`?gateway=`); each inert until its keys are set.
-- **YouTube** — Google OAuth connect; upload videos via the Data API v3
-  (resumable), with native scheduling (`status.publishAt`). Needs a Google OAuth
-  app with the `youtube.upload` scope (`/social/.../youtube/connect`).
-- **Content calendar** — month/week/day views over posts and scheduled jobs;
-  reschedule or cancel a post that has not yet been dispatched to a provider
-  (`/workspaces/:ws/calendar`).
-- **Reconciliation (admin)** — list, inspect and re-check jobs parked in
-  `NEEDS_RECONCILIATION`; recovery never invents a media id or re-publishes.
-- **Auto-reply** — keyword rules per Page; the worker polls recent comments and
-  replies once each (HandledComment dedupes so no comment is answered twice),
-  with an optional author mention and delay.
-- **Billing (Stripe)** — Checkout, Billing Portal, and a signature-verified
-  webhook that syncs subscriptions, payments and entitlements. Set
-  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_<PLAN>`, and
-  point a webhook at `POST /v1/billing/webhook/stripe`.
-
-### Still to build
-
-Instagram / TikTok / YouTube adapters; PayPal and ABA PayWay providers; email
-verification + 2FA + password reset (token model is in place); analytics; media
-re-validation and virus scanning; and the deployment hardening under
-**Production notes** above. This is a development foundation, not yet a
-production-ready SaaS. Each platform needs its own approved developer app, and
-Stripe only moves money once real keys and a live webhook are configured;
-complete Meta App Review before non-role users can publish.
+## Files
+- `public/` pages, styling and JavaScript; `app/` the code behind them; `app/admin/` the admin screens
+- `cron/` timer job, updater, admin command; `sql/` database tables
+- Font: Kantumruy Pro (SIL Open Font License). QR codes: qrcode-generator (MIT).

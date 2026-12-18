@@ -1,0 +1,2 @@
+<h1>Activity</h1><p class="muted">What admins changed, newest first.</p>
+<section class="panel"><?php $list = rows('SELECT l.*, u.email FROM admin_log l LEFT JOIN users u ON u.id=l.admin_id ORDER BY l.id DESC LIMIT 200'); if (!$list): ?><p class="muted">Nothing yet.</p><?php else: ?><ul class="list"><?php foreach ($list as $l): ?><li><div class="grow"><span><?= e($l['what']) ?></span><small><?= e($l['email'] ?? 'Deleted admin') ?></small></div><small><?= when($l['created_at']) ?></small></li><?php endforeach ?></ul><?php endif ?></section>

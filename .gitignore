@@ -1,11 +1,9 @@
-node_modules
-.pnpm-store
-.next
-dist
-coverage
+# Your settings and secrets: never commit these
+config.php
 .env
-.env.*
-!.env.example
-.DS_Store
+# Files people upload and the site's cache
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/pagepics/
 *.log
-apps/api/prisma/*.db
+.DS_Store

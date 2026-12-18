@@ -1,0 +1,1586 @@
+# English, a tab, then everyday Khmer. {n} is a number, {x} is any text. Use {1}, {2} when the order changes.
+# Menu and frame
+Dashboard	Dashboard
+Calendar	ប្រតិទិន
+History	ប្រវត្តិផុស
+New	ផុសថ្មី
+Replies	Auto Reply
+Live	Live
+Images	រូបភាព
+Pages	ផេក
+Clean up	សម្អាតផុស
+Billing	បង់ប្រាក់
+Admin	Admin
+More	ផ្សេងៗ
+Search your posts	ស្វែងរកផុសរបស់អ្នក
+Skip to content	រំលងទៅខ្លឹមសារ
+My account	គណនីរបស់ខ្ញុំ
+Your account	គណនីរបស់អ្នក
+Billing and invoices	ការបង់ប្រាក់ និង Invoice
+Help on Telegram	ជំនួយតាម Telegram
+Log out	Logout
+Main	ម៉ឺនុយ
+Some posts failed	មានផុសខ្លះមិនបានជោគជ័យ
+Failed posts	ផុសដែលមិនជោគជ័យ
+Switch between light and dark	ប្តូរពណ៌ភ្លឺ ឬងងឹត
+Language	ភាសា
+{x}, {n} posts left today	{x} នៅសល់ {n} ផុសថ្ងៃនេះ
+The site is closed for everyone except admins.	វេបសាយកំពុងបិទ មានតែ Admin ទេដែលចូលបាន។
+# Common words
+Save	រក្សាទុក
+Cancel	បោះបង់
+Delete	លុប
+Edit	កែ
+Remove	ដកចេញ
+Close	បិទ
+Copy	Copy
+Copied	បាន Copy
+Open	បើក
+View	មើល
+Find	ស្វែងរក
+Retry	សាកម្តងទៀត
+Stop	ឈប់
+Stopping	កំពុងឈប់
+Next	បន្ទាប់
+Previous page	ទំព័រមុន
+Next page	ទំព័របន្ទាប់
+Show more	បង្ហាញបន្ថែម
+See all	មើលទាំងអស់
+Yes	បាទ/ចាស
+Go back	ត្រឡប់ក្រោយ
+Optional	មិនចាំបាច់
+Optional.	មិនចាំបាច់។
+None	គ្មាន
+All	ទាំងអស់
+Never	មិនដែល
+Now	ឥឡូវ
+Later	ពេលក្រោយ
+Today	ថ្ងៃនេះ
+Just now	អម្បាញ់មិញ
+Loading	កំពុងផ្ទុក
+Name	ឈ្មោះ
+Email	អ៊ីមែល
+Password	Password
+Status	ស្ថានភាព
+Date	កាលបរិច្ឆេទ
+Time	ពេលវេលា
+Day	ថ្ងៃ
+Week	សប្តាហ៍
+Amount	ចំនួនទឹកប្រាក់
+Method	វិធីបង់
+Order	Order
+Note	កំណត់ចំណាំ
+Code	កូដ
+Title	ចំណងជើង
+Text	អក្សរ
+Caption	ពិពណ៌នា
+Post	ផុស
+Posts	ផុស
+Page	ផេក
+Plan	Plan
+Plans	Plan
+Profile	ប្រវត្តិរូប
+Avatar	រូបតំណាង
+Automatic	Auto
+Dark	ងងឹត
+Light	ភ្លឺ
+On	បើក
+Turn off	បិទ
+Hidden	លាក់
+Paid	បានបង់
+Free	ឥតគិតថ្លៃ
+forever	រហូត
+a month	ក្នុងមួយខែ
+Print	បោះពុម្ព
+Download	Download
+Download as CSV	Download ជា CSV
+Preview	មើលជាមុន
+Contact	ទំនាក់ទំនង
+Privacy	ឯកជនភាព
+OK	ល្អ
+To do	ត្រូវធ្វើ
+Chart: {n} in all	ក្រាប៖ សរុប {n}
+{x}: {n} in all	{x}៖ សរុប {n}
+# Post formats
+Status or link	ស្ទាតុស ឬ Link
+Photos	រូបថត
+Video	វីដេអូ
+Reel	Reel
+Reels	Reels
+Story	Story
+Stories	Stories
+Photo cards	កាតរូបថត
+Video + photo cards	កាតវីដេអូ + រូបថត
+Photo with button	រូបថតមាន Button
+Video with button	វីដេអូមាន Button
+Full-screen page	ទំព័រពេញអេក្រង់
+Format	ទម្រង់
+# Function names and states
+Scheduling	Schedule ផុស
+Delete posts	លុបផុស
+Auto-reply	Auto Reply Auto
+Image library	បណ្ណាល័យរូបភាព
+Photo and video Studio	កែរូប និងវីដេអូ
+Add from links	បញ្ចូលពី Link
+Recent files	ឯកសារថ្មីៗ
+Saved presets	ពាក្យដែលបានរក្សាទុក
+Comment stickers	ស្ទីគ័រក្នុង Comment
+Several posts at once	ផុសច្រើនក្នុងពេលតែមួយ
+Coming soon	ឆាប់ៗនេះ
+In maintenance	កំពុងជួសជុល
+In development	កំពុងអភិវឌ្ឍ
+{x} is coming soon.	{x} នឹងមកដល់ឆាប់ៗនេះ។
+{x} is in maintenance. Please try again later.	{x} កំពុងជួសជុល។ សូមសាកម្តងទៀតពេលក្រោយ។
+{x} is still in development.	{x} កំពុងរៀបចំនៅឡើយ។
+This function isn’t available.	មុខងារនេះមិនអាចប្រើបានទេ។
+{x}: On	{x}៖ បើក
+{x}: Coming soon	{x}៖ ឆាប់ៗនេះ
+{x}: In development	{x}៖ កំពុងអភិវឌ្ឍ
+Message for {x}	សារសម្រាប់ {x}
+Back to the dashboard	ត្រឡប់ទៅ Dashboard
+Write another kind of post	សរសេរផុសប្រភេទផ្សេង
+Upgrade	ដំឡើង Plan
+# Home page
+Write on the post. Send it everywhere.	សរសេរម្តង ផុសទៅគ្រប់ផេក។
+Type straight onto your Facebook post, drop in a photo or video, and pick from the formats that fit. Then send it to all your Pages, now or later.	សរសេរផុស ដាក់រូប ឬវីដេអូ ហើយជ្រើសទម្រង់ដែលសមស្រប។ រួចផុសទៅផេកទាំងអស់របស់អ្នក ភ្លាមៗ ឬ Schedule ក្រោយ។
+Create a free account	បង្កើតគណនីឥតគិតថ្លៃ
+Start	ចាប់ផ្តើម
+Log in	Login
+Open the dashboard	បើក Dashboard
+Send to	ផុសទៅ
+Send as	ផុសជា
+3 Pages, one tap	៣ ផេក ចុចតែម្តង
+Tonight 8:00 PM, 5 min apart	យប់នេះម៉ោង ៨:០០ ឃ្លាតគ្នា ៥ នាទី
+Example posts: a status, a sad song video and a comedy Reel, sent to several Pages	ឧទាហរណ៍ផុស៖ ស្ថានភាព វីដេអូចម្រៀងសេដ និង Reel កំប្លែង ផុសទៅផេកច្រើន
+Tell us what you have. We show what fits.	ប្រាប់យើងថាអ្នកមានអ្វី យើងបង្ហាញទម្រង់ដែលសម។
+What you have	អ្វីដែលអ្នកមាន
+Just words	មានតែអក្សរ
+One photo	រូបមួយ
+Several photos	រូបច្រើន
+A video	វីដេអូមួយ
+A video and a photo	វីដេអូ និងរូបមួយ
+A message, or a link with its preview	សារ ឬ Link ដែលមានរូបបង្ហាញ
+One picture or an album	រូបមួយ ឬអាល់ប៊ុម
+A picture people can tap to your site	រូបដែលអ្នកមើលអាចចុចទៅវេបសាយ
+Upright, at the top of Facebook for a day	បញ្ឈរ នៅខាងលើ Facebook រយៈពេលមួយថ្ងៃ
+Opens full screen inside Facebook	បើកពេញអេក្រង់ក្នុង Facebook
+Cards to swipe, each with its own link	កាតអូសមើល ម្នាក់មួយ Link
+Plays in the feed	ចាក់ក្នុង News Feed
+Short and upright, 3 to 90 seconds	វីដេអូខ្លីបញ្ឈរ ៣ ដល់ ៩០ វិនាទី
+A video people can tap to your site	វីដេអូដែលអ្នកមើលអាចចុចទៅវេបសាយ
+Swipe from the video to the picture	អូសពីវីដេអូទៅរូបភាព
+After you press send	ពេលអ្នកចុចផុស
+See the week	មើលមួយសប្តាហ៍
+Waiting posts sit on a calendar. Change the words or the time until the minute they go out.	ផុសដែលរង់ចាំបង្ហាញលើប្រតិទិន។ អាចកែអក្សរ ឬម៉ោង រហូតដល់មុនពេលផុស។
+Answer by itself	ឆ្លើយដោយខ្លួនឯង
+Set a reply for words like “song name” or “part 2”, with a sticker if you like.	កំណត់ចម្លើយសម្រាប់ពាក្យដូចជា “ឈ្មោះបទ” ឬ “ភាគ ២” អាចភ្ជាប់ស្ទីគ័របាន។
+Go live without a camera	Live ដោយមិនប្រើកាមេរ៉ា
+Play a finished video as a live stream, for hours.	ចាក់វីដេអូដែលមានស្រាប់ជា Live បានច្រើនម៉ោង។
+Clean up old posts	សម្អាតផុសចាស់ៗ
+Find old posts and Reels on any Page and remove them together.	រកផុស និង Reels ចាស់ៗលើផេក ហើយលុបព្រមគ្នា។
+Plans for every size	Plan សម្រាប់គ្រប់គ្នា
+Good to know	គួរដឹង
+Do you need my Facebook password?	តើត្រូវការ Password Facebook របស់ខ្ញុំទេ?
+No. You log in on Facebook and choose which Pages to allow.	ទេ។ អ្នកចូល Facebook ដោយខ្លួនឯង ហើយជ្រើសផេកដែលអនុញ្ញាត។
+Can I post to many Pages at the same time?	តើអាចផុសទៅផេកច្រើនក្នុងពេលតែមួយបានទេ?
+Yes. Choose any number of your Pages for each post, and add minutes between them if you like.	បាន។ ជ្រើសផេកប៉ុន្មានក៏បាន ហើយអាចដាក់ចន្លោះនាទីរវាងផេកនីមួយៗ។
+How do I pay?	តើបង់ប្រាក់យ៉ាងដូចម្តេច?
+Choose a plan and pay with the methods shown at checkout. Your plan starts when the payment is confirmed.	ជ្រើស Plan ហើយបង់តាមវិធីដែលបង្ហាញ។ Plan ចាប់ផ្តើមភ្លាមពេលបង់ប្រាក់រួច។
+Can I disconnect my Pages?	តើអាចផ្តាច់ផេករបស់ខ្ញុំបានទេ?
+Yes, at any time. Their saved access is deleted.	បាន គ្រប់ពេល។ Permission ដែលបានរក្សាទុកនឹងត្រូវលុប។
+Write a post once and send it to all your Facebook Pages.	សរសេរផុសម្តង ហើយផុសទៅផេក Facebook ទាំងអស់។
+# Plans
+Choose your plan	ជ្រើស Plan
+Pick how long, then a plan. Longer is cheaper.	ជ្រើសរយៈពេល រួចជ្រើស Plan។ យូរជាង ថោកជាង។
+Discount code	កូដបញ្ចុះតម្លៃ
+How long	រយៈពេល
+{n} month	{n} ខែ
+{n} months	{n} ខែ
+Most popular	ពេញនិយមបំផុត
+Your plan	Plan របស់អ្នក
+No card needed	មិនត្រូវការកាត
+Paid monthly	បង់ប្រចាំខែ
+{x} for {n} months, save {x}	{1} សម្រាប់ {2} ខែ សន្សំ {3}
+{x} for {n} months	{1} សម្រាប់ {2} ខែ
+{n} post a day	{n} ផុសក្នុងមួយថ្ងៃ
+{n} posts a day	{n} ផុសក្នុងមួយថ្ងៃ
+{n} Facebook account, all their Pages	គណនី Facebook {n} និងផេកទាំងអស់
+{n} Facebook accounts, all their Pages	គណនី Facebook {n} និងផេកទាំងអស់
+Photo posts	ផុសរូបថត
+Photo posts, up to {n} photos	ផុសរូបថត រហូតដល់ {n} រូប
+Photo posts, up to {n} photo	ផុសរូបថត រហូតដល់ {n} រូប
+Video posts	ផុសវីដេអូ
+Cards and button posts	កាត និងផុសមាន Button
+Schedule for later	Schedule ផុស
+Auto-replies	Auto Reply Auto
+{n} auto-reply rule	ច្បាប់ Auto Reply {n}
+{n} auto-reply rules	ច្បាប់ Auto Reply {n}
+Live streaming	ផ្សាយ Live
+Choose {x}	ជ្រើស {x}
+Start free	ចាប់ផ្តើមឥតគិតថ្លៃ
+Add more time	បន្ថែមរយៈពេល
+Plans and prices	Plan និងតម្លៃ
+You have a personal discount of {n}%. It’s already taken off below.	អ្នកមានការបញ្ចុះតម្លៃផ្ទាល់ខ្លួន {n}%។ បានដកចេញរួចខាងក្រោម។
+Unfinished order	Order មិនទាន់រួច
+Payment being checked	កំពុងពិនិត្យការបង់ប្រាក់
+Continue to payment	បន្តទៅបង់ប្រាក់
+See order	មើល Order
+# Dashboard
+Hello {x}	សួស្តី {x}
+Welcome back!	សូមស្វាគមន៍ការត្រឡប់មកវិញ!
+All Pages	ផេកទាំងអស់
+Last 7 days	៧ ថ្ងៃចុងក្រោយ
+Last 30 days	៣០ ថ្ងៃចុងក្រោយ
+Last 90 days	៩០ ថ្ងៃចុងក្រោយ
+Posts sent	ផុសបានផុស
+Engagement	អន្តរកម្ម
+Scheduled	Schedule រួច
+Next {x}	បន្ទាប់ {x}
+Nothing waiting	គ្មានផុសរង់ចាំ
+Delivered	ផុសបានជោគជ័យ
+Sent without a problem	ផុសបានដោយគ្មានបញ្ហា
+Top format	ទម្រង់ពេញនិយម
+Active Pages	ផេកសកម្ម
+Got a post in this time	មានផុសក្នុងរយៈពេលនេះ
+Used today	ប្រើថ្ងៃនេះ
+{x} plan	Plan {x}
+{n} of {n}	{1} ក្នុងចំណោម {2}
+Reactions	ប្រតិកម្ម
+Comments	Comment
+Shares	ចែករំលែក
+For each post	ក្នុងមួយផុស
+Posts by weekday	ផុសតាមថ្ងៃ
+Sent	បានផុស
+Failed	មិនជោគជ័យ
+Best time to post	ម៉ោងល្អសម្រាប់ផុស
+Average engagement for each post, in your local time.	អន្តរកម្មមធ្យមក្នុងមួយផុស តាមម៉ោងរបស់អ្នក។
+Best so far:	ល្អបំផុតរហូតមកដល់ពេលនេះ៖
+Engagement by day	អន្តរកម្មតាមថ្ងៃ
+By Page	តាមផេក
+Top posts	ផុសល្អបំផុត
+By format	តាមទម្រង់
+See the numbers as a table	មើលលេខជាតារាង
+Coming up	នឹងផុសឆាប់ៗ
+Open calendar	បើកប្រតិទិន
+Nothing is waiting.	គ្មានផុសរង់ចាំទេ។
+Needs attention	ត្រូវពិនិត្យ
+All good. Nothing failed in the last two weeks.	ល្អទាំងអស់។ គ្មានផុសណាបរាជ័យក្នុងពីរសប្តាហ៍ចុងក្រោយទេ។
+Up {n}% from the {n} days before	កើន {1}% ធៀបនឹង {2} ថ្ងៃមុន
+Down {n}% from the {n} days before	ថយ {1}% ធៀបនឹង {2} ថ្ងៃមុន
+Same as the {n} days before	ដូច {n} ថ្ងៃមុន
+None in the {n} days before	គ្មានក្នុង {n} ថ្ងៃមុន
+{n} failed	{n} មិនជោគជ័យ
+Nothing failed	គ្មានអ្វីបរាជ័យ
+No posts yet	មិនទាន់មានផុស
+{n} for each post	{n} ក្នុងមួយផុស
+{n} post	{n} ផុស
+{n} posts	{n} ផុស
+{n} posts, {n} each	{1} ផុស ម្នាក់ៗ {2}
+No posts in this time.	គ្មានផុសក្នុងរយៈពេលនេះ។
+No reactions yet. Numbers from Facebook arrive within an hour or so of posting.	មិនទាន់មានប្រតិកម្ម។ លេខពី Facebook នឹងមកប្រហែលមួយម៉ោងក្រោយផុស។
+This fills in once your posts have reactions or comments.	នឹងបង្ហាញពេលផុសរបស់អ្នកមានប្រតិកម្ម ឬ Comment។
+No posts	គ្មានផុស
+Week	សប្តាហ៍
+Posted {x}	ផុស {x}
+Welcome, {x}	សូមស្វាគមន៍ {x}
+Connect Facebook, and your Pages are ready to post to. It takes about a minute.	ភ្ជាប់ Facebook ហើយផេករបស់អ្នករួចរាល់សម្រាប់ផុស។ ចំណាយពេលប្រហែលមួយនាទី។
+Connect Facebook	ភ្ជាប់ Facebook
+You have an invoice of {x} to pay.	អ្នកមាន Invoice {x} ត្រូវបង់។
+See it and pay	មើល និងបង់
+Post	ផុស
+# New post
+New post	ផុសថ្មី
+Write once, send it to all your Pages.	សរសេរម្តង ផុសទៅផេកទាំងអស់។
+Choose a format	ជ្រើសទម្រង់
+Not sure? Add your files, and the best one is picked for you.	មិនច្បាស់? ដាក់ឯកសារសិន ហើយប្រព័ន្ធនឹងជ្រើសទម្រង់ល្អបំផុតឲ្យ។
+Write your post	សរសេរផុស
+What do you want to say?	ចង់និយាយអ្វី?
+Post text	អក្សរផុស
+Add photos or a video	ដាក់រូប ឬវីដេអូ
+Add more	ដាក់បន្ថែម
+Tap to choose, or drop them here. JPG, PNG or MP4.	ចុចដើម្បីជ្រើស ឬទាញមកដាក់ទីនេះ។ JPG, PNG ឬ MP4។
+Recent	ថ្មីៗ
+Add from links	បញ្ចូលពី Link
+Make each photo its own post	រូបនីមួយៗជាផុសមួយ
+Link and button	Link និង Button
+Website link	Link វេបសាយ
+Each Page’s own link	Link ផេករបស់ខ្លួន
+Opens the Page it is posted on	បើកទៅផេកដែលបានផុស
+Button	Button
+Headline	ចំណងជើង
+Short and clear	ខ្លី និងច្បាស់
+Text inside the full-screen page	អក្សរក្នុងទំព័រពេញអេក្រង់
+Choose Pages	ជ្រើសផេក
+Find a Page	ស្វែងរកផេក
+Select all	ជ្រើសទាំងអស់
+Clear all	ដកទាំងអស់
+{n} chosen	បានជ្រើស {n}
+First comment	Comment ដំបូង
+Added under the post right after it goes out	ដាក់នៅក្រោមផុសភ្លាមពេលផុសរួច
+Add a sticker	ដាក់ស្ទីគ័រ
+Change sticker	ប្តូរស្ទីគ័រ
+Remove sticker	ដកស្ទីគ័រ
+Sticker	ស្ទីគ័រ
+Saved comments	Comment ដែលបានរក្សាទុក
+Saved buttons	Button ដែលបានរក្សាទុក
+Saved headlines	ចំណងជើងដែលបានរក្សាទុក
+Saved links	Link ដែលបានរក្សាទុក
+None saved yet	មិនទាន់មានរក្សាទុក
+Choose one	ជ្រើសមួយ
+Save as preset	រក្សាទុកសម្រាប់ប្រើលើកក្រោយ
+Delete preset	លុបចេញ
+Using a name you already have replaces that preset.	ប្រើឈ្មោះដែលមានរួច នឹងជំនួសរបស់ចាស់។
+Give the preset a name.	សូមដាក់ឈ្មោះ។
+When	ពេលផុស
+Date and time, your local time	ថ្ងៃ និងម៉ោង តាមម៉ោងរបស់អ្នក
+Between Pages	ចន្លោះផេក
+Between posts	ចន្លោះផុស
+No wait	មិនរង់ចាំ
+{n} minute	{n} នាទី
+{n} minutes	{n} នាទី
+{n} hour	{n} ម៉ោង
+{n} hours	{n} ម៉ោង
+{n} day	{n} ថ្ងៃ
+Custom	កំណត់ខ្លួនឯង
+Minutes	នាទី
+Send now	ផុសឥឡូវ
+Schedule	Schedule
+Send to {n} Pages	ផុសទៅ {n} ផេក
+Publish {n} posts	ផុស {n} ផុស
+Schedule {n} posts	Schedule {n} ផុស
+Saving	កំពុងរក្សាទុក
+Uploading	កំពុងបញ្ចូល
+Adding files	កំពុងដាក់ឯកសារ
+Add another post	បន្ថែមផុសមួយទៀត
+{n} posts left today. Each Page counts as one.	នៅសល់ {n} ផុសថ្ងៃនេះ។ ផេកនីមួយៗរាប់មួយ។
+This plan sends right away.	Plan នេះផុសភ្លាមៗ។
+Upgrade to schedule	ដំឡើង Plan ដើម្បី Schedule
+{x} Posts go out right away.	{x} ផុសនឹងចេញភ្លាមៗ។
+Ready to send	រួចរាល់សម្រាប់ផុស
+Remove all	ដកទាំងអស់
+Post {n}, {x}	ផុសទី {1}, {2}
+{n} files	{n} ឯកសារ
+{n} posts, one for each photo	{n} ផុស មួយរូបមួយផុស
+Sticker comment	Comment ស្ទីគ័រ
+Choose your Pages	ជ្រើសផេករបស់អ្នក
+Your words show here as you write.	អក្សររបស់អ្នកនឹងបង្ហាញនៅទីនេះ។
+Your headline	ចំណងជើងរបស់អ្នក
+{x} and {n} more	{1} និង {2} ទៀត
+Like	ចូលចិត្ត
+Comment	Comment
+Share	ចែករំលែក
+Card {n}	កាតទី {n}
+Card headline	ចំណងជើងកាត
+Card link	Link កាត
+Same as the post	ដូចផុស
+Ready	រួចរាល់
+Edited	បានកែ
+Editing the video	កំពុងកែវីដេអូ
+Thumbnail	រូបតំណាងវីដេអូ
+Thumbnail from the video	យករូបពីវីដេអូ
+Or use a picture	ឬប្រើរូបផ្សេង
+Choose from image library	ជ្រើសពីបណ្ណាល័យរូប
+Image library	បណ្ណាល័យរូប
+Publishing	កំពុងផុស
+Published	បានផុស
+Waiting	រង់ចាំ
+In progress	កំពុងដំណើរការ
+Not confirmed	មិនទាន់បញ្ជាក់
+No answer yet. Check the Posts page in a few minutes.	មិនទាន់មានចម្លើយ។ ពិនិត្យទំព័រប្រវត្តិផុសក្នុងពីរបីនាទីទៀត។
+Check Posts page	ពិនិត្យប្រវត្តិផុស
+Published {n} of {n}	បានផុស {1} ក្នុងចំណោម {2}
+{n} scheduled	Schedule {n}
+Create another	ផុសមួយទៀត
+See all posts	មើលផុសទាំងអស់
+The other posts weren’t created: {x}	ផុសផ្សេងទៀតមិនត្រូវបានបង្កើត៖ {x}
+Post {n}: {x}	ផុសទី {1}៖ {2}
+Choose at least one Page.	សូមជ្រើសផេកយ៉ាងហោចណាស់មួយ។
+Choose a date and time.	សូមជ្រើសថ្ងៃ និងម៉ោង។
+Choose a time in the future.	សូមជ្រើសពេលខាងមុខ។
+You can schedule up to 90 days ahead.	អាច Schedule បានរហូតដល់ ៩០ ថ្ងៃខាងមុខ។
+You have {n} posts left today, and this needs {n}.	ថ្ងៃនេះអ្នកនៅសល់ {1} ផុស តែការនេះត្រូវការ {2}។
+You have {n} posts left today, and this needs {n}. Each Page counts as one.	ថ្ងៃនេះអ្នកនៅសល់ {1} ផុស តែការនេះត្រូវការ {2}។ ផេកនីមួយៗរាប់មួយ។
+Write some text or add a link.	សូមសរសេរអក្សរ ឬដាក់ Link។
+Write this post first, then add another.	សូមសរសេរផុសនេះសិន រួចបន្ថែមមួយទៀត។
+You can prepare 50 posts at a time.	អាចរៀបចំបាន ៥០ ផុសក្នុងពេលតែមួយ។
+Changed to {x}, which holds what you added.	បានប្តូរទៅ {x} ដែលដាក់អ្វីដែលអ្នកបានបន្ថែមបាន។
+{x} can’t hold what you added. Remove the files first.	{x} មិនអាចដាក់អ្វីដែលអ្នកបន្ថែមបានទេ។ សូមដកឯកសារចេញសិន។
+{x} can’t hold what you added. Remove the video first.	{x} មិនអាចដាក់អ្វីដែលអ្នកបន្ថែមបានទេ។ សូមដកវីដេអូចេញសិន។
+{x} can’t hold what you added. Remove some files first.	{x} មិនអាចដាក់អ្វីដែលអ្នកបន្ថែមបានទេ។ សូមដកឯកសារខ្លះចេញសិន។
+{x} has no link of its own. Put the link in your text, or choose a format with a button.	{x} មិនមាន Link ផ្ទាល់ខ្លួនទេ។ ដាក់ Link ក្នុងអក្សរ ឬជ្រើសទម្រង់ដែលមាន Button។
+This format holds {n} files.	ទម្រង់នេះដាក់បាន {n} ឯកសារ។
+This post can’t take a photo as well. Add another post for it.	ផុសនេះមិនអាចដាក់រូបបន្ថែមទៀតទេ។ សូមបន្ថែមផុសមួយទៀត។
+This post can’t take a video as well. Add another post for it.	ផុសនេះមិនអាចដាក់វីដេអូបន្ថែមទៀតទេ។ សូមបន្ថែមផុសមួយទៀត។
+{x}: use a JPG or PNG photo, or an MP4 video.	{x}៖ សូមប្រើរូប JPG ឬ PNG ឬវីដេអូ MP4។
+{x} is larger than {n} MB.	{1} ធំជាង {2} MB។
+Reels must be 3 to 90 seconds long.	Reel ត្រូវមានរយៈពេល ៣ ដល់ ៩០ វិនាទី។
+Video Stories must be 3 to 60 seconds long.	Story វីដេអូត្រូវមានរយៈពេល ៣ ដល់ ៦០ វិនាទី។
+Reels must be vertical 9:16 and at least 540 x 960. This one is {x}.	Reel ត្រូវជាវីដេអូបញ្ឈរ 9:16 យ៉ាងតិច 540 x 960។ វីដេអូនេះ {x}។
+{x} Click Edit to cut or crop it.	{x} ចុច កែ ដើម្បីកាត់។
+That picture couldn’t be opened. Use a JPG or PNG.	មិនអាចបើករូបនេះបានទេ។ សូមប្រើ JPG ឬ PNG។
+Add the website link this post opens.	សូមដាក់ Link វេបសាយដែលផុសនេះបើកទៅ។
+The link must be a full address that starts with https://	Link ត្រូវចាប់ផ្តើមដោយ https://
+The link must start with https://	Link ត្រូវចាប់ផ្តើមដោយ https://
+Links must start with https://	Link ត្រូវចាប់ផ្តើមដោយ https://
+Card {n}: the link must be a full address that starts with https://	កាតទី {n}៖ Link ត្រូវចាប់ផ្តើមដោយ https://
+A file didn’t finish uploading. Add it again.	ឯកសារមួយបញ្ចូលមិនទាន់ចប់។ សូមដាក់ម្តងទៀត។
+The upload was interrupted. Add the file again.	ការបញ្ចូលត្រូវបានរំខាន។ សូមដាក់ឯកសារម្តងទៀត។
+The server didn’t answer. Check your connection and try again.	Server មិនឆ្លើយតប។ ពិនិត្យអ៊ីនធឺណិត ហើយសាកម្តងទៀត។
+Reload the page and try again.	សូមផ្ទុកទំព័រឡើងវិញ ហើយសាកម្តងទៀត។
+Choose a post type.	សូមជ្រើសប្រភេទផុស។
+One of the Pages is no longer connected. Reload and choose again.	ផេកមួយលែងភ្ជាប់ហើយ។ សូមផ្ទុកឡើងវិញ ហើយជ្រើសម្តងទៀត។
+This post type needs an ad account. Choose one on the Facebook accounts page.	ប្រភេទផុសនេះត្រូវការគណនីផ្សាយពាណិជ្ជកម្ម។ ជ្រើសនៅទំព័រគណនី Facebook។
+{x} needs an ad account for this post type. Choose one on the Facebook accounts page.	{x} ត្រូវការគណនីផ្សាយពាណិជ្ជកម្មសម្រាប់ប្រភេទផុសនេះ។ ជ្រើសនៅទំព័រគណនី Facebook។
+Your plan doesn’t include scheduling. Upgrade to use it.	Plan របស់អ្នកមិនមានការ Schedule ទេ។ ដំឡើង Plan ដើម្បីប្រើ។
+Your plan doesn’t include photo or video posts. Upgrade to use them.	Plan របស់អ្នកមិនមានផុសរូប ឬវីដេអូទេ។ ដំឡើង Plan ដើម្បីប្រើ។
+Your plan doesn’t include this post type ({x}). Upgrade to use it.	Plan របស់អ្នកមិនមានប្រភេទផុសនេះ ({x})។ ដំឡើង Plan ដើម្បីប្រើ។
+Too many unused uploads. Wait a day for them to clear, or finish a post first.	មានឯកសារមិនទាន់ប្រើច្រើនពេក។ រង់ចាំមួយថ្ងៃ ឬផុសឲ្យរួចសិន។
+Add from links	បញ្ចូលពី Link
+Links, one on each line	Link មួយជួរមួយ
+Use links to the file itself (.mp4, .mov, .webm, .jpg, .png), or public Dropbox and Google Drive links. Only use videos and photos you own or may share.	ប្រើ Link ទៅឯកសារផ្ទាល់ (.mp4, .mov, .webm, .jpg, .png) ឬ Link Dropbox និង Google Drive សាធារណៈ។ ប្រើតែវីដេអូ និងរូបដែលអ្នកមាន Permission។
+Add	ដាក់
+Adding {n} of {n}	កំពុងដាក់ {1} ក្នុងចំណោម {2}
+Add {n} files	ដាក់ {n} ឯកសារ
+Add 1 file	ដាក់ ១ ឯកសារ
+Recent files	ឯកសារថ្មីៗ
+Choose one or more. When a post is full, the next file starts a new post.	ជ្រើសមួយ ឬច្រើន។ ពេលផុសពេញ ឯកសារបន្ទាប់នឹងចាប់ផ្តើមផុសថ្មី។
+Nothing here yet. Files you add show up here for about 7 days.	មិនទាន់មានទេ។ ឯកសារដែលអ្នកដាក់នឹងនៅទីនេះប្រហែល ៧ ថ្ងៃ។
+Images you add on the Image library page also show here.	រូបដែលដាក់ក្នុងបណ្ណាល័យរូបក៏បង្ហាញនៅទីនេះដែរ។
+No images yet. Add some on the Image library page.	មិនទាន់មានរូប។ ដាក់នៅទំព័របណ្ណាល័យរូប។
+# Studio
+Photo Studio	កែរូបថត
+Video Studio	កែវីដេអូ
+Square 1:1	ការ៉េ 1:1
+Tall 4:5	បញ្ឈរ 4:5
+Vertical 9:16	បញ្ឈរ 9:16
+Wide 16:9	ផ្តេក 16:9
+Play the cut	ចាក់ផ្នែកដែលកាត់
+Color strength	កម្រិតពណ៌
+Left to right	ពីឆ្វេងទៅស្តាំ
+Top to bottom	ពីលើចុះក្រោម
+Save changes	រក្សាទុកការកែ
+The end must come after the start.	ចុងត្រូវនៅក្រោយដើម។
+Two videos are being edited already. Wait for one to finish.	កំពុងកែវីដេអូពីររួចហើយ។ រង់ចាំមួយចប់សិន។
+Video editing isn’t available on this hosting.	Hosting នេះមិនអាចកែវីដេអូបានទេ។
+The video couldn’t be edited. Try a different cut, or another file.	មិនអាចកែវីដេអូបានទេ។ សាកកាត់ផ្សេង ឬឯកសារផ្សេង។
+# Calendar and history
+Waiting posts	ផុសរង់ចាំ
+{n} posts waiting	{n} ផុសរង់ចាំ
+Choose all	ជ្រើសទាំងអស់
+Cancel chosen	បោះបង់ដែលបានជ្រើស
+Cancel the chosen posts?	បោះបង់ផុសដែលបានជ្រើស?
+Cancel this post to {x}?	បោះបង់ផុសនេះទៅ {x}?
+Choose post to {x}	ជ្រើសផុសទៅ {x}
+Change text or time	កែអក្សរ ឬម៉ោង
+Change all {n} Pages waiting for this post, and keep the time between them	កែផេកទាំង {n} ដែលរង់ចាំផុសនេះ ហើយរក្សាចន្លោះពេល
+Earlier month	ខែមុន
+Later month	ខែក្រោយ
+{n} more	{n} ទៀត
+1 more	១ ទៀត
+Choose at least one post.	សូមជ្រើសផុសយ៉ាងហោចណាស់មួយ។
+Post cancelled.	បានបោះបង់ផុស។
+Too late to cancel: it’s already publishing or finished.	យឺតពេលបោះបង់ហើយ៖ កំពុងផុស ឬផុសរួច។
+Too late to cancel: already publishing or finished.	យឺតពេលបោះបង់ហើយ៖ កំពុងផុស ឬផុសរួច។
+Too late to change: it’s already publishing or finished.	យឺតពេលកែហើយ៖ កំពុងផុស ឬផុសរួច។
+Post history	ប្រវត្តិផុស
+Create post	បង្កើតផុស
+Filter posts	ត្រងផុស
+Filter	ត្រង
+No posts yet.	មិនទាន់មានផុស។
+No posts here.	គ្មានផុសនៅទីនេះ។
+Nothing found for “{x}”.	រកមិនឃើញ “{x}” ទេ។
+Cancelled	បានបោះបង់
+Deleted	បានលុប
+Delete this post from {x} on Facebook? This can’t be undone.	លុបផុសនេះពី {x} លើ Facebook? មិនអាចយកមកវិញបានទេ។
+Deleted from {x}.	បានលុបពី {x}។
+Published to {x}.	បានផុសទៅ {x}។
+The first comment couldn’t be added.	មិនអាចដាក់ Comment ដំបូងបាន។
+First comment is waiting.	Comment ដំបូងកំពុងរង់ចាំ។
+Publishing stopped halfway. Check the Page before you retry.	ការផុសឈប់ពាក់កណ្តាលផ្លូវ។ ពិនិត្យផេកសិន មុនសាកម្តងទៀត។
+That Page is no longer connected, so this post can’t be retried.	ផេកនេះលែងភ្ជាប់ហើយ ដូច្នេះមិនអាចសាកផុសម្តងទៀតបានទេ។
+No text	គ្មានអក្សរ
+Save changes	រក្សាទុកការកែ
+Stop editing	ឈប់កែ
+# Clean up
+Find posts and Reels on your Pages, including old ones and ones you didn’t make here, then delete them together.	រកផុស និង Reels លើផេករបស់អ្នក ទាំងចាស់ៗ និងផុសដែលមិនបានធ្វើនៅទីនេះ ហើយលុបព្រមគ្នា។
+Show	បង្ហាញ
+Scheduled on Facebook	Schedule លើ Facebook
+Tap the posts you want to delete	ចុចលើផុសដែលចង់លុប
+{n} selected	បានជ្រើស {n}
+Delete {n}	លុប {n}
+Clear	ដកចេញ
+Delete 1 post?	លុប ១ ផុស?
+Delete {n} posts?	លុប {n} ផុស?
+They are removed from Facebook for good, with their comments and reactions. This can’t be undone.	ផុសទាំងនេះនឹងត្រូវលុបពី Facebook ជាអចិន្ត្រៃយ៍ ព្រមទាំង Comment និងប្រតិកម្ម។ មិនអាចយកមកវិញបានទេ។
+Delete from Facebook	លុបពី Facebook
+Deleting {n} of {n}	កំពុងលុប {1} ក្នុងចំណោម {2}
+{n} deleted	បានលុប {n}
+{n} deleted, {n} not deleted. The reason is shown beside each one.	បានលុប {1} មិនបានលុប {2}។ មូលហេតុបង្ហាញនៅក្បែរនីមួយៗ។
+Stopped.	បានឈប់។
+Nothing found.	រកមិនឃើញ។
+Your choices stay while you switch Pages. Photo and video posts may also keep a copy in the Page’s albums.	ការជ្រើសរបស់អ្នកនៅដដែលពេលប្តូរផេក។ ផុសរូប និងវីដេអូអាចនៅមានក្នុងអាល់ប៊ុមផេក។
+Connect a Facebook Page first.	សូមភ្ជាប់ផេក Facebook ជាមុនសិន។
+Choose one of your Pages.	សូមជ្រើសផេករបស់អ្នកមួយ។
+Choose what to show.	សូមជ្រើសអ្វីដែលចង់បង្ហាញ។
+# Replies
+Answers new comments on your Pages’ posts and Reels from the last 7 days, including ones you didn’t make here. Each comment gets one reply, usually within a few minutes.	Auto Reply ថ្មីលើផុស និង Reels ក្នុង ៧ ថ្ងៃចុងក្រោយ ទាំងផុសដែលមិនបានធ្វើនៅទីនេះ។ Comment នីមួយៗទទួលចម្លើយម្តង ជាធម្មតាក្នុងមួយពីរនាទី។
+Reply rules	ច្បាប់ឆ្លើយ
+Add a rule	បន្ថែមច្បាប់
+Edit rule	កែច្បាប់
+Add rule	បន្ថែមច្បាប់
+Save rule	រក្សាទុកច្បាប់
+Words to look for	ពាក្យដែលត្រូវរក
+Separate with commas. Leave empty to answer every comment.	បំបែកដោយក្បៀស។ ទុកទទេដើម្បីឆ្លើយគ្រប់ Comment។
+Reply	ចម្លើយ
+{name} becomes the person’s name. For several replies, put --- on its own line between them, and one is picked at random.	{name} នឹងក្លាយជាឈ្មោះអ្នកដែលបញ្ចេញ Comment។ បើចង់មានចម្លើយច្រើន ដាក់ --- មួយជួរដាច់ពីគេ ហើយប្រព័ន្ធនឹងជ្រើសមួយដោយចៃដន្យ។
+Every comment	គ្រប់ Comment
+Comment contains: {x}	Comment មានពាក្យ៖ {x}
+Delete this rule?	លុបច្បាប់នេះ?
+Latest replies	ចម្លើយចុងក្រោយ
+{n} of {n} rules used	ប្រើច្បាប់ {1} ក្នុងចំណោម {2}
+Rule added. It answers new comments from now on.	បានបន្ថែមច្បាប់។ វានឹង Auto Reply ថ្មីចាប់ពីពេលនេះ។
+Rule saved.	បានរក្សាទុកច្បាប់។
+Rule deleted.	បានលុបច្បាប់។
+Write the reply or choose a sticker.	សូមសរសេរចម្លើយ ឬជ្រើសស្ទីគ័រ។
+Your plan allows {n} rules. Delete one or upgrade.	Plan របស់អ្នកអនុញ្ញាត {n} ច្បាប់។ លុបមួយ ឬដំឡើង Plan។
+Any saved image can be a sticker.	រូបដែលបានរក្សាទុកណាមួយអាចធ្វើជាស្ទីគ័របាន។
+# Live
+Start a live stream	ចាប់ផ្តើម Live
+Stream for	រយៈពេល Live
+What to stream	ចាក់អ្វី
+A video file, played by the website	ឯកសារវីដេអូ ដែលវេបសាយចាក់ឲ្យ
+My camera or screen, with OBS	កាមេរ៉ា ឬអេក្រង់ខ្ញុំ តាម OBS
+A shorter video repeats until the time is up.	វីដេអូខ្លីនឹងចាក់ម្តងហើយម្តងទៀតរហូតដល់អស់ពេល។
+MP4, up to 500 MB. Use videos you own or may stream.	MP4 រហូតដល់ 500 MB។ ប្រើតែវីដេអូដែលអ្នកមាន Permission។
+Go live	ចាប់ផ្តើម Live
+Get stream key	យក Stream key
+Add a video	ដាក់វីដេអូ
+End stream	បញ្ចប់ Live
+Stream ended	Live បានបញ្ចប់
+Stream ended.	Live បានបញ្ចប់។
+Ended	បានបញ្ចប់
+Choose a Page and write a title.	សូមជ្រើសផេក និងសរសេរចំណងជើង។
+Your stream is ready. Put the server and key into OBS, then start streaming.	Live រួចរាល់។ ដាក់ Server និង Key ក្នុង OBS រួចចាប់ផ្តើម។
+Your video is starting on Facebook Live. It can take up to a minute to appear.	វីដេអូកំពុងចាប់ផ្តើម Live លើ Facebook។ អាចចំណាយពេលរហូតដល់មួយនាទី។
+End one of your open streams first. You can have 3 at a time.	សូមបញ្ចប់ Live មួយសិន។ អាចមាន ៣ ក្នុងពេលតែមួយ។
+Your plan doesn’t include live streaming. Upgrade to use it.	Plan របស់អ្នកមិនមាន Live ទេ។ ដំឡើង Plan ដើម្បីប្រើ។
+# Images
+Keep logos, product photos and thumbnails here, then pick them while you create a post.	ទុករូបឡូហ្គោ រូបតំណាង និងរូបផ្សេងៗនៅទីនេះ ហើយយកមកប្រើពេលបង្កើតផុស។
+Add images	ដាក់រូប
+JPG or PNG, up to 10 MB each	JPG ឬ PNG រហូតដល់ 10 MB ក្នុងមួយរូប
+No images yet.	មិនទាន់មានរូប។
+Image deleted.	បានលុបរូប។
+Added to your library.	បានដាក់ក្នុងបណ្ណាល័យ។
+Your library is full (500 images). Delete some first.	បណ្ណាល័យពេញហើយ (៥០០ រូប)។ លុបខ្លះសិន។
+This image is the sticker for a waiting comment or an auto-reply rule. Change that first.	រូបនេះកំពុងប្រើជាស្ទីគ័រ។ សូមប្តូរវាសិន។
+Choose an image.	សូមជ្រើសរូប។
+# Facebook accounts
+Facebook accounts	គណនី Facebook
+Connect an account, and its Pages are ready to post to.	ភ្ជាប់គណនី ហើយផេករបស់វារួចរាល់សម្រាប់ផុស។
+Accounts	គណនី
+Accounts used	គណនីបានប្រើ
+of {n}	ក្នុងចំណោម {n}
+Ready to post to	រួចរាល់សម្រាប់ផុស
+Connected	បានភ្ជាប់
+Ends {x}	ផុតកំណត់ {x}
+Refresh Pages	ធ្វើបច្ចុប្បន្នភាពផេក
+Disconnect	ផ្តាច់
+Disconnect {x}? Posts waiting for its Pages will be cancelled.	ផ្តាច់ {x}? ផុសដែលរង់ចាំសម្រាប់ផេករបស់វានឹងត្រូវបោះបង់។
+{n} Pages, updated {x}	{1} ផេក ធ្វើបច្ចុប្បន្នភាព {2}
+{n} Page, updated {x}	{1} ផេក ធ្វើបច្ចុប្បន្នភាព {2}
+{n} posts in 30 days	{n} ផុសក្នុង ៣០ ថ្ងៃ
+{n} post in 30 days	{n} ផុសក្នុង ៣០ ថ្ងៃ
+Open {x} on Facebook	បើក {x} លើ Facebook
+Ad account	គណនីផ្សាយពាណិជ្ជកម្ម
+Ad account: {x}	គណនីផ្សាយពាណិជ្ជកម្ម៖ {x}
+Builds cards and button posts. It never starts an ad or spends money.	ប្រើសម្រាប់បង្កើតកាត និងផុសមាន Button។ មិនដែលបើកពាណិជ្ជកម្ម ឬកាត់លុយឡើយ។
+Ad account saved.	បានរក្សាទុកគណនីផ្សាយពាណិជ្ជកម្ម។
+No ad account found. Video cards and video button posts need one.	រកមិនឃើញគណនីផ្សាយពាណិជ្ជកម្ម។ កាតវីដេអូ និងវីដេអូមាន Button ត្រូវការវា។
+No accounts yet	មិនទាន់មានគណនី
+No Pages found. Connect again and allow the Pages you want to use.	រកមិនឃើញផេក។ ភ្ជាប់ម្តងទៀត ហើយអនុញ្ញាតផេកដែលចង់ប្រើ។
+This connection has ended. Connect this account again to keep posting.	ការភ្ជាប់នេះផុតកំណត់ហើយ។ ភ្ជាប់ម្តងទៀតដើម្បីបន្តផុស។
+Facebook isn’t set up yet. The site owner needs to add the Facebook app on the Admin page first.	Facebook មិនទាន់រៀបចំ។ ម្ចាស់វេបសាយត្រូវដាក់ Facebook app នៅទំព័រ Admin សិន។
+{x} was disconnected.	បានផ្តាច់ {x}។
+The Facebook login expired. Try connecting again.	ការចូល Facebook ផុតកំណត់។ សាកភ្ជាប់ម្តងទៀត។
+Facebook wasn’t connected because the request was cancelled.	Facebook មិនបានភ្ជាប់ ព្រោះការស្នើត្រូវបានបោះបង់។
+The Page is no longer connected.	ផេកនេះលែងភ្ជាប់ហើយ។
+The Page was disconnected.	ផេកត្រូវបានផ្តាច់។
+# Account, avatar, password
+Upgrade	ដំឡើង Plan
+Change plan	ប្តូរ Plan
+Save avatar	រក្សាទុករូបតំណាង
+Avatar {n}	រូបតំណាង {n}
+Avatar saved.	បានរក្សាទុករូបតំណាង។
+Choose one of the avatars.	សូមជ្រើសរូបតំណាងមួយ។
+No end date	គ្មានថ្ងៃផុតកំណត់
+no end date	គ្មានថ្ងៃផុតកំណត់
+Until {x}	រហូតដល់ {x}
+Payments	ការបង់ប្រាក់
+Invoices and payment log	Invoice និង Payment Log
+Save name	រក្សាទុកឈ្មោះ
+Name saved.	បានរក្សាទុកឈ្មោះ។
+Change password	ប្តូរ Password
+Current password	Password បច្ចុប្បន្ន
+New password	Password ថ្មី
+Delete account	លុបគណនី
+This removes your account, Facebook connections, waiting posts and uploads. It can’t be undone. Posts already on Facebook stay there.	ការនេះលុបគណនី ការភ្ជាប់ Facebook ផុសរង់ចាំ និងឯកសារទាំងអស់។ មិនអាចយកមកវិញបានទេ។ ផុសដែលមានលើ Facebook រួចនៅដដែល។
+Delete your account for good?	លុបគណនីរបស់អ្នកជាអចិន្ត្រៃយ៍?
+Your current password isn’t right.	Password បច្ចុប្បន្នមិនត្រឹមត្រូវ។
+Password changed. Other devices were logged out.	បានប្តូរ Password។ ឧបករណ៍ផ្សេងត្រូវបាន Logout។
+Password changed. Log in with the new one.	បានប្តូរ Password។ ចូលដោយ Password ថ្មី។
+Your account and its data were deleted.	គណនី និងទិន្នន័យរបស់អ្នកត្រូវបានលុប។
+Enter your name.	សូមបញ្ចូលឈ្មោះ។
+Use a password with at least 8 characters.	សូមប្រើ Password យ៉ាងតិច ៨ តួ។
+Use a password with 8 to 72 characters.	សូមប្រើ Password ពី ៨ ដល់ ៧២ តួ។
+Use a shorter password (72 characters at most).	សូមប្រើ Password ខ្លីជាង (យ៉ាងច្រើន ៧២ តួ)។
+At least 8 characters	យ៉ាងតិច ៨ តួ
+# Log in and sign up
+Log in to {x}	Login {x}
+Create an account	បង្កើតគណនី
+Create account	បង្កើតគណនី
+Already have an account?	មានគណនីរួចហើយ?
+New here?	ទើបមកដំបូង?
+Forgot your password?	ភ្លេច Password?
+Reset your password	កំណត់ Password ឡើងវិញ
+Send reset link	ផ្ញើ Link កំណត់ឡើងវិញ
+Back to log in	ត្រឡប់ទៅ Login
+Sign up	ចុះឈ្មោះ
+That email and password don’t match.	អ៊ីមែល និង Password មិនត្រូវគ្នា។
+Too many tries. Wait 15 minutes, then try again.	សាកច្រើនដងពេក។ រង់ចាំ ១៥ នាទី រួចសាកម្តងទៀត។
+An account with that email already exists. Log in instead.	មានគណនីប្រើអ៊ីមែលនេះរួចហើយ។ សូម Login វិញ។
+An account with that email already exists.	មានគណនីប្រើអ៊ីមែលនេះរួចហើយ។
+Enter your name and a valid email address.	សូមបញ្ចូលឈ្មោះ និងអ៊ីមែលត្រឹមត្រូវ។
+Enter a valid email address.	សូមបញ្ចូលអ៊ីមែលត្រឹមត្រូវ។
+If that email has an account, a reset link is on its way. It works for one hour.	បើអ៊ីមែលនេះមានគណនី Link កំណត់ឡើងវិញកំពុងផ្ញើទៅ។ ប្រើបានរយៈពេលមួយម៉ោង។
+This account is blocked.	គណនីនេះត្រូវបានបិទ។
+You’re logged out. Log in again.	អ្នកបាន Logout។ សូម Login ម្តងទៀត។
+This page was open too long. Reload it and try again.	ទំព័រនេះបើកយូរពេក។ ផ្ទុកឡើងវិញ ហើយសាកម្តងទៀត។
+The site is closed for maintenance.	វេបសាយកំពុងបិទជួសជុល។
+# Billing, checkout, invoices
+Your plan	Plan របស់អ្នក
+Paid so far	បានបង់សរុប
+To pay	ត្រូវបង់
+{n} payment	ការបង់ {n} ដង
+{n} payments	ការបង់ {n} ដង
+{n} open invoice	Invoice មិនទាន់បង់ {n}
+{n} open invoices	Invoice មិនទាន់បង់ {n}
+Invoices	Invoice
+Invoice	Invoice
+Being checked	កំពុងពិនិត្យ
+Not paid	មិនទាន់បង់
+Pay	បង់
+Open invoice	បើក Invoice
+Payment log	Payment Log
+Your invoices show up here after you pay for a plan.	Invoice របស់អ្នកនឹងបង្ហាញនៅទីនេះ ក្រោយបង់ប្រាក់។
+Details on your invoices	ព័ត៌មានលើ Invoice
+Company, address, phone or tax number	ក្រុមហ៊ុន អាសយដ្ឋាន ទូរស័ព្ទ ឬលេខពន្ធ
+Save details	រក្សាទុកព័ត៌មាន
+Saved. New invoices will show it.	បានរក្សាទុក។ Invoice ថ្មីនឹងបង្ហាញវា។
+When	ពេល
+What happened	អ្វីបានកើតឡើង
+Client	អតិថិជន
+Nothing yet.	មិនទាន់មានទេ។
+Order made	បានកម្មង់
+Invoice sent by the site	វេបសាយផ្ញើ Invoice
+Reference given	បានផ្តល់លេខយោង
+Plan started	Plan ចាប់ផ្តើម
+Approved by the site, plan started	Admin បាន Approve Plan ចាប់ផ្តើម
+Order closed without payment	Order បិទ ដោយមិនបានបង់
+KHQR code shown	បានបង្ហាញ KHQR
+PayWay checkout opened	បានបើកទំព័របង់ PayWay
+Payment received	បានទទួលប្រាក់
+Bank transfer	ផ្ទេរតាមធនាគារ
+Order {n}	Order {n}
+Order {n}: {x}	Order {1}៖ {2}
+Pay for {x}	បង់សម្រាប់ {x}
+Payment complete	បង់ប្រាក់រួចរាល់
+{x} is active, {x}	{1} ដំណើរការ {2}
+{x} is active, until {x}	{1} ដំណើរការ រហូតដល់ {2}
+Create a post	បង្កើតផុស
+All invoices	Invoice ទាំងអស់
+Your invoice	Invoice របស់អ្នក
+This order was closed	Order នេះបានបិទ
+Choose a plan	ជ្រើស Plan
+We’re checking your payment	យើងកំពុងពិនិត្យការបង់ប្រាក់
+Reference: {x}. Your plan starts when it’s confirmed.	លេខយោង៖ {x}។ Plan ចាប់ផ្តើមពេលបញ្ជាក់រួច។
+Payments aren’t set up yet.	មិនទាន់រៀបចំការបង់ប្រាក់។
+How do you want to pay?	តើចង់បង់តាមវិធីណា?
+Scan with any bank app. Starts by itself.	ស្កេនជាមួយកម្មវិធីធនាគារណាក៏បាន។ ចាប់ផ្តើម ដោយខ្លួនឯង។
+Card, ABA Pay or KHQR. Starts by itself.	កាត ABA Pay ឬ KHQR។ ចាប់ផ្តើម ដោយខ្លួនឯង។
+Send it yourself. We check it by hand.	ផ្ទេរដោយខ្លួនឯង។ យើងពិនិត្យដោយដៃ។
+Scan with any bank app	ស្កេនជាមួយកម្មវិធីធនាគារណាក៏បាន
+Keep this page open. It changes by itself when the payment arrives.	សូមបើកទំព័រនេះទុក។ វានឹងប្តូរដោយខ្លួនឯងពេលប្រាក់ចូល។
+This code works for {x}	កូដនេះប្រើបាន {x}
+This code has ended.	កូដនេះផុតកំណត់ហើយ។
+Show a new one	បង្ហាញកូដថ្មី
+Pay with ABA PayWay	បង់តាម ABA PayWay
+You go to PayWay’s secure page to pay by card, ABA Pay or KHQR, then come back here.	អ្នកនឹងទៅទំព័រ PayWay ដើម្បីបង់តាមកាត ABA Pay ឬ KHQR រួចត្រឡប់មកវិញ។
+PayWay is in sandbox mode, so no real money moves.	PayWay កំពុងនៅរបៀបសាកល្បង គ្មានលុយពិតផ្ទេរទេ។
+Pay {x}	បង់ {x}
+1. Tap your bank	១. ចុចជ្រើសធនាគារ
+2. Send the money	២. ផ្ទេរប្រាក់
+3. Tell us you paid	៣. ប្រាប់យើងថាបានបង់
+Account number	លេខគណនី
+Account name	ឈ្មោះគណនី
+Payment note	កំណត់ចំណាំពេលផ្ទេរ
+Copy account number	Copy លេខគណនី
+Copy account name	Copy ឈ្មោះគណនី
+Copy amount	Copy ចំនួនទឹកប្រាក់
+Copy payment note	Copy កំណត់ចំណាំ
+Selected	បានជ្រើស
+Pay by bank transfer	បង់តាមការផ្ទេរធនាគារ
+Payment reference	លេខយោងការបង់
+Transaction number from your bank app	លេខប្រតិបត្តិការពីកម្មវិធីធនាគារ
+I’ve paid	ខ្ញុំបានបង់ហើយ
+Enter the payment reference or transaction number.	សូមបញ្ចូលលេខយោង ឬលេខប្រតិបត្តិការ។
+Thanks. Your plan starts as soon as we confirm the payment.	អរគុណ។ Plan នឹងចាប់ផ្តើមភ្លាមពេលយើងបញ្ជាក់ការបង់។
+Order {n}	Order {n}
+Total	សរុប
+Cancel this order	បោះបង់ Order នេះ
+Open the invoice	បើក Invoice
+{x}, {n} month	{1} {2} ខែ
+{x}, {n} months	{1} {2} ខែ
+{n}% off for {n} months	បញ្ចុះ {1}% សម្រាប់ {2} ខែ
+{n}% personal discount	បញ្ចុះតម្លៃផ្ទាល់ខ្លួន {n}%
+{n}% with code {x}	បញ្ចុះ {1}% ដោយកូដ {2}
+Special price	តម្លៃពិសេស
+Choose a plan and a number of months.	សូមជ្រើស Plan និងចំនួនខែ។
+That code isn’t valid or has ended.	កូដនេះមិនត្រឹមត្រូវ ឬផុតកំណត់។
+That code is for another plan.	កូដនេះសម្រាប់ Plan ផ្សេង។
+That code has been used up.	កូដនេះប្រើអស់ហើយ។
+You already used that code.	អ្នកបានប្រើកូដនេះរួចហើយ។
+Back to billing	ត្រឡប់ទៅការបង់ប្រាក់
+Back to payments	ត្រឡប់ទៅការបង់ប្រាក់
+Save as PNG	រក្សាទុកជា PNG
+Save as JPG	រក្សាទុកជា JPG
+Invoice {x}	Invoice {x}
+Unpaid invoice {x}	Invoice មិនទាន់បង់ {x}
+Billed to	ចេញជូន
+Invoice date	ថ្ងៃចេញ Invoice
+Paid on	បង់នៅថ្ងៃ
+Paid with	បង់តាម
+Reference	លេខយោង
+Description	ការពិពណ៌នា
+Discount	បញ្ចុះតម្លៃ
+Total paid	សរុបបានបង់
+Total to pay	សរុបត្រូវបង់
+Paid as {x} KHR	បានបង់ជា {x} រៀល
+PAID	បានបង់
+NOT PAID	មិនទាន់បង់
+Thank you for your payment.	អរគុណសម្រាប់ការបង់ប្រាក់។
+{x} plan, {n} month	Plan {1} {2} ខែ
+{x} plan, {n} months	Plan {1} {2} ខែ
+The file wasn’t saved.	ឯកសារមិនត្រូវបានរក្សាទុក។
+# Admin
+Overview	Overview
+Functions	មុខងារ
+Users	អ្នកប្រើ
+Discount codes	កូដបញ្ចុះតម្លៃ
+Home page	ទំព័រដើម
+Site settings	Settings វេបសាយ
+Facebook app	Facebook app
+Payment methods	វិធីបង់ប្រាក់
+Server	Server
+Activity	សកម្មភាព
+People	អ្នកប្រើ
+{n} new in 7 days	ថ្មី {n} ក្នុង ៧ ថ្ងៃ
+On a paid plan	ប្រើ Plan បង់ប្រាក់
+{n} end within 7 days	{n} ផុតកំណត់ក្នុង ៧ ថ្ងៃ
+Income this month	ចំណូលខែនេះ
+{x} in total	សរុប {x}
+Published, 24 hours	បានផុស ២៤ ម៉ោង
+Income, last 30 days	ចំណូល ៣០ ថ្ងៃចុងក្រោយ
+New clients, last 30 days	អតិថិជនថ្មី ៣០ ថ្ងៃចុងក្រោយ
+Start the timer job.	ចាប់ផ្តើម Cron job។
+{n} payment waiting for your check.	ការបង់ {n} រង់ចាំអ្នកពិនិត្យ។
+{n} payments waiting for your check.	ការបង់ {n} រង់ចាំអ្នកពិនិត្យ។
+Turn on HTTPS.	បើក HTTPS។
+Add your Facebook app so people can connect Pages.	ដាក់ Facebook app ដើម្បីឲ្យអ្នកប្រើភ្ជាប់ផេកបាន។
+Choose how customers pay.	ជ្រើសវិធីដែលអតិថិជនបង់ប្រាក់។
+Add a support email.	ដាក់អ៊ីមែលជំនួយ។
+Newest people	អ្នកប្រើថ្មីៗ
+Functions not fully on	មុខងារមិនទាន់បើកពេញ
+Everything is on.	គ្រប់មុខងារបើកទាំងអស់។
+Change functions	កែមុខងារ
+Turn each function on or off for everyone. When a function isn’t on, nobody can use it or its options. Scheduled posts of that type wait until it’s on again.	បើក ឬបិទមុខងារនីមួយៗសម្រាប់អ្នកទាំងអស់គ្នា។ ពេលមុខងារមិនបើក គ្មាននរណាអាចប្រើវា ឬជម្រើសរបស់វាបានទេ។ ផុស Schedule នៃប្រភេទនោះនឹងរង់ចាំរហូតដល់បើកវិញ។
+Your own message, if you want one	សាររបស់អ្នក បើចង់មាន
+Let admins use functions that aren’t on, to test them	អនុញ្ញាតឲ្យ Admin ប្រើមុខងារដែលបិទ ដើម្បីសាកល្បង
+Save functions	រក្សាទុកមុខងារ
+Functions saved.	បានរក្សាទុកមុខងារ។
+Find by name or email	ស្វែងរកតាមឈ្មោះ ឬអ៊ីមែល
+Everyone	ទាំងអស់គ្នា
+Admins	Admin
+Blocked	ត្រូវបានបិទ
+With a discount	មានបញ្ចុះតម្លៃ
+Plan ends within 7 days	Plan ផុតកំណត់ក្នុង ៧ ថ្ងៃ
+{n} person	{n} នាក់
+{n} people	{n} នាក់
+Person	អ្នកប្រើ
+Ends	ផុតកំណត់
+Last seen	ចូលចុងក្រោយ
+Add a user	បន្ថែមអ្នកប្រើ
+Add user	បន្ថែមអ្នកប្រើ
+User added. Set their plan below.	បានបន្ថែមអ្នកប្រើ។ កំណត់ Plan ខាងក្រោម។
+All users	អ្នកប្រើទាំងអស់
+Plan ends	Plan ផុតកំណត់
+Free plan	Plan ឥតគិតថ្លៃ
+Posts, 30 days	ផុស ៣០ ថ្ងៃ
+Paid in total	បានបង់សរុប
+Plan and end date	Plan និងថ្ងៃផុតកំណត់
+Until	រហូតដល់
+Leave empty for no end	ទុកទទេ គ្មានថ្ងៃផុតកំណត់
+Save plan for free	រក្សាទុក Plan ដោយឥតគិតថ្លៃ
+Add or take off days	បន្ថែម ឬដកថ្ងៃ
+Days	ថ្ងៃ
+Add days	បន្ថែមថ្ងៃ
+Percent off every payment	បញ្ចុះ % គ្រប់ការបង់
+100 makes every plan free for this person.	ដាក់ 100 ធ្វើឲ្យគ្រប់ Plan ឥតគិតថ្លៃសម្រាប់អ្នកនេះ។
+Save discount	រក្សាទុកការបញ្ចុះតម្លៃ
+Own limits	កំណត់ផ្ទាល់ខ្លួន
+Leave empty to keep theirs	ទុកទទេ ដើម្បីរក្សារបស់ Plan
+Save limits and note	រក្សាទុកកំណត់ និងកំណត់ចំណាំ
+Save account	រក្សាទុកគណនី
+Reason for blocking	មូលហេតុបិទ
+They see it when they log in	គេឃើញពេល Login
+Block	បិទគណនី
+Unblock	បើកគណនីវិញ
+Log out everywhere	Logout គ្រប់ឧបករណ៍
+Make admin	ធ្វើជា Admin
+Remove admin	ដក Admin
+Delete user	លុបអ្នកប្រើ
+Create an invoice	បង្កើត Invoice
+Create an invoice for a client	បង្កើត Invoice សម្រាប់អតិថិជន
+Client’s email	អ៊ីមែលអតិថិជន
+Length	រយៈពេល
+Amount in $	ចំនួនទឹកប្រាក់ ($)
+Normal price	តម្លៃធម្មតា
+Note on the invoice	កំណត់ចំណាំលើ Invoice
+Email it to the client	ផ្ញើតាមអ៊ីមែលទៅអតិថិជន
+Create invoice	បង្កើត Invoice
+No client has that email.	គ្មានអតិថិជនប្រើអ៊ីមែលនេះទេ។
+Invoice {x} is ready. The client sees it under Billing.	Invoice {x} រួចរាល់។ អតិថិជនអាចមើលនៅទំព័របង់ប្រាក់។
+KHQR and PayWay payments are confirmed by themselves. For bank transfers, find the money in your account before you approve.	ការបង់តាម KHQR និង PayWay បញ្ជាក់ ដោយខ្លួនឯង។ សម្រាប់ការផ្ទេរធនាគារ សូមពិនិត្យប្រាក់ក្នុងគណនីសិន មុន Approve។
+To check	ត្រូវពិនិត្យ
+Not paid yet	មិនទាន់បង់
+Closed	បានបិទ
+Approve	Approve
+Reject	បដិសេធ
+Check again	ពិនិត្យម្តងទៀត
+Start this plan without a confirmed payment?	ចាប់ផ្តើម Plan ដោយមិនទាន់បញ្ជាក់ការបង់?
+Payment approved and plan started.	បាន Approve ហើយ Plan ចាប់ផ្តើម។
+Payment rejected.	បានបដិសេធការបង់។
+That payment was already handled.	ការបង់នេះបានដោះស្រាយរួចហើយ។
+No payment found yet.	មិនទាន់ឃើញការបង់ប្រាក់។
+The payment went through. The plan is active.	ការបង់បានជោគជ័យ។ Plan កំពុងដំណើរការ។
+No payments here.	គ្មានការបង់នៅទីនេះ។
+Changes count right away for everyone on the plan.	ការកែប្រែមានប្រសិទ្ធភាពភ្លាមៗសម្រាប់អ្នកប្រើ Plan នេះ។
+Add a plan	បន្ថែម Plan
+Price a month ($)	តម្លៃក្នុងមួយខែ ($)
+Posts a day	ផុសក្នុងមួយថ្ងៃ
+Photos a post	រូបក្នុងមួយផុស
+Position	លំដាប់
+Carousels and buttons	កាត និង Button
+Add plan	បន្ថែម Plan
+Save {x}	រក្សាទុក {x}
+Hide this plan from new customers	លាក់ Plan នេះពីអតិថិជនថ្មី
+Show this plan again	បង្ហាញ Plan នេះវិញ
+Plan saved.	បានរក្សាទុក Plan។
+Customers type a code when they choose a plan. Each person can use a code once. If they also have a personal discount, the bigger one counts.	អតិថិជនវាយកូដពេលជ្រើស Plan។ ម្នាក់ប្រើកូដបានម្តង។ បើមានការបញ្ចុះតម្លៃផ្ទាល់ខ្លួនផង នឹងយកមួយណាដែលច្រើនជាង។
+New code	កូដថ្មី
+Percent off	ភាគរយបញ្ចុះ
+For	សម្រាប់
+Every plan	គ្រប់ Plan
+Uses, 0 for no limit	ចំនួនប្រើ (0 គ្មានកំណត់)
+Last day	ថ្ងៃចុងក្រោយ
+Add code	បន្ថែមកូដ
+{n}% off every plan	បញ្ចុះ {n}% គ្រប់ Plan
+Code {x} is ready.	កូដ {x} រួចរាល់។
+Code deleted.	បានលុបកូដ។
+Delete code {x}?	លុបកូដ {x}?
+Used {n}	បានប្រើ {n}
+Used {n} of {n}, last day {x}	បានប្រើ {1}/{2} ថ្ងៃចុងក្រោយ {3}
+The words on the public home page.	អក្សរលើទំព័រដើមសាធារណៈ។
+What visitors see, who can sign up, and the size limits.	អ្វីដែលអ្នកចូលមើលឃើញ អ្នកណាអាចចុះឈ្មោះ និងទំហំឯកសារ។
+Connects the site to your Meta app.	ភ្ជាប់វេបសាយទៅ Meta app របស់អ្នក។
+Choose how customers pay. A method shows at checkout once its details are filled in.	ជ្រើសវិធីបង់ប្រាក់។ វិធីនីមួយៗបង្ហាញពេលបំពេញព័ត៌មានរួច។
+Used for password reset emails.	ប្រើសម្រាប់អ៊ីមែលកំណត់ Password ឡើងវិញ។
+What this server can do, and the timer job.	អ្វីដែល Server នេះធ្វើបាន និង Cron job។
+What admins changed, newest first.	អ្វីដែល Admin បានកែ ថ្មីបំផុតមុនគេ។
+Saved.	បានរក្សាទុក។
+Saved. Leave empty to keep it.	បានរក្សាទុក។ ទុកទទេដើម្បីរក្សាវា។
+Site name	ឈ្មោះវេបសាយ
+Support email	អ៊ីមែលជំនួយ
+Shown to customers.	បង្ហាញដល់អតិថិជន។
+Telegram link	Link Telegram
+Optional. For example https://t.me/yourname	មិនចាំបាច់។ ឧទាហរណ៍ https://t.me/yourname
+Facebook Page link	Link ផេក Facebook
+Main color	ពណ៌ចម្បង
+Used for buttons and large areas.	ប្រើសម្រាប់ Button និងផ្ទៃធំៗ។
+Starting theme	ពណ៌ដំបូង
+Same as the visitor’s device	ដូចឧបករណ៍របស់អ្នកមើល
+People can switch it themselves.	អ្នកប្រើអាចប្តូរដោយខ្លួនឯង។
+Website language	ភាសាវេបសាយ
+People can switch it at the top of every page.	អ្នកប្រើអាចប្តូរនៅខាងលើគ្រប់ទំព័រ។
+Announcement	សេចក្តីប្រកាស
+Shown at the top of every page after login. Leave empty for none.	បង្ហាញខាងលើគ្រប់ទំព័រក្រោយ Login។ ទុកទទេបើមិនចង់មាន។
+Let new people sign up	អនុញ្ញាតឲ្យមនុស្សថ្មីចុះឈ្មោះ
+Free trial plan	Plan សាកល្បង
+New accounts start on this plan.	គណនីថ្មីចាប់ផ្តើមជាមួយ Plan នេះ។
+Free trial days	ចំនួនថ្ងៃសាកល្បង
+0 means no trial.	0 មានន័យថាគ្មានការសាកល្បង។
+Largest photo, in MB	រូបធំបំផុត (MB)
+Largest video, in MB	វីដេអូធំបំផុត (MB)
+Close the site for maintenance	បិទវេបសាយដើម្បីជួសជុល
+Only admins can get in. Posts already scheduled still go out.	មានតែ Admin ចូលបាន។ ផុសដែល Schedule នៅតែផុស។
+Maintenance message	សារពេលជួសជុល
+Show the home page	បង្ហាញទំព័រដើម
+When off, visitors go straight to the login page.	ពេលបិទ អ្នកចូលមើលនឹងទៅទំព័រ Login ភ្លាម។
+Headline	ចំណងជើង
+Text under the headline	អក្សរក្រោមចំណងជើង
+Show the formats	បង្ហាញ ប្រភេទផុស
+Functions marked Coming soon are shown with that label.	មុខងារដែលដាក់ ឆាប់ៗនេះ នឹងបង្ហាញស្លាកនោះ។
+Show prices	បង្ហាញតម្លៃ
+Questions and answers	សំណួរ និងចម្លើយ
+First line is the question, the lines under it are the answer. Leave an empty line between questions.	ជួរទីមួយជាសំណួរ ជួរខាងក្រោមជាចម្លើយ។ ទុកជួរទទេមួយរវាងសំណួរ។
+Footer text	អក្សរខាងក្រោម
+Copy into your Meta app	Copy ទៅក្នុង Meta app
+Valid OAuth Redirect URI	Valid OAuth Redirect URI
+Privacy policy address	Link គោលការណ៍ឯកជនភាព
+App ID	App ID
+App secret	App secret
+From developers.facebook.com, App settings, Basic.	យកពី developers.facebook.com › App settings › Basic។
+Graph API version	Graph API version
+Change this only when Meta retires the version.	ប្តូរតែពេល Meta ឈប់ប្រើ version នេះ។
+Use ad accounts for carousels and button posts	ប្រើគណនីផ្សាយពាណិជ្ជកម្មសម្រាប់កាត និង Button
+Needs Meta’s approval for ads_management and pages_manage_ads. No ad is started.	ត្រូវការការ Approve ពី Meta សម្រាប់ ads_management និង pages_manage_ads។ មិនបើកពាណិជ្ជកម្មទេ។
+At checkout now	បង្ហាញពេលបង់ប្រាក់
+Nothing. Customers can’t pay yet.	គ្មាន។ អតិថិជនមិនទាន់អាចបង់បានទេ។
+Callback address for PayWay	Callback address សម្រាប់ PayWay
+Ask PayWay to allow your domain on your merchant profile.	ស្នើ PayWay ឲ្យអនុញ្ញាត Domain របស់អ្នក។
+Customers can use it	អតិថិជនប្រើបាន
+Details missing	ខ្វះព័ត៌មាន
+Accept ABA PayWay	ទទួល ABA PayWay
+Cards, ABA Pay and KHQR through PayWay. Plans start by themselves.	កាត ABA Pay និង KHQR តាម PayWay។ Plan ចាប់ផ្តើម ដោយខ្លួនឯង។
+PayWay merchant ID	PayWay merchant ID
+PayWay API key	PayWay API key
+From your PayWay merchant email or portal.	យកពីអ៊ីមែល ឬ Portal របស់ PayWay។
+PayWay mode	របៀប PayWay
+Sandbox, for testing	សាកល្បង
+Live, real money	ពិតប្រាកដ (លុយពិត)
+Accept KHQR (Bakong)	ទទួល KHQR (បាគង)
+Customers scan with any Cambodian bank app. Plans start by themselves.	អតិថិជនស្កេនជាមួយកម្មវិធីធនាគារណាមួយនៅកម្ពុជា។ Plan ចាប់ផ្តើម ដោយខ្លួនឯង។
+Bakong account ID	Bakong account ID
+For example yourname@aclb	ឧទាហរណ៍ yourname@aclb
+Name shown to the payer	ឈ្មោះដែលអ្នកបង់ឃើញ
+Latin letters, up to 25.	អក្សរឡាតាំង រហូតដល់ ២៥ តួ។
+City	ទីក្រុង
+Merchant ID	Merchant ID
+Only for merchant accounts. Leave empty for a personal account.	សម្រាប់គណនីអាជីវកម្មប៉ុណ្ណោះ។ ទុកទទេសម្រាប់គណនីផ្ទាល់ខ្លួន។
+Acquiring bank	ធនាគារ
+Only for merchant accounts.	សម្រាប់គណនីអាជីវកម្មប៉ុណ្ណោះ។
+KHQR currency	រូបិយប័ណ្ណ KHQR
+US dollar	ដុល្លារ
+Khmer riel	រៀល
+Riel for 1 US dollar	រៀលក្នុង ១ ដុល្លារ
+Used when KHQR is in riel.	ប្រើពេល KHQR ជារៀល។
+Bakong API token	Bakong API token
+From api-bakong.nbc.gov.kh. Needed to confirm payments by itself.	យកពី api-bakong.nbc.gov.kh។ ត្រូវការដើម្បីបញ្ជាក់ការបង់ ដោយខ្លួនឯង។
+Email registered with Bakong	អ៊ីមែលដែលចុះឈ្មោះជាមួយ Bakong
+Used to renew the token before it ends.	ប្រើដើម្បីបន្ត Token មុនផុតកំណត់។
+Accept bank transfers	ទទួលការផ្ទេរធនាគារ
+The customer sends a reference and you approve it.	អតិថិជនផ្ញើលេខយោង ហើយអ្នក Approve។
+Your bank accounts	គណនីធនាគាររបស់អ្នក
+Customers tap a bank to see its details.	អតិថិជនចុចលើធនាគារដើម្បីមើលព័ត៌មាន។
+Bank	ធនាគារ
+QR picture address (optional)	Link រូប QR (មិនចាំបាច់)
+Add another bank	បន្ថែមធនាគារមួយទៀត
+Extra instructions	ការណែនាំបន្ថែម
+QR picture address	Link រូប QR
+Optional. Starts with https://	មិនចាំបាច់។ ចាប់ផ្តើមដោយ https://
+Discount for longer plans	បញ្ចុះតម្លៃសម្រាប់ Plan រយៈពេលវែង
+Discount for 3 months, %	បញ្ចុះសម្រាប់ ៣ ខែ (%)
+Discount for 6 months, %	បញ្ចុះសម្រាប់ ៦ ខែ (%)
+Discount for 12 months, %	បញ្ចុះសម្រាប់ ១២ ខែ (%)
+Invoices	Invoice
+Business name on invoices	ឈ្មោះអាជីវកម្មលើ Invoice
+Empty uses the site name.	ទុកទទេនឹងប្រើឈ្មោះវេបសាយ។
+Address, phone and tax number	អាសយដ្ឋាន ទូរស័ព្ទ និងលេខពន្ធ
+Shown under your business name.	បង្ហាញនៅក្រោមឈ្មោះអាជីវកម្ម។
+Letters before the invoice number	អក្សរនៅមុខលេខ Invoice
+Line at the bottom	អក្សរខាងក្រោម
+Renew the Bakong token now	បន្ត Bakong token ឥឡូវ
+Bakong gave a new token.	Bakong បានផ្តល់ Token ថ្មី។
+Send from	ផ្ញើពី
+For example no-reply@your-domain.com	ឧទាហរណ៍ no-reply@your-domain.com
+SMTP server	SMTP server
+Leave empty to use the server’s own mail.	ទុកទទេដើម្បីប្រើអ៊ីមែលរបស់ Server។
+Port	Port
+587 for STARTTLS, 465 for SSL.	587 សម្រាប់ STARTTLS, 465 សម្រាប់ SSL។
+User name	ឈ្មោះអ្នកប្រើ
+Send a test to {x}	ផ្ញើសាកទៅ {x}
+Checks	ការពិនិត្យ
+Timer job	Cron job
+Running	កំពុងដំណើរការ
+Not running. Scheduled posts, replies and payment checks need it.	មិនដំណើរការ។ ផុស Schedule ការ Auto Reply និងការពិនិត្យការបង់ត្រូវការវា។
+HTTPS	HTTPS
+Facebook login and payments need an https:// address.	ការចូល Facebook និងការបង់ប្រាក់ត្រូវការ https://។
+Upload folder	ថតឯកសារ
+Ready. {x} GB free	រួចរាល់។ ទំនេរ {x} GB
+ffmpeg	ffmpeg
+Video editing and video streaming are on	ការកែវីដេអូ និង Live វីដេអូបានបើក
+Off. Video editing, MOV files and playing videos to Live need it.	បិទ។ ការកែវីដេអូ ឯកសារ MOV និង Live ត្រូវការវា។
+Run one of these every minute.	ដំណើរការមួយក្នុងចំណោមទាំងនេះរៀងរាល់នាទី។
+Command	ពាក្យបញ្ជា
+Web address	Link
+Look for ffmpeg	ស្វែងរក ffmpeg
+Path to ffmpeg	ទីតាំង ffmpeg
+Needed for video editing, MOV files and playing videos to Live.	ត្រូវការសម្រាប់ការកែវីដេអូ ឯកសារ MOV និង Live។
+Admin	Admin
+# Privacy page
+What adstools stores	អ្វីដែលវេបសាយរក្សាទុក
+How it is used	របៀបប្រើប្រាស់
+Deleting your data	ការលុបទិន្នន័យរបស់អ្នក
+# Notices
+This is a demo with sample data. Nothing is sent to Facebook and no payment is real.	នេះជាគំរូសាកល្បង។ គ្មានអ្វីផុសទៅ Facebook ពិតទេ ហើយគ្មានការបង់ប្រាក់ពិត។
+This is a demo, so changes aren’t saved.	នេះជាគំរូសាកល្បង ការកែប្រែមិនត្រូវបានរក្សាទុកទេ។
+Functions saved. See the labels on a new post and on the home page.	បានរក្សាទុកមុខងារ។ មើលស្លាកនៅផុសថ្មី និងទំព័រដើម។
+This link isn’t part of the demo.	Link នេះមិនមានក្នុងគំរូសាកល្បងទេ។
+{x} saved.	បានរក្សាទុក {x}។
+Saving isn’t available in this view. Open the demo in Claude while signed in.	មិនអាចរក្សាទុកនៅទីនេះទេ។ សូមបើកក្នុង Claude ពេល Login។
+Demo with sample data	គំរូសាកល្បង
+Home page	ទំព័រដើម
+Customer app	កម្មវិធីអតិថិជន
+# More
+Learn more	ស្វែងយល់បន្ថែម
+No button	គ្មាន Button
+Follow	តាមដាន
+Shop now	ទិញឥឡូវ
+Sign up	ចុះឈ្មោះ
+Book now	កក់ឥឡូវ
+Download	Download
+Subscribe	ជាវ
+Watch more	មើលបន្ថែម
+Button: {x}	Button៖ {x}
+Page: {x}	ផេក៖ {x}
+Time: {x}	ពេល៖ {x}
+Show: {x}	បង្ហាញ៖ {x}
+Length: {x}	រយៈពេល៖ {x}
+Plan: {x}	Plan៖ {x}
+For: {x}	សម្រាប់៖ {x}
+Between Pages: {x}	ចន្លោះផេក៖ {x}
+Between posts: {x}	ចន្លោះផុស៖ {x}
+Reset password	កំណត់ Password ឡើងវិញ
+Facebook asks for an account at least 60 days old and a Page with at least 100 followers.	Facebook តម្រូវឲ្យគណនីមានអាយុយ៉ាងតិច ៦០ ថ្ងៃ និងផេកមានអ្នកតាមដានយ៉ាងតិច ១០០ នាក់។
+{n} Pages, updated	{n} ផេក ធ្វើបច្ចុប្បន្នភាព
+{n} Page, updated	{n} ផេក ធ្វើបច្ចុប្បន្នភាព
+{x}, {n} months ({x})	{1} {2} ខែ ({3})
+{x}, {n} month ({x})	{1} {2} ខែ ({3})
+{x}, {x} a month	{1}, {2} ក្នុងមួយខែ
+{n}% off	បញ្ចុះ {n}%
+{x}, admin	{x}, Admin
+End date	ថ្ងៃផុតកំណត់
+Only admins see it	មានតែ Admin ឃើញ
+Account	គណនី
+Access	Permission
+Joined	ចូលរួម
+. Last seen	។ ចូលចុងក្រោយ
+From the plan	តាម Plan
+Give full control of this site to {x}?	ផ្តល់ Permission គ្រប់គ្រងវេបសាយទាំងស្រុងដល់ {x}?
+Remove the admin role from {x}?	ដក Role Admin ពី {x}?
+Delete {x} and all their data? This can’t be undone.	លុប {x} និងទិន្នន័យទាំងអស់? មិនអាចយកមកវិញបានទេ។
+{x} was deleted.	បានលុប {x}។
+Your name, email address and an encrypted form of your password.	ឈ្មោះ អ៊ីមែល និង Password ដែលបានអ៊ិនគ្រីប។
+If you connect Facebook: your Facebook name and ID, the names and IDs of the Pages you allow, and encrypted access keys for them.	បើភ្ជាប់ Facebook៖ ឈ្មោះ និង ID Facebook ឈ្មោះ និង ID ផេកដែលអ្នកអនុញ្ញាត និងកូនសោចូលប្រើដែលបានអ៊ិនគ្រីប។
+never sees your Facebook password.	មិនដែលឃើញ Password Facebook របស់អ្នកឡើយ។
+The posts, photos and videos you create, and whether they were published.	ផុស រូប និងវីដេអូដែលអ្នកបង្កើត និងថាបានផុសឬនៅ។
+If you use auto-reply: the text of comments it answers and the replies sent.	បើប្រើការ Auto Reply៖ អក្សរ Comment ដែលបានឆ្លើយ និងចម្លើយដែលបានផ្ញើ។
+If you connect an ad account: its name and ID. It is used only to build carousel and button posts.	បើភ្ជាប់គណនីផ្សាយពាណិជ្ជកម្ម៖ ឈ្មោះ និង ID របស់វា។ ប្រើតែសម្រាប់បង្កើតកាត និងផុសមាន Button។
+The payment references you send us.	លេខយោងការបង់ប្រាក់ដែលអ្នកផ្ញើមក។
+Facebook data is used only to show your Pages and publish the posts you create. Uploaded files are deleted about 7 days after their posts finish.	ទិន្នន័យ Facebook ប្រើតែសម្រាប់បង្ហាញផេក និងផុសអ្វីដែលអ្នកបង្កើត។ ឯកសារដែលបានដាក់នឹងត្រូវលុបប្រហែល ៧ ថ្ងៃក្រោយផុសរួច។
+Disconnect a Facebook account on the Facebook accounts page to delete its keys and Pages. Delete your whole account on the My account page. You can also remove	ផ្តាច់គណនី Facebook នៅទំព័រគណនី Facebook ដើម្បីលុបកូនសោ និងផេករបស់វា។ លុបគណនីទាំងមូលនៅទំព័រគណនីរបស់ខ្ញុំ។ អ្នកក៏អាចដក
+in your Facebook settings under Apps and websites.	ក្នុង Settings Facebook ផ្នែក Apps and websites ផងដែរ។
+Story	Story
+Words	ពាក្យ
+Tap to choose, or drop them here.	ចុចដើម្បីជ្រើស ឬទាញមកដាក់ទីនេះ។
+# Studio and stickers
+Brightness	ពន្លឺ
+Contrast	កម្រិតពណ៌ផ្ទុយ
+Opening	កំពុងបើក
+Original	ដើម
+Size	ទំហំ
+Stickers	ស្ទីគ័រ
+Zoom	ពង្រីក
+Bottom left	ក្រោមឆ្វេង
+Bottom right	ក្រោមស្តាំ
+Top left	លើឆ្វេង
+Top right	លើស្តាំ
+Color	ពណ៌
+Corner	ជ្រុង
+Crop	កាត់រូប
+Cut	កាត់
+Dark box behind the text	ផ្ទៃងងឹតពីក្រោយអក្សរ
+End, in seconds	ចប់ (វិនាទី)
+Start, in seconds	ចាប់ផ្តើម (វិនាទី)
+Logo	ឡូហ្គោ
+Or upload	ឬបញ្ចូលរូប
+Remove logo	ដកឡូហ្គោ
+Remove the sound	ដកសំឡេង
+Rotate	បង្វិល
+Shape	រាង
+Your image library	បណ្ណាល័យរូបរបស់អ្នក
+Thank you	អរគុណ
+Love	ស្រឡាញ់
+Happy	សប្បាយ
+Sale	បញ្ចុះតម្លៃ
+Order now	កម្មង់ឥឡូវ
+Best price	តម្លៃល្អបំផុត
+Free delivery	ដឹកជញ្ជូនឥតគិតថ្លៃ
+In stock	មានស្តុក
+Sold out	អស់ស្តុក
+Gift	កាដូ
+Message us	ផ្ញើសារមកយើង
+Good morning	អរុណសួស្តី
+Coffee break	សម្រាកកាហ្វេ
+{x} couldn’t be opened for editing.	មិនអាចបើក {x} ដើម្បីកែបានទេ។
+Choose a start and end inside the video (0 to {x} seconds).	សូមជ្រើសចាប់ផ្តើម និងចប់ក្នុងវីដេអូ (0 ដល់ {x} វិនាទី)។
+Date and time	ថ្ងៃ និងម៉ោង
+Your local time	តាមម៉ោងរបស់អ្នក
+Change all {n} Page waiting for this post, and keep the time between them	កែផេកទាំង {n} ដែលរង់ចាំផុសនេះ ហើយរក្សាចន្លោះពេល
+# Tips
+Tip	Tip
+Hide this tip	លាក់ Tip នេះ
+Show tips	បង្ហាញ Tip
+Use the two lists at the top to see one Page or a different time. Tap a ring card to open that part of the site.	ប្រើបញ្ជីពីរខាងលើ ដើម្បីមើលផេកមួយ ឬរយៈពេលផ្សេង។ ចុចកាតរង្វង់ ដើម្បីទៅផ្នែកនោះ។
+Write your post, add photos or a video, then choose your Pages. The best format is picked for you, and you can change it any time.	សរសេរផុស ដាក់រូប ឬវីដេអូ រួចជ្រើសផេក។ ប្រព័ន្ធជ្រើសទម្រង់ល្អបំផុតឲ្យ ហើយអ្នកអាចប្តូរបានគ្រប់ពេល។
+Every post waiting to go out is on this calendar. Open one to change its words or time, or tick several to cancel them together.	ផុសដែលរង់ចាំទាំងអស់នៅលើប្រតិទិននេះ។ បើកមួយដើម្បីកែអក្សរ ឬម៉ោង ឬធីកច្រើនដើម្បីបោះបង់ព្រមគ្នា។
+Everything you sent is here. If a post failed, the reason is shown under it. Tap Retry to try again.	ផុសទាំងអស់ដែលអ្នកបានផុសនៅទីនេះ។ បើផុសណាមិនជោគជ័យ មូលហេតុបង្ហាញនៅខាងក្រោម។ ចុច សាកម្តងទៀត ដើម្បីផុសម្តងទៀត។
+Add words people often write, like “price” or “part 2”. When a comment has one of them, your reply is sent by itself.	ដាក់ពាក្យដែលអ្នកមើលតែងសរសេរ ដូចជា “តម្លៃ” ឬ “ភាគ ២”។ ពេល Comment មានពាក្យនោះ ចម្លើយរបស់អ្នកនឹងផ្ញើដោយខ្លួនឯង។
+Choose a Page and a video, then press Go live. The video plays as a live stream until the time you chose is up.	ជ្រើសផេក និងវីដេអូ រួចចុច ចាប់ផ្តើម Live។ វីដេអូនឹងចាក់ជា Live រហូតដល់អស់ពេលដែលអ្នកជ្រើស។
+Keep pictures you use often here, like your logo. You can pick them while writing a post, or use them as stickers.	ទុករូបដែលប្រើញឹកញាប់នៅទីនេះ ដូចជាឡូហ្គោ។ អាចយកមកប្រើពេលសរសេរផុស ឬធ្វើជាស្ទីគ័រ។
+Choose a Page, tap the posts you want gone, then press Delete. Deleted posts can’t come back.	ជ្រើសផេក ចុចលើផុសដែលចង់លុប រួចចុច លុប។ ផុសដែលលុបហើយមិនអាចយកមកវិញបានទេ។
+Press Connect Facebook and allow the Pages you want. If posting stops working, press Refresh Pages.	ចុច ភ្ជាប់ Facebook ហើយអនុញ្ញាតផេកដែលចង់ប្រើ។ បើផុសលែងដំណើរការ ចុច ធ្វើបច្ចុប្បន្នភាពផេក។
+Pick an avatar you like and keep your name up to date. Your plan and its end date are shown at the top.	ជ្រើសរូបតំណាងដែលអ្នកចូលចិត្ត និងកែឈ្មោះឲ្យត្រឹមត្រូវ។ Plan និងថ្ងៃផុតកំណត់បង្ហាញនៅខាងលើ។
+All your invoices and payments are here. Open an invoice to save it as a picture or print it.	Invoice និងការបង់ប្រាក់ទាំងអស់នៅទីនេះ។ បើក Invoice ដើម្បីរក្សាទុកជារូប ឬបោះពុម្ព។
+Choose how long first: longer plans cost less each month. Have a discount code? Type it before you choose a plan.	ជ្រើសរយៈពេលសិន៖ រយៈពេលយូរ តម្លៃក្នុងមួយខែថោកជាង។ មានកូដបញ្ចុះតម្លៃ? វាយមុនពេលជ្រើស Plan។
+KHQR and ABA PayWay start your plan by themselves. For a bank transfer, send the money, then type the transaction number.	KHQR និង ABA PayWay ចាប់ផ្តើម Plan ដោយខ្លួនឯង។ បើផ្ទេរតាមធនាគារ ផ្ទេរប្រាក់រួច វាយលេខប្រតិបត្តិការ។
+Save the invoice as PNG or JPG to send it in a chat, or print it.	រក្សាទុក Invoice ជា PNG ឬ JPG ដើម្បីផ្ញើក្នុង Chat ឬបោះពុម្ព។
+This is the health of your site. Work through the To do list first.	នេះជាស្ថានភាពវេបសាយរបស់អ្នក។ ធ្វើតាមបញ្ជី ត្រូវធ្វើ ជាមុនសិន។
+Choose a state for each function. When it isn’t On, nobody can use it, and people see your message.	ជ្រើសស្ថានភាពសម្រាប់មុខងារនីមួយៗ។ ពេលមិនបើក គ្មាននរណាប្រើបាន ហើយអ្នកប្រើនឹងឃើញសាររបស់អ្នក។
+Search for a person to change their plan, give a discount, add days or block them.	ស្វែងរកអ្នកប្រើ ដើម្បីប្តូរ Plan ផ្តល់បញ្ចុះតម្លៃ បន្ថែមថ្ងៃ ឬបិទគណនី។
+KHQR and PayWay payments approve themselves. Approve bank transfers only after you see the money in your account.	ការបង់ KHQR និង PayWay Approve ដោយខ្លួនឯង។ Approve ការផ្ទេរធនាគារ តែក្រោយឃើញប្រាក់ Login។
+Change prices and limits here. Changes count right away for everyone on that plan.	កែតម្លៃ និងកំណត់នៅទីនេះ។ មានប្រសិទ្ធភាពភ្លាមសម្រាប់អ្នកប្រើ Plan នោះ។
+Make a code people type when they pay. You can limit how many times it is used and when it ends.	បង្កើតកូដដែលអ្នកប្រើវាយពេលបង់។ អាចកំណត់ចំនួនដងប្រើ និងថ្ងៃផុតកំណត់។
+Turn on a payment method and fill in its details. It shows at checkout once everything is filled in.	បើកវិធីបង់ប្រាក់ ហើយបំពេញព័ត៌មាន។ វានឹងបង្ហាញពេលបង់ប្រាក់ ពេលបំពេញគ្រប់។
+Copy the two addresses into your Meta app first, then paste the App ID and App secret here.	Copy Link ទាំងពីរទៅក្នុង Meta app ជាមុនសិន រួចបិទភ្ជាប់ App ID និង App secret នៅទីនេះ។
+Every line should say OK. The timer job has to run every minute for scheduled posts.	គ្រប់ជួរគួរតែបង្ហាញ ល្អ។ Cron job ត្រូវដំណើរការរៀងរាល់នាទីសម្រាប់ផុស Schedule។
+Each format looks different on Facebook. Formats that can’t hold your files are faded.	ទម្រង់នីមួយៗមើលទៅខុសគ្នាលើ Facebook។ ទម្រង់ដែលដាក់ឯកសាររបស់អ្នកមិនបាន នឹងព្រិលៗ។
+Write in any language. Add photos or a video, or pick them from Recent or your image library.	សរសេរជាភាសាណាក៏បាន។ ដាក់រូប ឬវីដេអូ ឬជ្រើសពី ថ្មីៗ ឬបណ្ណាល័យរូប។
+Leave the link empty to send people to the Page the post is on. Tap the bookmark to save a link or headline you use often.	ទុក Link ទទេ ដើម្បីបញ្ជូនអ្នកមើលទៅផេកដែលផុស។ ចុចរូបចំណាំ ដើម្បីរក្សាទុក Link ឬចំណងជើងដែលប្រើញឹកញាប់។
+Tick every Page that should get this post. Each Page counts as one post in your daily limit.	ធីកផេកទាំងអស់ដែលត្រូវផុស។ ផេកនីមួយៗរាប់ជាមួយផុសក្នុងកំណត់ប្រចាំថ្ងៃ។
+Added under your post right after it goes out. Good for a link, a song name or a sticker.	ដាក់នៅក្រោមផុសភ្លាមពេលផុសរួច។ ល្អសម្រាប់ Link ឈ្មោះបទ ឬស្ទីគ័រ។
+Now sends straight away. Later lets you pick a date and time.	ឥឡូវ គឺផុសភ្លាម។ ពេលក្រោយ អាចជ្រើសថ្ងៃ និងម៉ោង។
+Wait a little between Pages so they don’t all post at the same second.	រង់ចាំបន្តិចរវាងផេក ដើម្បីកុំឲ្យផុសក្នុងវិនាទីតែមួយ។
+# New stickers
+So funny	កំប្លែងណាស់
+Haha	ហាហា
+Heartbroken	ឈឺចាប់
+Crying	យំហើយ
+So sad	សេដណាស់
+Beautiful song	បទនេះពិរោះ
+Listen to the end	ស្តាប់ឲ្យចប់
+Next part	ភាគបន្ទាប់
+Please share	ចែករំលែកផង
+Follow us	Follow ផង
+Leave a comment	កុំភ្លេច Comment
+Going viral	ល្បីហើយ
+Good night	រាត្រីសួស្តី
+# Plain names
+Post later	ផុសពេលក្រោយ
+Clean up	សម្អាតផុស
+Answer comments	Auto Reply
+My pictures	រូបភាពរបស់ខ្ញុំ
+Photo and video editor	កែរូប និងវីដេអូ
+Add by link	ដាក់តាម Link
+Used before	ធ្លាប់ប្រើ
+Saved words	ពាក្យដែលបានរក្សាទុក
+Stickers in comments	ស្ទីគ័រក្នុង Comment
+Many posts at once	ផុសច្រើនក្នុងពេលតែមួយ
+Pictures	រូបភាព
+Answering comments isn’t part of your plan.	ការ Auto Reply មិនមានក្នុង Plan របស់អ្នកទេ។
+{n} comment reply	Auto Reply {n} ច្បាប់
+{n} comment replies	Auto Reply {n} ច្បាប់
+No images yet. Add some on the My pictures page.	មិនទាន់មានរូប។ ដាក់នៅទំព័ររូបភាពរបស់ខ្ញុំ។
+Pictures you add on the My pictures page also show here.	រូបដែលដាក់ក្នុងទំព័ររូបភាពរបស់ខ្ញុំក៏បង្ហាញនៅទីនេះដែរ។
+Write in any language. Add photos or a video, or pick them from Used before or My pictures.	សរសេរជាភាសាណាក៏បាន។ ដាក់រូប ឬវីដេអូ ឬជ្រើសពី ធ្លាប់ប្រើ ឬ រូបភាពរបស់ខ្ញុំ។
+Wait a few seconds between Pages so they don’t all post at the same moment.	រង់ចាំពីរបីវិនាទីរវាងផេក ដើម្បីកុំឲ្យផុសក្នុងពេលតែមួយ។
+{n} second	{n} វិនាទី
+{n} seconds	{n} វិនាទី
+Seconds	វិនាទី
+Starts in {n} sec	ចាប់ផ្តើមក្នុង {n} វិនាទី
+{n} post left today. Each Page counts as one.	នៅសល់ {n} ផុសថ្ងៃនេះ។ ផេកនីមួយៗរាប់មួយ។
+left today. Each Page counts as one.	នៅសល់ថ្ងៃនេះ។ ផេកនីមួយៗរាប់មួយ។
+Posts left today	ផុសនៅសល់ថ្ងៃនេះ
+/ {n}	/ {n}
+# Admin Overview with dates
+{n} days	{n} ថ្ងៃ
+{n} times	{n} ដង
+{n} time	{n} ដង
+{n} clients	{n} នាក់
+{n} client	{n} នាក់
+{n} plans	{n} Plan
+{n} plan	{n} Plan
+{x}. Changes are against the {n} days before.	{1}។ ប្រៀបធៀបជាមួយ {2} ថ្ងៃមុននោះ។
+{x}. Changes are against the {n} day before.	{1}។ ប្រៀបធៀបជាមួយ {2} ថ្ងៃមុននោះ។
+Download CSV	Download CSV
+Quick dates	ជ្រើសថ្ងៃរហ័ស
+Yesterday	ម្សិលមិញ
+7 days	៧ ថ្ងៃ
+30 days	៣០ ថ្ងៃ
+This month	ខែនេះ
+Last month	ខែមុន
+This year	ឆ្នាំនេះ
+All time	ទាំងអស់
+From	ពី
+To	ដល់
+Show	បង្ហាញ
+Income	ចំណូល
+New clients	អតិថិជនថ្មី
+Clients who posted	អតិថិជនដែលបានផុស
+Posts published	ផុសបានចេញ
+Comments answered	Comment ដែលបានឆ្លើយ
+Paying clients now	អតិថិជនបង់លុយឥឡូវនេះ
+{n}% worked	ជោគជ័យ {n}%
+{n} plan end within 7 days	{n} Plan ផុតក្នុង ៧ ថ្ងៃ
+{n} plans end within 7 days	{n} Plan ផុតក្នុង ៧ ថ្ងៃ
+No change	មិនប្រែប្រួល
+Up from zero	កើនពីសូន្យ
+Income, by day	ចំណូល តាមថ្ងៃ
+Income, by month	ចំណូល តាមខែ
+New clients, by day	អតិថិជនថ្មី តាមថ្ងៃ
+New clients, by month	អតិថិជនថ្មី តាមខែ
+Posts, by day	ផុស តាមថ្ងៃ
+Posts, by month	ផុស តាមខែ
+Clients who posted, by day	អតិថិជនដែលបានផុស តាមថ្ងៃ
+Clients who posted, by month	អតិថិជនដែលបានផុស តាមខែ
+Clients	អតិថិជន
+From sign-up to paying	ពីចុះឈ្មោះ ដល់បង់លុយ
+People who joined in these dates.	អ្នកដែលចុះឈ្មោះក្នុងថ្ងៃទាំងនេះ។
+Nobody joined in these dates.	គ្មាននរណាចុះឈ្មោះក្នុងថ្ងៃទាំងនេះទេ។
+Joined	បានចុះឈ្មោះ
+Connected Facebook	បានភ្ជាប់ Facebook
+Posted at least once	បានផុសយ៉ាងហោចណាស់ម្តង
+Paid at least once	បានបង់លុយយ៉ាងហោចណាស់ម្តង
+Clients by plan, now	អតិថិជនតាម Plan ឥឡូវនេះ
+No clients yet.	មិនទាន់មានអតិថិជនទេ។
+Most active clients	អតិថិជនសកម្មបំផុត
+No posts in these dates.	គ្មានផុសក្នុងថ្ងៃទាំងនេះទេ។
+Paid	បានបង់
+Plans ending in the next 7 days	Plan ដែលនឹងផុតក្នុង ៧ ថ្ងៃខាងមុខ
+Make invoice	បង្កើត Invoice
+Money and posts	លុយ និងផុស
+Income by plan	ចំណូលតាម Plan
+No payments in these dates.	គ្មានការបង់លុយក្នុងថ្ងៃទាំងនេះទេ។
+How people paid	របៀបដែលគេបង់លុយ
+What people post	អ្វីដែលគេផុស
+Why posts failed	ហេតុអ្វីផុសមិនជោគជ័យ
+No failed posts in these dates.	គ្មានផុសមិនជោគជ័យក្នុងថ្ងៃទាំងនេះទេ។
+No reason given	គ្មានហេតុផល
+Time zone	ម៉ោងតំបន់
+Used for dates in the admin Overview.	ប្រើសម្រាប់ថ្ងៃខែក្នុង Overview របស់ Admin។
+Cambodia (UTC+7)	កម្ពុជា (UTC+7)
+Thailand (UTC+7)	ថៃ (UTC+7)
+Vietnam (UTC+7)	វៀតណាម (UTC+7)
+Singapore (UTC+8)	សិង្ហបុរី (UTC+8)
+# Admin: managing a user, gifts
+Give a gift	ផ្តល់កាដូ
+A free plan for a set number of days. If they already have this plan, the days are added to the time they have left. They see a thank-you note the next time they open the site.	ផ្តល់ Plan ឥតគិតថ្លៃតាមចំនួនថ្ងៃ។ បើគេមាន Plan នេះរួចហើយ ថ្ងៃនឹងបូកបន្ថែមលើថ្ងៃដែលនៅសល់។ គេនឹងឃើញសារអរគុណពេលបើកវេបសាយលើកក្រោយ។
+How long	រយៈពេល
+3 days	៣ ថ្ងៃ
+15 days	១៥ ថ្ងៃ
+1 month	១ ខែ
+3 months	៣ ខែ
+6 months	៦ ខែ
+1 year	១ ឆ្នាំ
+Other	ផ្សេងទៀត
+Days	ថ្ងៃ
+Message to them	សារទៅកាន់គេ
+Message	សារ
+Optional	មិនចាំបាច់
+Thank you for using our tools!	អរគុណដែលបានប្រើឧបករណ៍របស់យើង!
+Give gift	ផ្តល់កាដូ
++{n} days	+{n} ថ្ងៃ
+Use a minus to take days off, like -10	ដាក់សញ្ញាដក ដើម្បីដកថ្ងៃចេញ ឧ. -10
+Change days	ប្តូរចំនួនថ្ងៃ
+Account details	ព័ត៌មានគណនី
+Billing details	ព័ត៌មាន Invoice
+Shown on their invoices	បង្ហាញលើ Invoice របស់គេ
+Password	Password
+Make a link so they can choose a new password themselves. It works once, for 24 hours. Or type a new password for them under Account details.	បង្កើត Link ដើម្បីឲ្យគេដាក់ Password ថ្មីដោយខ្លួនឯង។ ប្រើបានតែម្តង ក្នុងរយៈ ២៤ ម៉ោង។ ឬវាយ Password ថ្មីឲ្យគេ នៅផ្នែកព័ត៌មានគណនី។
+Make reset link	បង្កើត Link ប្តូរ Password
+Email them a reset link	ផ្ញើ Link ប្តូរ Password តាមអ៊ីមែល
+Send this link to them. It works once, for 24 hours: {x}	ផ្ញើ Link នេះទៅគេ។ ប្រើបានតែម្តង ក្នុង ២៤ ម៉ោង៖ {x}
+A reset link was emailed. It works for 24 hours.	បានផ្ញើ Link តាមអ៊ីមែលហើយ។ ប្រើបាន ២៤ ម៉ោង។
+See the site as them	មើលវេបសាយជាគណនីរបស់គេ
+Open the site as {x}? Anything you do there happens on their account.	បើកវេបសាយជា {x}? អ្វីដែលអ្នកធ្វើ នឹងកើតឡើងលើគណនីរបស់គេ។
+You’re seeing the site as {x}. What you do here happens on their account.	អ្នកកំពុងមើលវេបសាយជា {x}។ អ្វីដែលអ្នកធ្វើនៅទីនេះ កើតឡើងលើគណនីរបស់គេ។
+Back to admin	ត្រឡប់ទៅ Admin
+You got a gift!	អ្នកទទួលបានកាដូ!
+Gift: {x}, {n} days. {x}	កាដូ៖ {1} {2} ថ្ងៃ។ {3}
+Gift: {x}, {n} days.	កាដូ៖ {1} {2} ថ្ងៃ។
+Gift: {x}, {n} day.	កាដូ៖ {1} {2} ថ្ងៃ។
+Gift sent to {x}: {x}, {n} days, added to their time.	បានផ្ញើកាដូទៅ {1}៖ {2} {3} ថ្ងៃ បូកបន្ថែមលើថ្ងៃដែលនៅសល់។
+Gift sent to {x}: {x}, {n} days, starting today.	បានផ្ញើកាដូទៅ {1}៖ {2} {3} ថ្ងៃ ចាប់ពីថ្ងៃនេះ។
+On the free plan	នៅ Plan ឥតគិតថ្លៃ
+Tick all shown	ធីកទាំងអស់
+Do this	ធ្វើអ្វី
+Add or take off days	បន្ថែម ឬដកថ្ងៃ
+Set a discount	ដាក់បញ្ចុះតម្លៃ
+Percent off	បញ្ចុះជាភាគរយ
+Apply	អនុវត្ត
+1 person ticked	បានធីក ១ នាក់
+{n} people ticked	បានធីក {n} នាក់
+{n} people changed.	បានប្តូរ {n} នាក់។
+{n} person changed.	បានប្តូរ {n} នាក់។
+Tick at least one person first.	សូមធីកយ៉ាងហោចណាស់ម្នាក់សិន។
+Choose a paid plan for the gift.	សូមជ្រើស Plan បង់លុយសម្រាប់កាដូ។
+Choose how many days to give.	សូមជ្រើសចំនួនថ្ងៃដែលចង់ផ្តល់។
+You can’t open another admin’s account.	អ្នកមិនអាចបើកគណនី Admin ផ្សេងបានទេ។
+Unblock this person first.	សូមដោះការបិទអ្នកនេះសិន។
+This is your own account.	នេះជាគណនីរបស់អ្នកផ្ទាល់។
+You’re seeing the site as this person:	អ្នកកំពុងមើលវេបសាយជាគណនីនេះ៖
+What you do here happens on their account.	អ្វីដែលអ្នកធ្វើនៅទីនេះ កើតឡើងលើគណនីរបស់គេ។
+Pick any dates at the top. Every number and chart changes to match, and compares with the same number of days before.	ជ្រើសថ្ងៃណាក៏បាននៅខាងលើ។ លេខ និងក្រាហ្វទាំងអស់ប្តូរតាម ហើយប្រៀបធៀបជាមួយចំនួនថ្ងៃដូចគ្នាមុននោះ។
+Open a person to give a gift, add days, change their plan, password or details. Tick several people to change them all at once.	បើកអ្នកប្រើម្នាក់ ដើម្បីផ្តល់កាដូ បន្ថែមថ្ងៃ ប្តូរ Plan Password ឬព័ត៌មាន។ ធីកច្រើននាក់ ដើម្បីប្តូរព្រមគ្នា។
+Filter by dates, client, method or step. Click an order number to see its whole story.	ច្រោះតាមថ្ងៃ អតិថិជន វិធីបង់ ឬដំណាក់កាល។ ចុចលេខ Order ដើម្បីមើលដំណើររឿងទាំងមូល។
+Payment log	Payment Log
+Every step of every payment: orders, invoices, KHQR and PayWay checkouts, money received, plans started, gifts and closed orders.	គ្រប់ដំណាក់កាលនៃការបង់ប្រាក់៖ Order Invoice KHQR និង PayWay លុយចូល Plan ចាប់ផ្តើម កាដូ និង Order ដែលបានបិទ។
+Client, email or reference	អតិថិជន អ៊ីមែល ឬលេខយោង
+Method	វិធីបង់
+What happened	អ្វីដែលកើតឡើង
+Every method	គ្រប់វិធី
+Bank transfer	ផ្ទេរតាមធនាគារ
+Free	ឥតគិតថ្លៃ
+Gift	កាដូ
+Everything	ទាំងអស់
+Money received	លុយបានចូល
+Plan started	Plan បានចាប់ផ្តើម
+Orders and invoices	Order និង Invoice
+Checkout opened	បានបើកទំព័របង់ប្រាក់
+Waiting for a check	កំពុងរង់ចាំពិនិត្យ
+Closed	បានបិទ
+Free and gifts	ឥតគិតថ្លៃ និងកាដូ
+Showing order {n} only.	បង្ហាញតែ Order លេខ {n}។
+Show all	បង្ហាញទាំងអស់
+Gifts given	កាដូដែលបានផ្តល់
+Waiting	កំពុងរង់ចាំ
+Not paid or to check	មិនទាន់បង់ ឬត្រូវពិនិត្យ
+{n} events	{n} ព្រឹត្តិការណ៍
+{n} event	{n} ព្រឹត្តិការណ៍
+Gift from admin, plan started	កាដូពី Admin Plan បានចាប់ផ្តើម
+Latest payment steps	ដំណាក់កាលបង់ប្រាក់ចុងក្រោយ
+Open the full payment log	បើក Payment Log ទាំងមូល
+Only the newest 5,000 are shown. Pick fewer days to see older ones.	បង្ហាញតែ ៥,០០០ ថ្មីបំផុត។ ជ្រើសថ្ងៃតិចជាងនេះ ដើម្បីមើលចាស់ៗ។
+See all in Payment log	មើលទាំងអស់ក្នុង Payment Log
+# Select many and delete
+Select all	ជ្រើសទាំងអស់
+None selected	មិនទាន់ជ្រើស
+1 selected	បានជ្រើស ១
+{n} selected	បានជ្រើស {n}
+Delete selected	លុបអ្វីដែលបានជ្រើស
+Delete the pictures you selected? This can’t be undone.	លុបរូបភាពដែលបានជ្រើស? មិនអាចយកមកវិញបានទេ។
+Delete the rules you selected?	លុបច្បាប់ដែលបានជ្រើស?
+{n} pictures deleted.	បានលុបរូបភាព {n}។
+{n} picture deleted.	បានលុបរូបភាព {n}។
+{n} pictures kept, because a comment rule or a waiting post uses them.	រក្សាទុករូបភាព {n} ព្រោះច្បាប់ Auto Reply ឬផុសដែលកំពុងរង់ចាំកំពុងប្រើ។
+{n} picture kept, because a comment rule or a waiting post uses them.	រក្សាទុករូបភាព {n} ព្រោះច្បាប់ Auto Reply ឬផុសដែលកំពុងរង់ចាំកំពុងប្រើ។
+{n} rules deleted.	បានលុបច្បាប់ {n}។
+{n} rule deleted.	បានលុបច្បាប់ {n}។
+Select {x}	ជ្រើស {x}
+Select this rule	ជ្រើសច្បាប់នេះ
+Delete post files after	លុបឯកសារផុសក្រោយ
+Photos and videos uploaded for a post are deleted from this server this long after the post is done. The post stays on Facebook.	រូបភាព និងវីដេអូដែលបង្ហោះសម្រាប់ផុស នឹងលុបចេញពី Server នេះ ក្រោយផុសរួចតាមរយៈពេលនេះ។ ផុសនៅលើ Facebook នៅដដែល។
+Delete My pictures after	លុប រូបភាពរបស់ខ្ញុំ ក្រោយ
+Pictures customers keep in My pictures. Pictures used by a comment rule or a waiting post are kept.	រូបភាពដែលអតិថិជនទុកក្នុង រូបភាពរបស់ខ្ញុំ។ រូបដែលច្បាប់ Auto Reply ឬផុសរង់ចាំកំពុងប្រើ នឹងរក្សាទុក។
+1 day	១ ថ្ងៃ
+14 days	១៤ ថ្ងៃ
+60 days	៦០ ថ្ងៃ
+90 days	៩០ ថ្ងៃ
+180 days	១៨០ ថ្ងៃ
+Never	មិនដែល
+Stored files	ឯកសារដែលបានរក្សាទុក
+Files kept on this server, by person. Old files are deleted by themselves using the times above. You can also delete them now. Files for waiting posts and comment rules are always kept.	ឯកសារដែលទុកលើ Server នេះ តាមអ្នកប្រើម្នាក់ៗ។ ឯកសារចាស់នឹងលុបដោយខ្លួនឯងតាមរយៈពេលខាងលើ។ អ្នកក៏អាចលុបឥឡូវនេះបានដែរ។ ឯកសារសម្រាប់ផុសកំពុងរង់ចាំ និងច្បាប់ Auto Reply នឹងរក្សាទុកជានិច្ច។
+No files stored.	គ្មានឯកសារទុកទេ។
+Delete the stored files of the people you selected? Their posts on Facebook stay.	លុបឯកសាររបស់អ្នកដែលបានជ្រើស? ផុសនៅលើ Facebook នៅដដែល។
+{n} post files	ឯកសារផុស {n}
+{n} post file	ឯកសារផុស {n}
+{n} pictures	រូបភាព {n}
+{n} picture	រូបភាព {n}
+{n} files deleted. Files for waiting posts and comment rules were kept.	បានលុបឯកសារ {n}។ ឯកសារសម្រាប់ផុសរង់ចាំ និងច្បាប់ Auto Reply បានរក្សាទុក។
+{n} file deleted. Files for waiting posts and comment rules were kept.	បានលុបឯកសារ {n}។ ឯកសារសម្រាប់ផុសរង់ចាំ និងច្បាប់ Auto Reply បានរក្សាទុក។
+Delete from Facebook	លុបចេញពី Facebook
+Delete the selected posts from Facebook? This can’t be undone.	លុបផុសដែលបានជ្រើសចេញពី Facebook? មិនអាចយកមកវិញបានទេ។
+Cancel selected	បោះបង់អ្វីដែលបានជ្រើស
+Cancel the selected waiting posts?	បោះបង់ផុសដែលកំពុងរង់ចាំដែលបានជ្រើស?
+Select this post	ជ្រើសផុសនេះ
+{n} posts cancelled.	បានបោះបង់ផុស {n}។
+{n} post cancelled.	បានបោះបង់ផុស {n}។
+{n} posts deleted from Facebook.	បានលុបផុស {n} ចេញពី Facebook។
+{n} post deleted from Facebook.	បានលុបផុស {n} ចេញពី Facebook។
+Facebook doesn’t let apps delete Stories. Delete it in the Facebook app. Stories also go away by themselves after 24 hours.	Facebook មិនអនុញ្ញាតឲ្យកម្មវិធីលុប Story ទេ។ សូមលុបក្នុងកម្មវិធី Facebook។ Story ក៏បាត់ដោយខ្លួនឯងក្រោយ ២៤ ម៉ោង។
+Facebook needs your permission to delete posts. Reconnect the account on the Facebook accounts page, keep every box ticked, then try again.	Facebook ត្រូវការការអនុញ្ញាតពីអ្នកដើម្បីលុបផុស។ សូមភ្ជាប់គណនីម្តងទៀតនៅទំព័រគណនី Facebook ធីកគ្រប់ប្រអប់ ហើយសាកម្តងទៀត។
+Facebook didn’t delete it. Try again in a minute.	Facebook មិនបានលុបទេ។ សូមសាកម្តងទៀតក្នុងមួយនាទី។
+Your invoices, payment log and invoice details are on the Billing page.	Invoice Payment Log និងព័ត៌មាន Invoice របស់អ្នក នៅទំព័រ Invoice។
+# My account: plan details, plan changes
+My plan	Plan របស់ខ្ញុំ
+Current plan	Plan បច្ចុប្បន្ន
+Member since	ជាសមាជិកតាំងពី
+Plan started	Plan ចាប់ផ្តើម
+Expiry date	ថ្ងៃផុតកំណត់
+Days left	ថ្ងៃនៅសល់
+Posts today	ផុសថ្ងៃនេះ
+Facebook accounts	គណនី Facebook
+Pages connected	ផេកដែលបានភ្ជាប់
+Your discount	ការបញ្ចុះតម្លៃរបស់អ្នក
+Paid in total	បានបង់សរុប
+Active	កំពុងប្រើ
+Active, no end date	កំពុងប្រើ គ្មានថ្ងៃផុតកំណត់
+Ends soon	ជិតផុតកំណត់
+Free plan	Plan ឥតគិតថ្លៃ
+Renew or change plan	បន្ត ឬប្តូរ Plan
+{n} of {n}	{1} ក្នុងចំណោម {2}
+${x} a month	${x} ក្នុងមួយខែ
+{x}% off	បញ្ចុះ {x}%
+until {x}	រហូតដល់ {x}
+Your plan ends in {n} days. Renew now: the new time is added after your current end date, so you lose nothing.	Plan របស់អ្នកនឹងផុតក្នុង {n} ថ្ងៃទៀត។ បន្តឥឡូវនេះ៖ ពេលវេលាថ្មីនឹងបូកបន្ថែមក្រោយថ្ងៃផុតកំណត់បច្ចុប្បន្ន ដូច្នេះអ្នកមិនខាតអ្វីទេ។
+Your plan ends in {n} day. Renew now: the new time is added after your current end date, so you lose nothing.	Plan របស់អ្នកនឹងផុតក្នុង {n} ថ្ងៃទៀត។ បន្តឥឡូវនេះ៖ ពេលវេលាថ្មីនឹងបូកបន្ថែមក្រោយថ្ងៃផុតកំណត់បច្ចុប្បន្ន ដូច្នេះអ្នកមិនខាតអ្វីទេ។
+How renewing and changing plans works	របៀបបន្ត និងប្តូរ Plan
+Renew the same plan:	បន្ត Plan ដដែល៖
+the new months are added after your current end date.	ខែថ្មីនឹងបូកបន្ថែមក្រោយថ្ងៃផុតកំណត់បច្ចុប្បន្ន។
+Upgrade or downgrade:	តម្លើង ឬបន្ថយ Plan៖
+the new plan starts right away. The days you have left are not lost. They are turned into days on the new plan, by price. For example, 20 days of a $3.99 plan become 26 days of a $2.99 plan, or 15 days of a $4.99 plan.	Plan ថ្មីចាប់ផ្តើមភ្លាមៗ។ ថ្ងៃដែលនៅសល់មិនបាត់ទេ។ វាត្រូវប្តូរទៅជាថ្ងៃលើ Plan ថ្មី តាមតម្លៃ។ ឧទាហរណ៍ ២០ ថ្ងៃនៃ Plan $3.99 ក្លាយជា ២៦ ថ្ងៃនៃ Plan $2.99 ឬ ១៥ ថ្ងៃនៃ Plan $4.99។
+When a plan ends, your account moves to the free plan. Your Pages and history stay.	ពេល Plan ផុតកំណត់ គណនីរបស់អ្នកនឹងទៅ Plan ឥតគិតថ្លៃ។ ផេក និងប្រវត្តិនៅដដែល។
+Includes {n} days carried over from {x}.	រួមបញ្ចូល {1} ថ្ងៃ ដែលផ្ទេរមកពី {2}។
+You have {n} days of {x} left.	អ្នកនៅសល់ {1} ថ្ងៃនៃ Plan {2}។
+You have {n} day of {x} left.	អ្នកនៅសល់ {1} ថ្ងៃនៃ Plan {2}។
+Renewing {x} adds the new months after your end date.	ការបន្ត {x} នឹងបូកខែថ្មីបន្ថែមក្រោយថ្ងៃផុតកំណត់។
+Changing plan starts it today and turns your days left into: {x}, plus the months you buy.	ការប្តូរ Plan នឹងចាប់ផ្តើមថ្ងៃនេះ ហើយប្តូរថ្ងៃនៅសល់ទៅជា៖ {x} បូកនឹងខែដែលអ្នកទិញ។
+# Staff roles
+Staff and roles	បុគ្គលិក និង Role
+Each staff member has one role. The role decides which admin pages they see and what they can change. Customers have no role.	បុគ្គលិកម្នាក់ៗមាន Role មួយ។ Role កំណត់ថាគេឃើញទំព័រ Admin ណាខ្លះ និងអាចកែអ្វីបាន។ អតិថិជនគ្មាន Role ទេ។
+Staff	បុគ្គលិក
+Owner	ម្ចាស់
+Finance	ហិរញ្ញវត្ថុ
+Support	ជំនួយអតិថិជន
+No role (customer)	គ្មាន Role (អតិថិជន)
+Staff role	Role បុគ្គលិក
+Save role	រក្សាទុក Role
+Role	Role
+Role for {x}	Role សម្រាប់ {x}
+Add a staff member	បន្ថែមបុគ្គលិក
+They need an account first. Ask them to sign up, then add their email here.	គេត្រូវមានគណនីសិន។ ប្រាប់គេឲ្យចុះឈ្មោះ រួចបញ្ចូលអ៊ីមែលគេនៅទីនេះ។
+Only the owner can give or remove roles.	មានតែម្ចាស់ទេដែលអាចផ្តល់ ឬដក Role។
+What each role can do	Role នីមួយៗអាចធ្វើអ្វីខ្លះ
+Permission	Permission
+See the Overview numbers	មើលលេខក្នុង Overview
+See users and their details	មើលអ្នកប្រើ និងព័ត៌មានរបស់គេ
+Give gifts, days, plans and discounts	ផ្តល់កាដូ ថ្ងៃ Plan និងបញ្ចុះតម្លៃ
+Edit details, reset passwords, block, see the site as them	កែព័ត៌មាន ប្តូរ Password បិទគណនី មើលវេបសាយជាគណនីគេ
+Delete users	លុបអ្នកប្រើ
+Approve payments, make invoices, see the payment log	Approve ការបង់ប្រាក់ បង្កើត Invoice មើល Payment Log
+Change plans and discount codes	កែ Plan និងកូដបញ្ចុះតម្លៃ
+Change functions, home page and site settings	កែមុខងារ ទំព័រដើម និង Settings វេបសាយ
+Change the Facebook app, payment methods, email and server	កែ Facebook app វិធីបង់ប្រាក់ អ៊ីមែល និង Server
+See the activity log	មើល Log សកម្មភាព
+Give and remove staff roles	ផ្តល់ និងដក Role បុគ្គលិក
+Your role can’t do this. Ask the owner.	Role របស់អ្នកមិនអាចធ្វើការនេះបានទេ។ សូមសួរម្ចាស់។
+You can’t change your own role.	អ្នកមិនអាចប្តូរ Role ខ្លួនឯងបានទេ។
+Choose a role.	សូមជ្រើស Role។
+The site needs at least one owner.	វេបសាយត្រូវមានម្ចាស់យ៉ាងហោចណាស់ម្នាក់។
+No account uses that email. Ask them to sign up first.	គ្មានគណនីប្រើអ៊ីមែលនេះទេ។ សូមប្រាប់គេឲ្យចុះឈ្មោះសិន។
+{x} is now a customer, with no staff role.	{x} ឥឡូវជាអតិថិជន គ្មាន Role បុគ្គលិក។
+{x} is now Owner.	{x} ឥឡូវជាម្ចាស់។
+{x} is now Admin.	{x} ឥឡូវជា Admin។
+{x} is now Finance.	{x} ឥឡូវជាហិរញ្ញវត្ថុ។
+{x} is now Support.	{x} ឥឡូវជាជំនួយអតិថិជន។
+You can’t open a staff member’s account.	អ្នកមិនអាចបើកគណនីបុគ្គលិកបានទេ។
+Only the owner can delete a staff member.	មានតែម្ចាស់ទេដែលអាចលុបបុគ្គលិក។
+Only the owner can block a staff member.	មានតែម្ចាស់ទេដែលអាចបិទគណនីបុគ្គលិក។
+, you	, អ្នក
+Owner can do everything. Admin can do everything except roles and the Facebook, payment, email and server settings. Finance handles money. Support helps customers.	ម្ចាស់អាចធ្វើបានគ្រប់យ៉ាង។ Admin ធ្វើបានគ្រប់យ៉ាង លើកលែង Role និង Settings Facebook ការបង់ប្រាក់ អ៊ីមែល និង Server។ ហិរញ្ញវត្ថុគ្រប់គ្រងលុយ។ ជំនួយអតិថិជនជួយអតិថិជន។
+# Footer, contact, legal
+Terms of Service	លក្ខខណ្ឌប្រើប្រាស់
+Privacy Policy	គោលការណ៍ឯកជនភាព
+Contact us	ទាក់ទងមកយើង
+We accept	យើងទទួល
+Pay the way you like	បង់តាមវិធីដែលអ្នកចូលចិត្ត
+Ways to pay	វិធីបង់ប្រាក់
+Questions about your account, a payment or a post? We’re happy to help.	មានសំណួរអំពីគណនី ការបង់ប្រាក់ ឬផុស? យើងរីករាយជួយ។
+Contact details aren’t added yet.	មិនទាន់មានព័ត៌មានទំនាក់ទំនងនៅឡើយទេ។
+See also the	សូមមើលផងដែរ
+Questions?	មានសំណួរ?
+Questions or a request to delete your data?	មានសំណួរ ឬចង់ស្នើលុបទិន្នន័យ?
+Contact and terms	ទំនាក់ទំនង និងលក្ខខណ្ឌ
+How customers reach you, and the Terms of Service and Privacy Policy pages.	របៀបដែលអតិថិជនទាក់ទងអ្នក និងទំព័រលក្ខខណ្ឌប្រើប្រាស់ និងគោលការណ៍ឯកជនភាព។
+Support email	អ៊ីមែលជំនួយ
+Shown to customers.	បង្ហាញដល់អតិថិជន។
+Phone	លេខទូរស័ព្ទ
+Optional. For example 012 345 678	មិនចាំបាច់។ ឧ. 012 345 678
+Opening hours	ម៉ោងធ្វើការ
+Optional. For example Every day, 8:00 to 20:00	មិនចាំបាច់។ ឧ. រៀងរាល់ថ្ងៃ ម៉ោង ៨:០០ ដល់ ២០:០០
+Note on the contact page	សារនៅទំព័រទំនាក់ទំនង
+Terms of Service, English	លក្ខខណ្ឌប្រើប្រាស់ ភាសាអង់គ្លេស
+Terms of Service, Khmer	លក្ខខណ្ឌប្រើប្រាស់ ភាសាខ្មែរ
+Privacy Policy, English	គោលការណ៍ឯកជនភាព ភាសាអង់គ្លេស
+Privacy Policy, Khmer	គោលការណ៍ឯកជនភាព ភាសាខ្មែរ
+Lines that start with # become headings. {site} becomes the site name.	បន្ទាត់ដែលចាប់ផ្តើមដោយ # ក្លាយជាចំណងជើង។ {site} ក្លាយជាឈ្មោះវេបសាយ។
+{days} becomes how long post files are kept.	{days} ក្លាយជារយៈពេលរក្សាទុកឯកសារផុស។
+Terms of Service address	អាសយដ្ឋានលក្ខខណ្ឌប្រើប្រាស់
+User data deletion: instructions address	អាសយដ្ឋានការណែនាំលុបទិន្នន័យអ្នកប្រើ
+# Plan levels
+Free forever	ឥតគិតថ្លៃជារៀងរហូត
+Starter level	កម្រិតចាប់ផ្ដើម
+Basic level	កម្រិតមូលដ្ឋាន
+Standard level	កម្រិតស្តង់ដារ
+Premium level	កម្រិតពិសេស
+Professional level	កម្រិតវិជ្ជាជីវៈ
+Enterprise level	កម្រិតសហគ្រាស
+# Home polish
+How it works	របៀបដំណើរការ
+Formats	ប្រភេទផុស
+Plans	Plan
+Questions	សំណួរ
+See plans	មើល Plan
+Many Pages in one tap	ផេកច្រើនក្នុងមួយចុច
+Post later, any time	ផុសពេលក្រោយ ពេលណាក៏បាន
+Answers comments by itself	Auto Reply
+ខ្មែរ and English	ខ្មែរ និង English
+Three steps, then you’re posting	បីជំហាន រួចអ្នកអាចផុសបាន
+Connect Facebook	ភ្ជាប់ Facebook
+Log in with Facebook and pick the Pages you want. We never see your password.	ចូលតាម Facebook ហើយជ្រើសផេកដែលអ្នកចង់បាន។ យើងមិនដែលឃើញ Password របស់អ្នកទេ។
+Write once	សរសេរតែម្តង
+Add words, a photo, a video or a Reel. See how it looks before it goes out.	បន្ថែមអក្សរ រូបភាព វីដេអូ ឬ Reel។ មើលរូបរាងមុនពេលផុសចេញ។
+Send everywhere	ផុសទៅគ្រប់ផេក
+Post now or pick a time. Each Page gets it, a few seconds apart.	ផុសឥឡូវ ឬជ្រើសពេល។ ផេកនីមួយៗទទួលបាន ឃ្លាតពីគ្នាប៉ុន្មានវិនាទី។
+Ready to post to all your Pages?	ត្រៀមផុសទៅគ្រប់ផេករបស់អ្នកហើយឬនៅ?
+Start free. Upgrade only when you need more.	ចាប់ផ្តើមឥតគិតថ្លៃ។ តម្លើង Plan តែពេលអ្នកត្រូវការបន្ថែម។
+Sections	ផ្នែក
+You	អ្នក
+Photo carousel	រូបភាព Carousel
+Video carousel	វីដេអូ Carousel
+Tap to choose, or drop it here. JPG or PNG.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ JPG ឬ PNG។
+Tap to choose, or drop them here. JPG or PNG.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ JPG ឬ PNG។
+Tap to choose, or drop it here. MP4.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ MP4។
+Tap to choose, or drop them here. MP4.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ MP4។
+Tap to choose, or drop it here. JPG, PNG or MP4.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ JPG, PNG ឬ MP4។
+Tap to choose, or drop them here. JPG, PNG or MP4.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ JPG, PNG ឬ MP4។
+Add a photo	ដាក់រូប
+Add photos	ដាក់រូបភាព
+Add a video	ដាក់វីដេអូ
+Add photos or a video	ដាក់រូប ឬវីដេអូ
+Add more	ដាក់បន្ថែម
+Total	សរុប
+Earlier month	ខែមុន
+Later month	ខែបន្ទាប់
+Date	កាលបរិច្ឆេទ
+Download QR as image	Download QR ជារូបភាព
+Your rules	Rule របស់អ្នក
