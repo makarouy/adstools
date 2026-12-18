@@ -626,3 +626,4 @@ body:not(.app) footer.sitefoot .legal a:hover,body:not(.app) footer.sitefoot .re
 .sendbar::-webkit-progress-bar{background:var(--soft)}
 .sendbar::-webkit-progress-value{background:#6dc0b3;border-radius:3px;transition:width .4s}
 .sendbar::-moz-progress-bar{background:#6dc0b3}
+#composer>.preview{display:flex;flex-direction:column}#composer>.preview>.launchpad{order:1;margin-top:22px;margin-bottom:0}#composer>.preview>h2{margin-top:0}

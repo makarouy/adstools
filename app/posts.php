@@ -27,13 +27,23 @@ function start_upload(array $u, string $kind, string $name, int $size): int
 function add_chunk(array $u, int $id, int $offset, string $tmp): array
 {
     db()->beginTransaction();
-    $m = row('SELECT * FROM media WHERE id=? AND user_id=? AND post_id IS NULL AND ready=0 FOR UPDATE', [$id, $u['id']]);
+    $m = row('SELECT * FROM media WHERE id=? AND user_id=? AND post_id IS NULL FOR UPDATE', [$id, $u['id']]);
     $len = filesize($tmp);
+    // A piece sent again after a lost answer: it is already here, so say how far the file is.
+    if ($m && $offset < (int)$m['received'] && $offset + $len <= (int)$m['received']) {
+        db()->rollBack();
+        return ['received' => (int)$m['received'], 'ready' => (bool)$m['ready']];
+    }
+    if ($m && $m['ready']) $m = null;
     if (!$m || $offset !== (int)$m['received'] || $offset + $len > (int)$m['size']) {
         db()->rollBack();
         throw new UserError('The upload was interrupted. Add the file again.');
     }
-    if (file_put_contents(media_path($m), file_get_contents($tmp), FILE_APPEND) !== $len) {
+    // Written at its place, not appended, so a piece that broke off halfway last time is simply overwritten.
+    $fh = fopen(media_path($m), 'c');
+    $wrote = $fh && fseek($fh, $offset) === 0 ? fwrite($fh, file_get_contents($tmp)) : false;
+    if ($fh) { ftruncate($fh, $offset + max(0, (int)$wrote)); fclose($fh); }
+    if ($wrote !== $len) {
         db()->rollBack();
         throw new UserError('The server ran out of space for this file.');
     }

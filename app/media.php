@@ -188,3 +188,19 @@ function delete_user(array $u): void
     q('DELETE FROM users WHERE id=?', [$u['id']]);
     delete_files($files);
 }
+
+
+/** Remakes a video as plain H.264 + AAC MP4, the kind Facebook always takes. Used when Facebook keeps refusing the original.
+    Returns the media row with its new size, or null when the server has no ffmpeg or the remake failed. */
+function video_make_standard(array $m): ?array
+{
+    if (!ffmpeg_ok() || $m['kind'] !== 'video') return null;
+    $src = media_path($m); $tmp = "$src.std.mp4";
+    exec(escapeshellarg(cfg('ffmpeg')) . ' -y -v error -i ' . escapeshellarg($src) . ' -map 0:v:0 -map "0:a:0?" -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p'
+        . ' -vf "scale=trunc(min(iw\\,1920)/2)*2:-2" -c:a aac -b:a 128k -ar 48000 -movflags +faststart ' . escapeshellarg($tmp) . ' 2>&1', $out, $code);
+    if ($code !== 0 || !is_file($tmp) || filesize($tmp) < 1000) { @unlink($tmp); error_log('Video remake: ' . implode(' ', array_slice($out, -3))); return null; }
+    rename($tmp, $src);
+    clearstatcache(true, $src);
+    q('UPDATE media SET size=?, received=?, fb_ref=NULL WHERE id=?', [filesize($src), filesize($src), $m['id']]);
+    return ['size' => filesize($src), 'fb_ref' => null] + $m;
+}

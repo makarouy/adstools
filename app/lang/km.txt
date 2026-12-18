@@ -1,15 +1,9 @@
 # English, a tab, then everyday Khmer. {n} is a number, {x} is any text. Use {1}, {2} when the order changes.
 # Menu and frame
 Dashboard	Dashboard
-Calendar	ប្រតិទិន
-History	ប្រវត្តិផុស
-New	ផុសថ្មី
 Replies	Auto Reply
 Live	Live
 Images	រូបភាព
-Pages	ផេក
-Clean up	សម្អាតផុស
-Billing	បង់ប្រាក់
 Admin	Admin
 More	ផ្សេងៗ
 Search your posts	ស្វែងរកផុសរបស់អ្នក
@@ -59,7 +53,6 @@ Today	ថ្ងៃនេះ
 Just now	អម្បាញ់មិញ
 Loading	កំពុងផ្ទុក
 Name	ឈ្មោះ
-Email	អ៊ីមែល
 Password	Password
 Status	ស្ថានភាព
 Date	កាលបរិច្ឆេទ
@@ -78,7 +71,6 @@ Post	ផុស
 Posts	ផុស
 Page	ផេក
 Plan	Plan
-Plans	Plan
 Profile	ប្រវត្តិរូប
 Avatar	រូបតំណាង
 Automatic	Auto
@@ -102,18 +94,12 @@ To do	ត្រូវធ្វើ
 Chart: {n} in all	ក្រាប៖ សរុប {n}
 {x}: {n} in all	{x}៖ សរុប {n}
 # Post formats
-Status or link	ស្ទាតុស ឬ Link
-Photos	រូបថត
-Video	វីដេអូ
 Reel	Reel
 Reels	Reels
 Story	Story
 Stories	Stories
 Photo cards	កាតរូបថត
 Video + photo cards	កាតវីដេអូ + រូបថត
-Photo with button	រូបថតមាន Button
-Video with button	វីដេអូមាន Button
-Full-screen page	ទំព័រពេញអេក្រង់
 Format	ទម្រង់
 # Function names and states
 Scheduling	Schedule ផុស
@@ -615,7 +601,6 @@ Choose one of the avatars.	សូមជ្រើសរូបតំណាងម�
 No end date	គ្មានថ្ងៃផុតកំណត់
 no end date	គ្មានថ្ងៃផុតកំណត់
 Until {x}	រហូតដល់ {x}
-Payments	ការបង់ប្រាក់
 Invoices and payment log	Invoice និង Payment Log
 Save name	រក្សាទុកឈ្មោះ
 Name saved.	បានរក្សាទុកឈ្មោះ។
@@ -773,15 +758,8 @@ Thank you for your payment.	អរគុណសម្រាប់ការបង�
 The file wasn’t saved.	ឯកសារមិនត្រូវបានរក្សាទុក។
 # Admin
 Overview	Overview
-Functions	មុខងារ
-Users	អ្នកប្រើ
-Discount codes	កូដបញ្ចុះតម្លៃ
-Home page	ទំព័រដើម
-Site settings	Settings វេបសាយ
 Facebook app	Facebook app
-Payment methods	វិធីបង់ប្រាក់
 Server	Server
-Activity	សកម្មភាព
 People	អ្នកប្រើ
 {n} new in 7 days	ថ្មី {n} ក្នុង ៧ ថ្ងៃ
 On a paid plan	ប្រើ Plan បង់ប្រាក់
@@ -1048,7 +1026,6 @@ This link isn’t part of the demo.	Link នេះមិនមានក្នុ
 {x} saved.	បានរក្សាទុក {x}។
 Saving isn’t available in this view. Open the demo in Claude while signed in.	មិនអាចរក្សាទុកនៅទីនេះទេ។ សូមបើកក្នុង Claude ពេល Login។
 Demo with sample data	គំរូសាកល្បង
-Home page	ទំព័រដើម
 Customer app	កម្មវិធីអតិថិជន
 # More
 Learn more	ស្វែងយល់បន្ថែម
@@ -1195,17 +1172,6 @@ Leave a comment	កុំភ្លេច Comment
 Going viral	ល្បីហើយ
 Good night	រាត្រីសួស្តី
 # Plain names
-Post later	ផុសពេលក្រោយ
-Clean up	សម្អាតផុស
-Answer comments	Auto Reply
-My pictures	រូបភាពរបស់ខ្ញុំ
-Photo and video editor	កែរូប និងវីដេអូ
-Add by link	ដាក់តាម Link
-Used before	ធ្លាប់ប្រើ
-Saved words	ពាក្យដែលបានរក្សាទុក
-Stickers in comments	ស្ទីគ័រក្នុង Comment
-Many posts at once	ផុសច្រើនក្នុងពេលតែមួយ
-Pictures	រូបភាព
 Answering comments isn’t part of your plan.	ការ Auto Reply មិនមានក្នុង Plan របស់អ្នកទេ។
 {n} comment reply	Auto Reply {n} ច្បាប់
 {n} comment replies	Auto Reply {n} ច្បាប់
@@ -1465,7 +1431,6 @@ You have {n} day of {x} left.	អ្នកនៅសល់ {1} ថ្ងៃនៃ
 Renewing {x} adds the new months after your end date.	ការបន្ត {x} នឹងបូកខែថ្មីបន្ថែមក្រោយថ្ងៃផុតកំណត់។
 Changing plan starts it today and turns your days left into: {x}, plus the months you buy.	ការប្តូរ Plan នឹងចាប់ផ្តើមថ្ងៃនេះ ហើយប្តូរថ្ងៃនៅសល់ទៅជា៖ {x} បូកនឹងខែដែលអ្នកទិញ។
 # Staff roles
-Staff and roles	បុគ្គលិក និង Role
 Each staff member has one role. The role decides which admin pages they see and what they can change. Customers have no role.	បុគ្គលិកម្នាក់ៗមាន Role មួយ។ Role កំណត់ថាគេឃើញទំព័រ Admin ណាខ្លះ និងអាចកែអ្វីបាន។ អតិថិជនគ្មាន Role ទេ។
 Staff	បុគ្គលិក
 Owner	ម្ចាស់
@@ -1519,7 +1484,6 @@ Contact details aren’t added yet.	មិនទាន់មានព័ត៌�
 See also the	សូមមើលផងដែរ
 Questions?	មានសំណួរ?
 Questions or a request to delete your data?	មានសំណួរ ឬចង់ស្នើលុបទិន្នន័យ?
-Contact and terms	ទំនាក់ទំនង និងលក្ខខណ្ឌ
 How customers reach you, and the Terms of Service and Privacy Policy pages.	របៀបដែលអតិថិជនទាក់ទងអ្នក និងទំព័រលក្ខខណ្ឌប្រើប្រាស់ និងគោលការណ៍ឯកជនភាព។
 Support email	អ៊ីមែលជំនួយ
 Shown to customers.	បង្ហាញដល់អតិថិជន។
@@ -1547,7 +1511,6 @@ Enterprise level	កម្រិតសហគ្រាស
 # Home polish
 How it works	របៀបដំណើរការ
 Formats	ប្រភេទផុស
-Plans	Plan
 Questions	សំណួរ
 See plans	មើល Plan
 Many Pages in one tap	ផេកច្រើនក្នុងមួយចុច
@@ -1565,8 +1528,6 @@ Ready to post to all your Pages?	ត្រៀមផុសទៅគ្រប់�
 Start free. Upgrade only when you need more.	ចាប់ផ្តើមឥតគិតថ្លៃ។ តម្លើង Plan តែពេលអ្នកត្រូវការបន្ថែម។
 Sections	ផ្នែក
 You	អ្នក
-Photo carousel	រូបភាព Carousel
-Video carousel	វីដេអូ Carousel
 Tap to choose, or drop it here. JPG or PNG.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ JPG ឬ PNG។
 Tap to choose, or drop them here. JPG or PNG.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ JPG ឬ PNG។
 Tap to choose, or drop it here. MP4.	ចុចដើម្បីជ្រើស ឬទម្លាក់នៅទីនេះ។ MP4។
@@ -1717,3 +1678,6 @@ Publishing {n}%	កំពុងផុស {n}%
 Opening your post history…	កំពុងបើកប្រវត្តិផុស…
 Not confirmed	មិនទាន់បញ្ជាក់
 No answer yet. Check the Posts page in a few minutes.	មិនទាន់មានចម្លើយ។ ពិនិត្យប្រវត្តិផុសក្នុងប៉ុន្មាននាទីទៀត។
+
+Create Post	ផុសថ្មី
+Now sends straight away. Schedule lets you pick a date and time.	Now ផុសភ្លាមៗ។ Schedule ឲ្យអ្នកជ្រើសថ្ងៃ និងម៉ោង។

@@ -22,6 +22,11 @@ try {
         case 'upload_start':
             $out = ['id' => start_upload($u, input('kind'), input('name'), (int)input('size')), 'chunk' => CHUNK];
             break;
+        case 'upload_where':
+            $m = row('SELECT received, ready FROM media WHERE id=? AND user_id=? AND post_id IS NULL', [(int)input('id'), $u['id']]);
+            if (!$m) throw new UserError('The upload was interrupted. Add the file again.');
+            $out = ['received' => (int)$m['received'], 'ready' => (bool)$m['ready']];
+            break;
         case 'upload_chunk':
             $f = $_FILES['data'] ?? null;
             if (!$f || $f['error'] !== UPLOAD_ERR_OK) throw new UserError('The server refused part of the file. Its upload limit must be at least 8 MB.');

@@ -153,12 +153,13 @@ if ($('#paywait')) {
   setInterval(tick, 1000);
 }
 
-async function api(action, body) {
+async function api(action, body, wait = 0) {
   let res, data;
+  const stop = new AbortController(), timer = wait ? setTimeout(() => stop.abort(), wait) : 0;
   try {
-    res = await fetch(`${meta('base')}api.php?do=${action}`, { method: 'POST', headers: { 'X-CSRF': meta('csrf') }, body });
+    res = await fetch(`${meta('base')}api.php?do=${action}`, { method: 'POST', headers: { 'X-CSRF': meta('csrf') }, body, signal: stop.signal });
     data = await res.json();
-  } catch { throw new Error('The server didn’t answer. Check your connection and try again.'); }
+  } catch { throw Object.assign(new Error('The server didn’t answer. Check your connection and try again.'), { offline: true }); } finally { clearTimeout(timer); }
   if (data.error && !res.ok) throw new Error(data.error);
   return data;
 }
@@ -174,14 +175,32 @@ document.addEventListener('click', async ev => {
 const showTab = () => { const t = $('.tabs [aria-current]'); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 40; };
 showTab();
 
-/** Uploads a file in pieces and resolves to its id. */
+/** Uploads a file in pieces and resolves to its id. A piece that gets no answer is asked about and sent again,
+    so a weak connection slows the upload down instead of stopping it. At most two files go up at once. */
+const uploadSlots = { free: 2, wait: [] };
 async function sendFile(file, name, kind, progress = () => {}, stopped = () => false) {
-  const start = await api('upload_start', form({ kind, name, size: file.size }));
-  for (let at = 0; at < file.size && !stopped();) {
-    at = (await api('upload_chunk', form({ id: start.id, offset: at, data: file.slice(at, at + start.chunk) }))).received;
-    progress(at / file.size);
+  if (uploadSlots.free > 0) uploadSlots.free--; else await new Promise(r => uploadSlots.wait.push(r));
+  try {
+    const start = await retry(() => api('upload_start', form({ kind, name, size: file.size })));
+    for (let at = 0; at < file.size && !stopped();) {
+      const piece = file.slice(at, at + start.chunk);
+      at = (await retry(async n => {
+        if (n) { const w = await api('upload_where', form({ id: start.id })); if (w.received > at) return w; }   // the last try did arrive
+        return api('upload_chunk', form({ id: start.id, offset: at, data: piece }), 90000);
+      })).received;
+      progress(at / file.size);
+    }
+    return start.id;
+  } finally { const next = uploadSlots.wait.shift(); if (next) next(); else uploadSlots.free++; }
+}
+/** Tries again after 2, 4, 8… seconds when the server can't be reached. A clear "no" from the server stops at once. */
+async function retry(job, tries = 6) {
+  for (let n = 0; ; n++) {
+    try { return await job(n); } catch (err) {
+      if (!err.offline || n >= tries - 1) throw err;
+      await new Promise(r => setTimeout(r, 2000 * 2 ** n));
+    }
   }
-  return start.id;
 }
 
 if ($('#composer')) addEventListener('DOMContentLoaded', () => setUpComposer($('#composer')));
