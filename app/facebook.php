@@ -180,7 +180,12 @@ function fb_publish_story(array $post, array $o, array $media, array $page, stri
         'carousel' => ['link_data' => $link + ['multi_share_end_card' => false, 'multi_share_optimized' => false,
             'child_attachments' => array_map(fn($m, $i) => $card($i, $ref($m)), $media, array_keys($media))]],
     };
-    $c = fb_call('POST', "$act/adcreatives", $userToken, ['name' => 'adstools post ' . $post['id'], 'object_story_spec' => json_encode(['page_id' => $page['fb_page_id']] + $spec, JSON_UNESCAPED_UNICODE)]);
+    try {
+        $c = fb_call('POST', "$act/adcreatives", $userToken, ['name' => 'adstools post ' . $post['id'], 'object_story_spec' => json_encode(['page_id' => $page['fb_page_id']] + $spec, JSON_UNESCAPED_UNICODE)]);
+    } catch (RuntimeException $e) {
+        if (!str_contains($e->getMessage(), 'call_to_action')) throw $e;
+        throw FacebookError::refused($e->getMessage() . ' [adstools sent: ' . ($cta($post['link'])['type'] ?? 'no button') . ', v2]');
+    }
     $story = fb_call('GET', $c['id'], $userToken, ['fields' => 'effective_object_story_id'])['effective_object_story_id'] ?? '';
     if ($story === '') throw FacebookError::refused('Facebook didn’t finish creating the post.');
     fb_call('POST', $story, $pageToken, ['is_published' => 'true']);
