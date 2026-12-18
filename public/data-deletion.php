@@ -5,6 +5,7 @@ $site = e(cfg('site_name') ?: 'adstools');
 ?>
 <article class="legalpage"><h1>Delete your data</h1>
 <p>You can remove the data <?= $site ?> keeps about you at any time. Here is how.</p>
+<?php if (preg_match('/^[a-f0-9]{16}$/', (string)query('code'))): ?><p class="notice good">Your request from Facebook was received and your Facebook connection was deleted. Confirmation code: <strong><?= e(query('code')) ?></strong></p><?php endif ?>
 <h2>Remove your Facebook connection</h2>
 <ol><li>Log in and open the <a href="<?= url('accounts.php') ?>">Facebook accounts</a> page.</li>
 <li>Press <strong>Disconnect</strong> beside the account. Its access keys and its Pages are deleted from our server at once.</li>
