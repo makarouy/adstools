@@ -1653,3 +1653,37 @@ Only failed or cancelled posts can be removed.	អាចដកបានតែក
 Remove the selected failed or cancelled posts from your history? Nothing changes on Facebook.	ដកការផុសបរាជ័យ ឬបានបោះបង់ដែលបានជ្រើស ចេញពីប្រវត្តិ? គ្មានអ្វីប្រែប្រួលលើ Facebook ទេ។
 Remove every failed post from your history? Nothing changes on Facebook.	ដកការផុសបរាជ័យទាំងអស់ចេញពីប្រវត្តិ? គ្មានអ្វីប្រែប្រួលលើ Facebook ទេ។
 Remove this post from your history? Nothing changes on Facebook.	ដកការផុសនេះចេញពីប្រវត្តិ? គ្មានអ្វីប្រែប្រួលលើ Facebook ទេ។
+Right now	ពេលនេះ
+Over time	តាមពេលវេលា
+Updated {x} · every 30 seconds	Update {x} · រៀងរាល់ 30 វិនាទី
+Web workers	Web workers
+When all are busy, pages wait.	ពេលរវល់ទាំងអស់ ទំព័រត្រូវរង់ចាំ។
+Most allowed is unknown.	មិនដឹងចំនួនអតិបរមា។
+People online	អ្នកកំពុងប្រើ
+Used the site in the last 5 minutes	បានប្រើ site ក្នុង 5 នាទីចុងក្រោយ
+publishing	កំពុងផុស
+Publishing	កំពុងផុស
+Late	យឺត
+None late	គ្មានយឺត
+{n} post late. Check the timer job.	ការផុស {n} យឺត។ ពិនិត្យ Timer job។
+{n} posts late. Check the timer job.	ការផុស {n} យឺត។ ពិនិត្យ Timer job។
+Posts and people	ការផុស និងអ្នកប្រើ
+Load	Load
+Memory	Memory
+Disk	Disk
+Up for	ដំណើរការបាន
+Server time	ម៉ោង Server
+Code cache (OPcache)	Code cache (OPcache)
+Database	Database
+Stored files	File ដែលរក្សាទុក
+Live videos playing	Live កំពុងចាក់
+Details	ព័ត៌មានលម្អិត
+No swap	គ្មាន Swap
+{x} GB free	ទំនេរ {x} GB
+1 hour	1 ម៉ោង
+24 hours	24 ម៉ោង
+7 days	7 ថ្ងៃ
+14 days	14 ថ្ងៃ
+The timer job saves a reading every minute. Charts appear after a few minutes.	Timer job កត់ត្រាទិន្នន័យរៀងរាល់នាទី។ ក្រាហ្វនឹងបង្ហាញក្រោយពីប៉ុន្មាននាទី។
+Updated	Update
+every 30 seconds	រៀងរាល់ 30 វិនាទី

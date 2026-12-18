@@ -170,3 +170,52 @@ function setUpDashboard(dash) {
   let w = dash.clientWidth;
   new ResizeObserver(() => { if (dash.isConnected && Math.abs(dash.clientWidth - w) > 4) { w = dash.clientWidth; draw(); } }).observe(dash);
 }
+
+
+/** Line charts for the server page. data-lines: {t: [unix seconds], unit, max, s: [[name, colour key, [values]]]} */
+function lines(box) {
+  const d = JSON.parse(box.dataset.lines), W = Math.max(200, box.clientWidth), H = 170, left = 40, bottom = 24, n = d.t.length;
+  const vals = d.s.flatMap(x => x[2]).filter(v => v !== null), ticks = steps(d.max ?? Math.max(1, ...vals)), top = Math.max(ticks[ticks.length - 1], d.max ?? 0);
+  const x = i => left + (W - left - 6) * (n > 1 ? i / (n - 1) : 0), y = v => 8 + (H - bottom - 8) * (1 - v / top);
+  const span = d.t[n - 1] - d.t[0], fmt = s => new Date(s * 1000).toLocaleString(LOC, span > 172800 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' });
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': box.dataset.name || 'Chart' });
+  for (const v of ticks) s.append(svg('line', { x1: left, x2: W, y1: y(v), y2: y(v), class: v ? 'grid' : 'base' }), svg('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, num(v) + (d.unit === '%' ? '%' : '')));
+  const marks = Math.min(5, n);
+  for (let k = 0; k < marks; k++) { const i = Math.round(k * (n - 1) / Math.max(1, marks - 1)); s.append(svg('text', { x: x(i), y: H - 6, 'text-anchor': k === 0 ? 'start' : k === marks - 1 ? 'end' : 'middle' }, fmt(d.t[i]))); }
+  d.s.forEach(([, key, v], j) => {
+    let path = '', pen = false;
+    v.forEach((p, i) => { if (p === null) { pen = false; return; } path += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p).toFixed(1)}`; pen = true; });
+    if (j === 0 && d.s.length === 1 && path) s.append(svg('path', { d: `${path}L${x(n - 1)},${y(0)}L${x(v.findIndex(p => p !== null))},${y(0)}Z`, class: `area l-${key}` }));
+    s.append(svg('path', { d: path, class: `ln l-${key}` }));
+  });
+  const guide = svg('line', { y1: 8, y2: H - bottom, class: 'guide', visibility: 'hidden' });
+  s.append(guide);
+  s.addEventListener('pointermove', ev => {
+    const r = s.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((ev.clientX - r.left - left) / ((W - left - 6) / Math.max(1, n - 1)))));
+    guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i)); guide.setAttribute('visibility', 'visible');
+    tip(ev, new Date(d.t[i] * 1000).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' }), d.s.map(([name, key, v]) => [`l-${key}`, `${name}: ${v[i] === null ? '–' : num(v[i]) + (d.unit || '')}`]));
+  });
+  s.addEventListener('pointerleave', () => { tip(); guide.setAttribute('visibility', 'hidden'); });
+  box.replaceChildren(s);
+}
+function setUpLines(root = document) {
+  root.querySelectorAll('[data-lines]').forEach(box => {
+    lines(box);
+    new ResizeObserver(() => { if (box.isConnected && box.clientWidth !== +box.dataset.w) { box.dataset.w = box.clientWidth; lines(box); } }).observe(box);
+  });
+  root.querySelectorAll('.track [data-w]').forEach(b => { b.style.width = `${Math.max(0, Math.min(100, +b.dataset.w))}%`; });
+}
+setUpLines();
+/* The server page fetches fresh numbers every 30 seconds while it is on screen. */
+const srv = $('#srv[data-refresh]');
+if (srv) setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const html = await (await fetch(location.href, { headers: { 'X-Refresh': '1' } })).text();
+    const fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('#srv');
+    if (!fresh) return;
+    tip();
+    $('#srv').replaceChildren(...fresh.childNodes);
+    setUpLines($('#srv'));
+  } catch { /* try again next time */ }
+}, +srv.dataset.refresh * 1000);

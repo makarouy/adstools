@@ -5,6 +5,7 @@ function run_worker(int $seconds): void
     $lock = fopen(sys_get_temp_dir() . '/adstools-' . substr(hash('sha256', __DIR__), 0, 12) . '.lock', 'c');
     if (!flock($lock, LOCK_EX | LOCK_NB)) return;   // the last run is still working
     set_setting('cron_last', now());
+    try { record_server_stats(); } catch (Throwable $e) { error_log('Server stats: ' . $e->getMessage()); }
     housekeeping();
     foreach (rows("SELECT * FROM lives WHERE status='open' AND pid IS NOT NULL") as $l) {
         if (player_running($l)) continue;

@@ -3,6 +3,7 @@ $intro = ['legal' => 'How customers reach you, and the Terms of Service and Priv
 echo '<h1>', ROOMS[$room], '</h1><p class="muted">', $intro, '</p>';
 notice($error);
 if ($room === 'server') {
+    require __DIR__ . '/server_view.php';
     $cron = setting('cron_last'); $cronOk = $cron > now(-600);
     $checks = [['Timer job', $cronOk, $cronOk ? 'Running' : 'Not running. Scheduled posts, replies and payment checks need it.'], ['HTTPS', str_starts_with(cfg('base_url'), 'https://'), str_starts_with(cfg('base_url'), 'https://') ? 'On' : 'Facebook login and payments need an https:// address.'],
         ['Upload folder', is_writable(storage_dir()), is_writable(storage_dir()) ? 'Ready. ' . number_format((float)@disk_free_space(storage_dir()) / 1e9, 1) . ' GB free' : 'Make storage/uploads writable.'], ['ffmpeg', ffmpeg_ok(), ffmpeg_ok() ? 'Video editing and video streaming are on' : 'Off. Video editing, MOV files and playing videos to Live need it.']]; ?>

@@ -99,6 +99,21 @@ CREATE TABLE admin_log (
   FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 SQL,
+    'server_stats' => <<<'SQL'
+CREATE TABLE server_stats (
+  at DATETIME PRIMARY KEY,
+  cpu FLOAT NULL,
+  load1 FLOAT NOT NULL DEFAULT 0,
+  mem_used INT NOT NULL DEFAULT 0,
+  mem_total INT NOT NULL DEFAULT 0,
+  disk_used FLOAT NOT NULL DEFAULT 0,
+  disk_total FLOAT NOT NULL DEFAULT 0,
+  workers SMALLINT NOT NULL DEFAULT 0,
+  late INT NOT NULL DEFAULT 0,
+  busy INT NOT NULL DEFAULT 0,
+  online INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+SQL,
 ] as $table => $sql) if (!val("SHOW TABLES LIKE '$table'")) db()->exec($sql);
 // Payment details moved to the settings page.
 foreach (['payment_instructions', 'payment_qr_url'] as $k) q("INSERT IGNORE INTO settings (name,value) SELECT CONCAT('cfg.',name),value FROM settings WHERE name=?", [$k]);
