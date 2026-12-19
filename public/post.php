@@ -39,8 +39,8 @@ if (!$pages): ?>
       <ul class="files" id="filelist"></ul>
       <?php if ($has('multi')): ?><label class="check" data-for="photo"><input type="checkbox" id="separate"><span>Make each photo its own post</span></label><?php endif ?>
     </section>
-    <section class="panel" data-for="text carousel vcarousel cta vcta ie"><div class="step"><h2>Link and button <?= hint('Leave the link empty to send people to the Page the post is on. Tap the bookmark to save a link or headline you use often.') ?></h2></div>
-      <div class="pair"><label>Website link<input type="url" id="link" aria-label="Website link" placeholder="Each Page’s own link"></label><label>Button<select id="button" aria-label="Button"><?php foreach (BUTTONS as $k => $l): ?><option value="<?= $k ?>"<?= $k === 'NO_BUTTON' ? ' selected' : '' ?>><?= $l ?></option><?php endforeach ?></select><small id="buttonwhy" class="muted" hidden></small></label>
+    <section class="panel" data-for="text photo video carousel vcarousel cta vcta ie"><div class="step"><h2>Link and button <?= hint('Leave the link empty to send people to the Page the post is on. Tap the bookmark to save a link or headline you use often.') ?></h2></div>
+      <div class="pair"><label data-for="text carousel vcarousel cta vcta ie">Website link<input type="url" id="link" aria-label="Website link" placeholder="Each Page’s own link"></label><label>Button<select id="button" aria-label="Button"><?php foreach (BUTTONS as $k => $l): ?><option value="<?= $k ?>"<?= $k === 'NO_BUTTON' ? ' selected' : '' ?>><?= $l ?></option><?php endforeach ?></select><small id="buttonwhy" class="muted" hidden></small></label>
       <label class="full" id="phonewrap" hidden>Phone number for Call now<input type="tel" id="phone" maxlength="30" aria-label="Phone number" placeholder="+855 12 345 678" autocomplete="tel"></label>
       <label class="full" data-for="cta vcta ie">Headline<input id="title" maxlength="100" aria-label="Headline" placeholder="Short and clear"></label><label class="full" data-for="ie">Text inside the full-screen page<textarea id="body" rows="3" maxlength="3000"></textarea></label></div>
       

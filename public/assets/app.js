@@ -247,10 +247,16 @@ function setUpComposer(composer) {
   const BUTTONS = [...$('#button').options].map(o => [o.value, o.text]);
   /** Why a button can't be used in this format, or '' (the server checks the same rules again). */
   const buttonWhy = v => v === 'NO_BUTTON' ? ''
-    : !withButton() ? 'Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button.'
+    : !withButton() && !buttonFormat() ? 'Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button.'
     : !composer.dataset.ads ? 'Buttons need your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode).'
     : v === 'CALL_NOW' && type !== 'cta' ? 'Call now works only on a Button post with one link.' : '';
   const withButton = () => ['carousel', 'vcarousel', 'cta', 'vcta', 'ie'].includes(type);
+  /** The format with a button that this one becomes when a button is chosen: a link or one photo, a Button post;
+   *  several photos, a carousel; a video, Video with button. '' when there is none (Reel, Story, or not in the plan). */
+  const buttonFormat = () => {
+    const to = type === 'video' ? 'vcta' : type === 'photo' ? (files.length > 1 ? 'carousel' : 'cta') : type === 'text' ? 'cta' : '';
+    return to && formats[to]?.ok && holds(to, tally(files)) ? to : '';
+  };
   const buttonName = () => $('#button')?.selectedOptions[0].textContent;
   const make = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
   /** Under the list: why buttons are greyed out here, and the phone box for Call now. */
@@ -261,6 +267,16 @@ function setUpComposer(composer) {
     $('#phonewrap').hidden = $('#button').value !== 'CALL_NOW';
   }
   $('#button').addEventListener('change', showButtonWhy);
+  // Choosing a button on a video, photo or link post moves it to the format that carries buttons, keeping its files and words.
+  $('#button').addEventListener('change', () => {
+    const v = $('#button').value, to = withButton() || v === 'NO_BUTTON' ? '' : buttonFormat();
+    if (!to) return;
+    $(`[data-format="${to}"]`)?.click();
+    $('#button').value = v;
+    showButtonWhy();
+    draw();
+    problem(T(`Moved to ${formats[to].name}, the format that shows a button.`));
+  });
 
   function draw() {
     $('#phonewrap').hidden = $('#button').value !== 'CALL_NOW';
