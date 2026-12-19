@@ -247,7 +247,6 @@ function setUpComposer(composer) {
   const BUTTONS = [...$('#button').options].map(o => [o.value, o.text]);
   /** Why a button can't be used in this format, or '' (the server checks the same rules again). */
   const buttonWhy = v => v === 'NO_BUTTON' ? ''
-    : v === 'LIKE_PAGE' ? 'Like Page works only in Facebook ads made with the Page Likes objective, not on Page posts.'
     : !withButton() ? 'Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button.'
     : !composer.dataset.ads ? 'Buttons need your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode).'
     : v === 'CALL_NOW' && type !== 'cta' ? 'Call now works only on a Button post with one link.' : '';
@@ -256,9 +255,9 @@ function setUpComposer(composer) {
   const make = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
   /** Under the list: why buttons are greyed out here, and the phone box for Call now. */
   function showButtonWhy() {
-    const off = BUTTONS.map(([v]) => v).filter(v => v !== 'LIKE_PAGE' && buttonWhy(v));
-    $('#buttonwhy').textContent = off.length ? T(buttonWhy(off[0])) : T('Like Page isn’t offered: Facebook allows it only in Page Likes ads.');
-    $('#buttonwhy').hidden = false;
+    const off = BUTTONS.map(([v]) => v).filter(v => buttonWhy(v));
+    $('#buttonwhy').textContent = off.length ? T(buttonWhy(off[0])) : '';
+    $('#buttonwhy').hidden = !off.length;
     $('#phonewrap').hidden = $('#button').value !== 'CALL_NOW';
   }
   $('#button').addEventListener('change', showButtonWhy);
@@ -290,7 +289,13 @@ function setUpComposer(composer) {
     $('strong', face).textContent = withButton() ? value('title') || 'Your headline' : site;
     $('.pvbtn', face).textContent = buttonName();
     $('.pvbtn', face).hidden = !withButton() || $('#button').value === 'NO_BUTTON';
-    $('#link').placeholder = type === 'text' ? 'https://your-link.com' : 'Each Page’s own link';
+    const follow = withButton() && $('#button').value === 'LIKE_PAGE';   // Follow always opens the Page itself
+    for (const x of [$('#link'), ...files.map(f => f.link).filter(Boolean)]) {   // the typed link comes back if another button is chosen
+      if (follow && x.value) { x.dataset.kept = x.value; x.value = ''; }
+      if (!follow && x.dataset.kept) { x.value = x.value || x.dataset.kept; delete x.dataset.kept; }
+      x.disabled = follow;
+    }
+    $('#link').placeholder = type === 'text' ? 'https://your-link.com' : follow ? 'Opens the Page it is posted on' : 'Each Page’s own link';
     document.querySelectorAll('#pvmedia figcaption').forEach((c, i) => {
       c.replaceChildren(make('span', '', files[i]?.title.value || `Card ${i + 1}`), ...($('#button').value === 'NO_BUTTON' ? [] : [make('span', 'pvbtn', buttonName())]));
     });
@@ -467,7 +472,7 @@ function setUpComposer(composer) {
     composer.dataset.picked = picked ? '1' : '';
     // Every button is listed; the ones Facebook won't take in this format are greyed out, and the reason is shown.
     const was = $('#button').value;
-    $('#button').replaceChildren(...BUTTONS.map(([v, l]) => { const o = new Option(T(l) + (buttonWhy(v) && v === 'LIKE_PAGE' ? ' · ' + T('Page Likes ads only') : ''), v); o.disabled = !!buttonWhy(v); return o; }));
+    $('#button').replaceChildren(...BUTTONS.map(([v, l]) => { const o = new Option(T(l), v); o.disabled = !!buttonWhy(v); return o; }));
     $('#button').value = buttonWhy(was) ? 'NO_BUTTON' : was;
     showButtonWhy();
     document.querySelectorAll('[data-for]').forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(t); });

@@ -250,7 +250,7 @@ function ad_media(array $m, string $act, string $token): string
 function fb_button(string $button, string $link, array $o = []): ?array
 {
     if ($button === 'NO_BUTTON' || $button === '') return null;
-    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') throw FacebookError::refused(LIKE_PAGE_WHY);   // never sent
+    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') return ['type' => 'LIKE_PAGE', 'value' => ['page' => $o['page_id'] ?? ''] + ($link !== '' ? ['link' => $link] : [])];
     if ($button === 'CALL_NOW') return ['type' => 'CALL_NOW', 'value' => ['link' => 'tel:' . ($o['phone'] ?? '')]];
     return ['type' => $button, 'value' => ['link' => $link]];
 }
@@ -259,7 +259,7 @@ function fb_button(string $button, string $link, array $o = []): ?array
 function fb_publish_story(array $post, array $o, array $media, array $page, string $act, string $userToken, string $pageToken): string
 {
     $ref = fn($m) => ad_media($m, $act, $userToken);
-    $cta = fn($link) => fb_button($o['button'] ?? 'NO_BUTTON', $link, $o);
+    $cta = fn($link) => fb_button($o['button'] ?? 'NO_BUTTON', $link, $o + ['page_id' => $page['fb_page_id']]);
     $card = fn($i, $hash, $extra = []) => array_filter(['link' => $o['cards'][$i]['link'] ?: $post['link'], 'name' => $o['cards'][$i]['title'], 'image_hash' => $hash, 'call_to_action' => $cta($o['cards'][$i]['link'] ?: $post['link'])]) + $extra;
     $link = ['link' => $post['link'], 'message' => $post['message']];
     $spec = match ($post['type']) {
@@ -334,7 +334,6 @@ function fb_publish(array $post, array $media, array $page, array $account): str
     }
     $act = cfg('fb_ads') ? (string)$account['ad_account'] : '';
     $button = $o['button'] ?? 'NO_BUTTON';
-    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') throw FacebookError::refused(LIKE_PAGE_WHY);   // checked before anything is sent
     $noAds = 'Facebook adds buttons only to posts made through your ad account, and that isn’t possible now';
     if (in_array($post['type'], ['carousel', 'vcarousel', 'cta', 'vcta'], true) && $act !== '') {
         try {

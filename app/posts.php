@@ -3,17 +3,17 @@ const POST_TYPES = ['text' => 'Status or link', 'photo' => 'Photos', 'video' => 
 /*
  * Buttons (Facebook "call to action"). Facebook shows them only on Page posts made through an ad account (an ad
  * creative published on the Page; no ad runs). An ordinary Page post (/feed, Page video) gets no button, so there
- * only "No button" is offered and nothing is sent. Like Page only exists in ads with the Page Likes objective,
- * which adstools doesn't make, so it is listed but never offered or sent.
+ * only "No button" is offered and nothing is sent. Follow (LIKE_PAGE) is sent only in the ad-made post, where
+ * Facebook shows it as Follow and it opens the Page; it is never sent to /feed.
  */
 const BUTTONS = ['NO_BUTTON' => 'No button', 'LEARN_MORE' => 'Learn more', 'SHOP_NOW' => 'Shop now', 'SIGN_UP' => 'Sign up', 'BOOK_TRAVEL' => 'Book now', 'DOWNLOAD' => 'Download',
-    'SUBSCRIBE' => 'Subscribe', 'WATCH_MORE' => 'Watch more', 'GET_QUOTE' => 'Get quote', 'CONTACT_US' => 'Contact us', 'APPLY_NOW' => 'Apply now', 'CALL_NOW' => 'Call now', 'LIKE_PAGE' => 'Like Page'];
+    'SUBSCRIBE' => 'Subscribe', 'WATCH_MORE' => 'Watch more', 'GET_QUOTE' => 'Get quote', 'CONTACT_US' => 'Contact us', 'APPLY_NOW' => 'Apply now', 'CALL_NOW' => 'Call now', 'LIKE_PAGE' => 'Follow'];
 const VCAROUSEL_NEEDS_ADS = 'A video carousel needs the Meta app to be Live with your ad account: Facebook makes video cards only that way. Until then, post a Photo carousel with a website link, or a Video post.';
 const CARD_LINK_WHY = 'while the Meta app is in Development mode, carousel cards must open your own website, not a facebook.com page. Add a website link (https://...).';
 function is_facebook_link(string $l): bool { return (bool)preg_match('/(^|\.)(facebook\.com|fb\.com|fb\.watch|fb\.me)$/i', (string)parse_url($l, PHP_URL_HOST)); }
 /** The formats that go through the ad account and can carry a button. */
 const BUTTON_TYPES = ['carousel', 'vcarousel', 'cta', 'vcta', 'ie'];
-const LIKE_PAGE_WHY = 'Like Page works only in Facebook ads made with the Page Likes objective. adstools publishes posts on your Page, where Facebook doesn’t allow this button. Choose another button, or No button.';
+const LIKE_PAGE_WHY = 'Follow works only on posts made through your ad account (carousels and button posts). Facebook doesn’t put it on ordinary Page posts.';
 /** Can this person's posts go through an ad account now? Not while Facebook refused that lately (app in Development mode). */
 function ads_ready(array $u): bool
 {
@@ -24,7 +24,7 @@ function button_refusal(string $button, string $type, bool $ads, string $phone =
 {
     if ($button === 'NO_BUTTON') return '';
     if (!isset(BUTTONS[$button]) && $button !== 'FOLLOW_PAGE') return 'Choose a button from the list.';
-    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') return LIKE_PAGE_WHY;
+    if (($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') && (!in_array($type, BUTTON_TYPES, true) || !$ads)) return LIKE_PAGE_WHY;
     if (!in_array($type, BUTTON_TYPES, true)) return 'Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button, or No button.';
     if (!$ads) return 'Facebook adds buttons only to posts made through your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode). Choose No button for now.';
     if ($button === 'CALL_NOW' && $type !== 'cta') return 'Call now works only on a Button post with one link.';
@@ -163,14 +163,16 @@ function create_post(array $u, array $in, bool $onlyCheck = false): array
         // An empty link means each Page's own address, worked out when the post is sent. Cards offer only Follow or no button.
         $cards = $type === 'carousel' || $type === 'vcarousel';
         $button = $text('button', 30) ?: 'NO_BUTTON';
+        if ($button === 'FOLLOW_PAGE') $button = 'LIKE_PAGE';   // its older name
         $phone = '+' . preg_replace('/\D/', '', $text('phone', 30));
         if ($why = button_refusal($button, $type, ads_ready($u), $phone)) throw new UserError($why);
         $options = ['title' => $text('title', 100), 'button' => $button] + ($button === 'CALL_NOW' ? ['phone' => $phone] : []);
+        if ($button === 'LIKE_PAGE') $link = '';   // Follow opens the Page the post is on
         if ($type === 'ie') $options['body'] = $text('body', 3000);
         if ($cards) {
             foreach (array_slice($mediaIds, 0, $type === 'vcarousel' ? 2 : 5) as $i => $x) {
                 $c = (array)($in['cards'][$i] ?? []);
-                $cl = is_string($c['link'] ?? null) && trim($c['link']) !== '' ? trim($c['link']) : $link;
+                $cl = $button === 'LIKE_PAGE' ? '' : (is_string($c['link'] ?? null) && trim($c['link']) !== '' ? trim($c['link']) : $link);
                 if ($cl !== '' && !good_link($cl)) throw new UserError('Card ' . ($i + 1) . ': the link must be a full address that starts with https://');
                 $options['cards'][] = ['title' => is_string($c['title'] ?? null) ? mb_substr(trim($c['title']), 0, 100) : '', 'link' => $cl];
             }
