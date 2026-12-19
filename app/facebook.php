@@ -276,8 +276,17 @@ function fb_publish_story(array $post, array $o, array $media, array $page, stri
         if (!str_contains($e->getMessage(), 'call_to_action')) throw $e;
         throw FacebookError::refused($e->getMessage() . ' [adstools sent: ' . ($cta($post['link'])['type'] ?? 'no button') . ', v2]');
     }
-    $story = fb_call('GET', $c['id'], $userToken, ['fields' => 'effective_object_story_id'])['effective_object_story_id'] ?? '';
-    if ($story === '') throw FacebookError::refused('Facebook didn’t finish creating the post.');
+    // Facebook makes the post a little after the creative, longer when a video is in it: look again for up to 90 seconds.
+    $story = '';
+    for ($try = 0, $end = time() + 90; $story === '' && time() < $end; $try++) {
+        if ($try) sleep(min(10, 2 + $try * 2));
+        $r = fb_call('GET', $c['id'], $userToken, ['fields' => 'effective_object_story_id,object_story_id,status']);
+        $story = (string)($r['effective_object_story_id'] ?? $r['object_story_id'] ?? '');
+    }
+    if ($story === '') {
+        error_log("Creative {$c['id']}: no post after 90 seconds");
+        throw FacebookError::refused('Facebook made the card but hasn’t made the post from it yet. Check the Page in a few minutes before you retry, so it doesn’t go out twice.');
+    }
     fb_call('POST', $story, $pageToken, ['is_published' => 'true']);
     return $story;
 }
