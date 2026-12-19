@@ -264,7 +264,8 @@ function publish_target(int $id): array
         };
         try { $fbId = fb_publish($post, $media, $page, $account); } finally { unset($GLOBALS['fb_progress']); }
         $comment = isset((json_decode($post['options'] ?? '', true) ?: [])['comment']);
-        q("UPDATE targets SET status='published', progress=100, fb_post_id=?, finished_at=?, comment_status=?, comment_after=? WHERE id=?", [$fbId, now(), $comment ? 'pending' : null, now(), $id]);
+        q("UPDATE targets SET status='published', progress=100, fb_post_id=?, finished_at=?, comment_status=?, comment_after=?, error=? WHERE id=?", [$fbId, now(), $comment ? 'pending' : null, now(), $GLOBALS['fb_note'] ?? null, $id]);
+        unset($GLOBALS['fb_note']);
         if ($comment) send_first_comment($id);
         return ['status' => 'published', 'error' => null];
     } catch (Throwable $ex) {

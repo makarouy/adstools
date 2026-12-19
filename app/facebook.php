@@ -366,9 +366,18 @@ function fb_publish(array $post, array $media, array $page, array $account): str
 
         case 'cta':
             $f = ['message' => $post['message'], 'link' => $post['link']];   // an ordinary Page post: no button is sent
-            if ($o['title'] !== '') $f['name'] = $o['title'];
-            if ($media) $f['thumbnail'] = fb_photo($media[0]);
-            return fb_call('POST', "$id/feed", $token, $f)['id'];
+            $own = $f;
+            if ($o['title'] !== '') $own['name'] = $o['title'];
+            if ($media) $own['thumbnail'] = fb_photo($media[0]);
+            if ($own === $f) return fb_call('POST', "$id/feed", $token, $f)['id'];
+            try { return fb_call('POST', "$id/feed", $token, $own)['id']; }
+            catch (FacebookError $e) {
+                // Facebook lets only the website's owner (a Page with that domain verified) set the picture and headline of a link.
+                // Then the post goes with Facebook's own preview of the website, and the post history says so.
+                if (!preg_match('/only owners of the url/i', $e->getMessage())) throw $e;
+                $GLOBALS['fb_note'] = 'Posted with the website’s own picture and title: Facebook lets only the owner of a website (its domain verified for the Page) change them.';
+                return fb_call('POST', "$id/feed", $token, $f)['id'];
+            }
 
         case 'vcta':
             $v = array_values(array_filter($media, fn($m) => $m['kind'] === 'video'))[0] ?? null;
