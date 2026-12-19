@@ -8,6 +8,9 @@ const POST_TYPES = ['text' => 'Status or link', 'photo' => 'Photos', 'video' => 
  */
 const BUTTONS = ['NO_BUTTON' => 'No button', 'LEARN_MORE' => 'Learn more', 'SHOP_NOW' => 'Shop now', 'SIGN_UP' => 'Sign up', 'BOOK_TRAVEL' => 'Book now', 'DOWNLOAD' => 'Download',
     'SUBSCRIBE' => 'Subscribe', 'WATCH_MORE' => 'Watch more', 'GET_QUOTE' => 'Get quote', 'CONTACT_US' => 'Contact us', 'APPLY_NOW' => 'Apply now', 'CALL_NOW' => 'Call now', 'LIKE_PAGE' => 'Like Page'];
+const VCAROUSEL_NEEDS_ADS = 'A video carousel needs the Meta app to be Live with your ad account: Facebook makes video cards only that way. Until then, post a Photo carousel with a website link, or a Video post.';
+const CARD_LINK_WHY = 'while the Meta app is in Development mode, carousel cards must open your own website, not a facebook.com page. Add a website link (https://...).';
+function is_facebook_link(string $l): bool { return (bool)preg_match('/(^|\.)(facebook\.com|fb\.com|fb\.watch|fb\.me)$/i', (string)parse_url($l, PHP_URL_HOST)); }
 /** The formats that go through the ad account and can carry a button. */
 const BUTTON_TYPES = ['carousel', 'vcarousel', 'cta', 'vcta', 'ie'];
 const LIKE_PAGE_WHY = 'Like Page works only in Facebook ads made with the Page Likes objective. adstools publishes posts on your Page, where Facebook doesn’t allow this button. Choose another button, or No button.';
@@ -170,6 +173,12 @@ function create_post(array $u, array $in, bool $onlyCheck = false): array
                 $cl = is_string($c['link'] ?? null) && trim($c['link']) !== '' ? trim($c['link']) : $link;
                 if ($cl !== '' && !good_link($cl)) throw new UserError('Card ' . ($i + 1) . ': the link must be a full address that starts with https://');
                 $options['cards'][] = ['title' => is_string($c['title'] ?? null) ? mb_substr(trim($c['title']), 0, 100) : '', 'link' => $cl];
+            }
+            // Without the ad account (Meta app in Development mode, or none chosen) a carousel goes as an ordinary Page post,
+            // and there Facebook takes only website links on cards, not facebook.com ones, and can't play a video in a card.
+            if (!ads_ready($u)) {
+                if ($type === 'vcarousel') throw new UserError(VCAROUSEL_NEEDS_ADS);
+                foreach ($options['cards'] as $i => $c) if ($c['link'] === '' || is_facebook_link($c['link'])) throw new UserError('Card ' . ($i + 1) . ': ' . CARD_LINK_WHY);
             }
         }
     } else {

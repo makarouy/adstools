@@ -357,6 +357,8 @@ function fb_publish(array $post, array $media, array $page, array $account): str
             return fb_call('POST', "$id/feed", $token, $feed)['id'];
 
         case 'carousel':
+            // An ordinary Page post: Facebook refuses facebook.com links on cards ("not eligible for Carousel"), so say it first.
+            foreach ($o['cards'] ?? [] as $i => $c) if (is_facebook_link((string)$c['link'])) throw FacebookError::refused('Card ' . ($i + 1) . ': ' . CARD_LINK_WHY);
             // Facebook fetches each picture from card.php.
             $cards = array_map(fn($m, $i) => ['link' => $o['cards'][$i]['link'], 'name' => $o['cards'][$i]['title'], 'picture' => url('card.php?f=' . $m['path'])], $media, array_keys($media));
             return fb_call('POST', "$id/feed", $token, ['message' => $post['message'], 'link' => $post['link'],
@@ -376,6 +378,9 @@ function fb_publish(array $post, array $media, array $page, array $account): str
             return fb_again(fn() => fb_page_video($id, $token, $v, $finish));
 
         case 'vcarousel':
+            // Without the ad account Facebook can't put a playing video in a card, and refuses the facebook.com link a card
+            // would need to open it. Stop before anything is uploaded, with the reason.
+            throw FacebookError::refused(VCAROUSEL_NEEDS_ADS);
             // Files are [video, photo for card 2, still of the video]. Card 1 shows the still and opens the video on the Page.
             [$v, $photo, $still] = [$media[0], $media[1] ?? null, $media[2] ?? null];
             if (!$still) video_still($v);
