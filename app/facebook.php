@@ -298,8 +298,14 @@ function fb_instant_experience(array $post, array $o, array $media, string $id, 
     $text = fn($t, $size) => $el('canvas_text', ['rich_text' => ['plain_text' => $t], 'font_size' => $size, 'text_color' => 'FF222222', 'text_alignment' => 'LEFT', 'top_padding' => 16, 'bottom_padding' => 8]);
     $body = [];
     foreach ($media as $i => $m) {
-        $photo = fb_call('POST', "$id/photos", $token, ['source' => fb_photo($m), 'published' => 'false'])['id'];
-        $body[] = $el('canvas_photo', ['photo_id' => $photo, 'style' => 'FIT_TO_WIDTH', 'open_url_action' => ['url' => $post['link']]]);
+        if ($m['kind'] === 'video') {
+            // A video plays inside the full-screen page: it goes up to the Page unpublished, then into the page.
+            $vid = fb_again(fn() => fb_page_video($id, $token, $m, ['published' => 'false']));
+            $body[] = $el('canvas_video', ['video_id' => $vid]);
+        } else {
+            $photo = fb_call('POST', "$id/photos", $token, ['source' => fb_photo($m), 'published' => 'false'])['id'];
+            $body[] = $el('canvas_photo', ['photo_id' => $photo, 'style' => 'FIT_TO_WIDTH', 'open_url_action' => ['url' => $post['link']]]);
+        }
         if ($i === 0 && $o['title'] !== '') $body[] = $text($o['title'], 28);
         if ($i === 0 && $o['body'] !== '') $body[] = $text($o['body'], 17);
     }
@@ -329,7 +335,14 @@ function fb_publish(array $post, array $media, array $page, array $account): str
     }
     if ($post['type'] === 'ie') {
         $post = fb_instant_experience($post, $o, $media, $id, $token) + $post;
-        $media = [$media[0]];
+        // The post in the feed shows one picture: the first photo, or a still from the first video.
+        $pic = array_values(array_filter($media, fn($m) => $m['kind'] === 'photo'))[0] ?? null;
+        if (!$pic) {
+            video_still($media[0]);
+            if (!is_file(media_path($media[0]) . '.jpg')) throw new UserError('This full-screen page has only videos, and the server can’t take a picture from them for the post. Add a photo too.');
+            $pic = ['path' => $media[0]['path'] . '.jpg', 'kind' => 'photo', 'mime' => 'image/jpeg', 'size' => filesize(media_path($media[0]) . '.jpg')] + $media[0];
+        }
+        $media = [$pic];
         $post['type'] = 'cta';   // shared like a link with a picture and a button
     }
     $act = cfg('fb_ads') ? (string)$account['ad_account'] : '';

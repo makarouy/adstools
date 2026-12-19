@@ -144,7 +144,7 @@ function create_post(array $u, array $in, bool $onlyCheck = false): array
     need_feature($type, $u);
     if (!plan_can($plan, $type)) throw new UserError('Your plan doesn’t include this post type (' . POST_TYPES[$type] . '). Upgrade to use it.');
     // Files each type takes, in order: p = photo, v = video. The last photo of a video card is its thumbnail.
-    $want = ['text' => '', 'photo' => 'p{1,' . (int)$plan['max_photos'] . '}', 'carousel' => 'p{2,5}', 'vcarousel' => 'vpp', 'cta' => 'p?', 'vcta' => 'vp', 'video' => 'v', 'reel' => 'v', 'story' => '[pv]', 'ie' => 'p{1,5}'][$type];
+    $want = ['text' => '', 'photo' => 'p{1,' . (int)$plan['max_photos'] . '}', 'carousel' => 'p{2,5}', 'vcarousel' => 'vpp', 'cta' => 'p?', 'vcta' => 'vp', 'video' => 'v', 'reel' => 'v', 'story' => '[pv]', 'ie' => '[pv]{1,5}'][$type];
     $kinds = '';
     foreach ($mediaIds as $mid) {
         $k = val('SELECT kind FROM media WHERE id=? AND user_id=? AND post_id IS NULL AND ready=1', [$mid, $u['id']]);
@@ -153,7 +153,7 @@ function create_post(array $u, array $in, bool $onlyCheck = false): array
     }
     if (!preg_match("/^$want$/", $kinds)) throw new UserError([
         'text' => 'Text posts can’t have files.', 'photo' => 'Add 1 to ' . (int)$plan['max_photos'] . ' photos.', 'carousel' => 'Add 2 to 5 photos.', 'vcarousel' => 'Add a video for card 1. A photo for card 2 is optional.',
-        'cta' => 'Add only one photo.', 'vcta' => 'Add one video.', 'video' => 'Add one video.', 'reel' => 'Add one video.', 'story' => 'Add one photo or video.', 'ie' => 'Add 1 to 5 photos.'][$type]);
+        'cta' => 'Add only one photo.', 'vcta' => 'Add one video.', 'video' => 'Add one video.', 'reel' => 'Add one video.', 'story' => 'Add one photo or video.', 'ie' => 'Add 1 to 5 photos or videos.'][$type]);
 
     $options = [];
     if ($type === 'text') {

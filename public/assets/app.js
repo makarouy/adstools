@@ -221,7 +221,7 @@ if ($('#composer')) addEventListener('DOMContentLoaded', () => setUpComposer($('
 function setUpComposer(composer) {
   const left = +composer.dataset.left, formats = JSON.parse(composer.dataset.formats);   // {reel: {name, ok, why}}
   /* What each format can hold: [kinds, most files]. The person adds things first, and the format follows. */
-  const HOLDS = { text: [[], 0], photo: [['photo'], +composer.dataset.photos], carousel: [['photo'], 5], ie: [['photo'], 5], cta: [['photo'], 1], video: [['video'], 1], reel: [['video'], 1], vcta: [['video'], 1], vcarousel: [['video', 'photo'], 2], story: [['photo', 'video'], 1] };
+  const HOLDS = { text: [[], 0], photo: [['photo'], +composer.dataset.photos], carousel: [['photo'], 5], ie: [['photo', 'video'], 5], cta: [['photo'], 1], video: [['video'], 1], reel: [['video'], 1], vcta: [['video'], 1], vcarousel: [['video', 'photo'], 2], story: [['photo', 'video'], 1] };
   let type = composer.dataset.type, picked = !!composer.dataset.picked, max, cards, kinds;
   const value = id => $(`#${id}`)?.value.trim() || '';
   const boxes = [...document.querySelectorAll('[name=page]')];
@@ -235,7 +235,7 @@ function setUpComposer(composer) {
   const problem = text => { $('#problem').textContent = text || ''; $('#problem').hidden = !text; };
   const tally = list => ({ p: list.filter(f => f.kind === 'photo').length, v: list.filter(f => f.kind === 'video').length });
   const holds = (t, { p, v }) => (t === 'vcarousel' ? p < 2 && v < 2 : p + v <= HOLDS[t][1]) && (!p || HOLDS[t][0].includes('photo')) && (!v || HOLDS[t][0].includes('video'));
-  const enough = (t, { p, v }) => ({ text: true, cta: true, carousel: p > 1, vcarousel: v > 0, photo: p > 0, ie: p > 0, story: p + v > 0 })[t] ?? v > 0;
+  const enough = (t, { p, v }) => ({ text: true, cta: true, carousel: p > 1, vcarousel: v > 0, photo: p > 0, ie: p + v > 0, story: p + v > 0 })[t] ?? v > 0;
   const best = c => (c.p && c.v ? ['vcarousel'] : c.v ? ['video', 'vcta', 'reel', 'story'] : c.p ? ['photo', 'cta', 'carousel', 'ie', 'story'] : ['text', 'cta']).find(t => formats[t]?.ok && holds(t, c));
   /** The add box asks only for what the chosen format takes. */
   const dropLabel = () => {
