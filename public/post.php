@@ -25,7 +25,7 @@ page_top('New post', $u, 'post.php');
 if (!$pages): ?>
 <section class="panel closed"><h2>First, connect a Facebook Page</h2><p>Then you can write posts for it here.</p><a class="button primary" href="<?= url('accounts.php') ?>">Connect Facebook</a></section>
 <?php page_bottom(); exit; endif ?>
-<form id="composer" class="easel" data-type="<?= e($type) ?>" data-picked="<?= $asked ? 1 : '' ?>" data-formats="<?= e(json_encode($formats, JSON_UNESCAPED_UNICODE)) ?>" data-photos="<?= max(1, (int)$plan['max_photos']) ?>" data-photomb="<?= (int)cfg('max_photo_mb') ?>" data-videomb="<?= (int)cfg('max_video_mb') ?>" data-left="<?= $left ?>" data-saved="<?= $has('presets') ? 1 : '' ?>" data-ffmpeg="<?= ffmpeg_ok() ? 1 : '' ?>" data-studio="<?= $has('studio') ? 1 : '' ?>">
+<form id="composer" class="easel" data-ads="<?= ads_ready($u) ? 1 : '' ?>" data-type="<?= e($type) ?>" data-picked="<?= $asked ? 1 : '' ?>" data-formats="<?= e(json_encode($formats, JSON_UNESCAPED_UNICODE)) ?>" data-photos="<?= max(1, (int)$plan['max_photos']) ?>" data-photomb="<?= (int)cfg('max_photo_mb') ?>" data-videomb="<?= (int)cfg('max_video_mb') ?>" data-left="<?= $left ?>" data-saved="<?= $has('presets') ? 1 : '' ?>" data-ffmpeg="<?= ffmpeg_ok() ? 1 : '' ?>" data-studio="<?= $has('studio') ? 1 : '' ?>">
   <div class="work">
     <section id="drafts" class="panel" hidden><div class="head"><h2>Ready to send</h2><button type="button" id="clearall" class="linklike">Remove all</button></div><ol class="list" id="draftlist"></ol></section>
     <section class="panel" id="write">
@@ -40,7 +40,8 @@ if (!$pages): ?>
       <?php if ($has('multi')): ?><label class="check" data-for="photo"><input type="checkbox" id="separate"><span>Make each photo its own post</span></label><?php endif ?>
     </section>
     <section class="panel" data-for="text carousel vcarousel cta vcta ie"><div class="step"><h2>Link and button <?= hint('Leave the link empty to send people to the Page the post is on. Tap the bookmark to save a link or headline you use often.') ?></h2></div>
-      <div class="pair"><label>Website link<input type="url" id="link" aria-label="Website link" placeholder="Each Page’s own link"></label><label data-for="carousel vcarousel cta vcta ie">Button<select id="button" aria-label="Button"><?php foreach (['NO_BUTTON', 'FOLLOW_PAGE'] as $k): ?><option value="<?= $k ?>"<?= $k === 'FOLLOW_PAGE' ? ' selected' : '' ?>><?= BUTTONS[$k] ?></option><?php endforeach ?></select></label>
+      <div class="pair"><label>Website link<input type="url" id="link" aria-label="Website link" placeholder="Each Page’s own link"></label><label>Button<select id="button" aria-label="Button"><?php foreach (BUTTONS as $k => $l): ?><option value="<?= $k ?>"<?= $k === 'NO_BUTTON' ? ' selected' : '' ?>><?= $l ?></option><?php endforeach ?></select><small id="buttonwhy" class="muted" hidden></small></label>
+      <label class="full" id="phonewrap" hidden>Phone number for Call now<input type="tel" id="phone" maxlength="30" aria-label="Phone number" placeholder="+855 12 345 678" autocomplete="tel"></label>
       <label class="full" data-for="cta vcta ie">Headline<input id="title" maxlength="100" aria-label="Headline" placeholder="Short and clear"></label><label class="full" data-for="ie">Text inside the full-screen page<textarea id="body" rows="3" maxlength="3000"></textarea></label></div>
       
     </section>

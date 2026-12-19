@@ -59,7 +59,8 @@ function fb_http(string $method, string $url, array $params = [], array $headers
         $x = is_array($data['error']) ? $data['error'] : ['message' => (string)$data['error']];
         if ((int)($x['code'] ?? 0) === 190) throw FacebookError::refused('The Facebook connection has ended. Reconnect the account, then retry.');
         if (in_array((int)($x['code'] ?? 0), [4, 17, 32, 613], true) || ((int)($x['code'] ?? 0) >= 80000 && (int)($x['code'] ?? 0) <= 80014)) {
-            fb_slow_down(30);
+            // Which call and which answer, never the token: only the address's path is written down.
+            fb_slow_down(30, 'error ' . (int)$x['code'] . (isset($x['error_subcode']) ? '/' . (int)$x['error_subcode'] : '') . ' on ' . $method . ' ' . parse_url($url, PHP_URL_PATH));
             throw FacebookError::refused('Facebook is limiting how often this app can ask right now. Wait about 30 minutes, then try again.');
         }
         throw FacebookError::refused('Facebook: ' . mb_substr((string)($x['error_user_msg'] ?? $x['message'] ?? 'unknown error'), 0, 400));
@@ -67,11 +68,14 @@ function fb_http(string $method, string $url, array $params = [], array $headers
     return $data;
 }
 /** Too many calls: reading from Facebook in the background (Auto Reply, results, Page pictures) waits, so what people send still goes. */
-function fb_slow_down(int $minutes): void
+function fb_slow_down(int $minutes, string $why = 'usage over 85%'): void
 {
     if (fb_resting() && $minutes <= 5) return;
-    try { set_setting('fb_rest_until', now($minutes * 60)); } catch (Throwable) {}
-    error_log("Facebook asked to slow down: background reading paused for $minutes minutes.");
+    // Asked again soon after the last pause: wait twice as long each time (30, 60, 120, at most 240 minutes).
+    $n = setting('fb_rest_at') > now(-2 * 3600) ? min(3, (int)setting('fb_rest_n') + 1) : 0;
+    $minutes = min(240, $minutes * 2 ** $n);
+    try { set_setting('fb_rest_until', now($minutes * 60)); set_setting('fb_rest_at', now()); set_setting('fb_rest_n', (string)$n); } catch (Throwable) {}
+    error_log("Facebook asked to slow down ($why): background reading paused for $minutes minutes.");
 }
 function fb_resting(): bool { return setting('fb_rest_until') > now(); }
 /** Over 85% of an allowance used: pause background reading for a while. */
@@ -87,8 +91,8 @@ function fb_watch_usage(array $headers): void
             if ($k === 'estimated_time_to_regain_access') $wait = max($wait, (int)$v);
         });
     }
-    if ($wait > 0) fb_slow_down(min(60, max(5, $wait)));
-    elseif ($top >= 85) fb_slow_down($top >= 95 ? 30 : 10);
+    if ($wait > 0) fb_slow_down(min(60, max(5, $wait)), "Facebook says wait $wait minutes");
+    elseif ($top >= 85) fb_slow_down($top >= 95 ? 30 : 10, "usage at $top%");
 }
 function fb_call(string $method, string $path, string $token, array $params = [], bool $video = false): array
 {
@@ -242,11 +246,12 @@ function ad_media(array $m, string $act, string $token): string
     return $ref;
 }
 
-/** The button as Facebook wants it. Follow is LIKE_PAGE there, and "no button" means no call_to_action at all. */
-function fb_button(string $button, string $link, string $pageId): ?array
+/** The button as Facebook wants it in an ad-made post: it opens the post's own link (or calls the number). "No button" sends nothing. */
+function fb_button(string $button, string $link, array $o = []): ?array
 {
     if ($button === 'NO_BUTTON' || $button === '') return null;
-    if ($button === 'FOLLOW_PAGE') return ['type' => 'LIKE_PAGE', 'value' => ['page' => $pageId] + ($link !== '' ? ['link' => $link] : [])];
+    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') throw FacebookError::refused(LIKE_PAGE_WHY);   // never sent
+    if ($button === 'CALL_NOW') return ['type' => 'CALL_NOW', 'value' => ['link' => 'tel:' . ($o['phone'] ?? '')]];
     return ['type' => $button, 'value' => ['link' => $link]];
 }
 
@@ -254,7 +259,7 @@ function fb_button(string $button, string $link, string $pageId): ?array
 function fb_publish_story(array $post, array $o, array $media, array $page, string $act, string $userToken, string $pageToken): string
 {
     $ref = fn($m) => ad_media($m, $act, $userToken);
-    $cta = fn($link) => fb_button($o['button'] ?? 'FOLLOW_PAGE', $link, $page['fb_page_id']);
+    $cta = fn($link) => fb_button($o['button'] ?? 'NO_BUTTON', $link, $o);
     $card = fn($i, $hash, $extra = []) => array_filter(['link' => $o['cards'][$i]['link'] ?: $post['link'], 'name' => $o['cards'][$i]['title'], 'image_hash' => $hash, 'call_to_action' => $cta($o['cards'][$i]['link'] ?: $post['link'])]) + $extra;
     $link = ['link' => $post['link'], 'message' => $post['message']];
     $spec = match ($post['type']) {
@@ -290,7 +295,7 @@ function fb_instant_experience(array $post, array $o, array $media, string $id, 
         if ($i === 0 && $o['body'] !== '') $body[] = $text($o['body'], 17);
     }
     if ($o['button'] !== 'NO_BUTTON') {
-    $button = $el('canvas_button', ['rich_text' => ['plain_text' => $o['button'] === 'FOLLOW_PAGE' ? 'Follow Page' : BUTTONS[$o['button']]], 'button_style' => 'BUTTON_FILLED', 'button_color' => 'FF1877F2', 'text_color' => 'FFFFFFFF', 'open_url_action' => ['url' => $post['link']]]);
+    $button = $el('canvas_button', ['rich_text' => ['plain_text' => BUTTONS[$o['button']] ?? 'Learn more'], 'button_style' => 'BUTTON_FILLED', 'button_color' => 'FF1877F2', 'text_color' => 'FFFFFFFF', 'open_url_action' => ['url' => $post['link']]]);
     $body[] = $el('canvas_footer', ['child_elements' => [$button]]);
     }
     $c = fb_call('POST', "$id/canvases", $token, ['name' => 'adstools post ' . $post['id'], 'background_color' => 'FFFFFFFF', 'body_element_ids' => json_encode($body), 'is_published' => 'true']);
@@ -319,13 +324,21 @@ function fb_publish(array $post, array $media, array $page, array $account): str
         $post['type'] = 'cta';   // shared like a link with a picture and a button
     }
     $act = cfg('fb_ads') ? (string)$account['ad_account'] : '';
+    $button = $o['button'] ?? 'NO_BUTTON';
+    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') throw FacebookError::refused(LIKE_PAGE_WHY);   // checked before anything is sent
+    $noAds = 'Facebook adds buttons only to posts made through your ad account, and that isn’t possible now';
     if (in_array($post['type'], ['carousel', 'vcarousel', 'cta', 'vcta'], true) && $act !== '') {
         try {
             return fb_publish_story($post, $o, $media, $page, $act, decrypt($account['token']), $token);
         } catch (FacebookError $e) {
-            // Facebook refuses ad-made posts while the app is in Development mode. Post the same thing as a normal Page post instead.
+            // Facebook refuses ad-made posts while the app is in Development mode. Without a button, the same thing goes
+            // as a normal Page post. With one, it stops and says why: the button is never dropped quietly.
             if (!preg_match('/development mode|must be in public|ad account.*(disabled|closed)/i', $e->getMessage())) throw $e;
+            set_setting('fb_ads_refused', now());
+            if ($button !== 'NO_BUTTON') throw FacebookError::refused("$noAds (" . $e->getMessage() . '). Choose No button, or send it again once the Meta app is Live.');
         }
+    } elseif (in_array($post['type'], ['carousel', 'vcarousel', 'cta', 'vcta'], true) && $button !== 'NO_BUTTON') {
+        throw FacebookError::refused("$noAds: no ad account is chosen for this Facebook account. Choose one on the Pages page, or choose No button.");
     }
     switch ($post['type']) {
         case 'text':
@@ -350,25 +363,17 @@ function fb_publish(array $post, array $media, array $page, array $account): str
                 'child_attachments' => json_encode($cards, JSON_UNESCAPED_UNICODE), 'multi_share_end_card' => 'false', 'multi_share_optimized' => 'false'])['id'];
 
         case 'cta':
-            $f = ['message' => $post['message'], 'link' => $post['link']];
-            if ($b = fb_button($o['button'], $post['link'], $page['fb_page_id'] ?? '')) $f['call_to_action'] = json_encode($b);
+            $f = ['message' => $post['message'], 'link' => $post['link']];   // an ordinary Page post: no button is sent
             if ($o['title'] !== '') $f['name'] = $o['title'];
             if ($media) $f['thumbnail'] = fb_photo($media[0]);
             return fb_call('POST', "$id/feed", $token, $f)['id'];
 
         case 'vcta':
-            // A Page video can carry its own button.
             $v = array_values(array_filter($media, fn($m) => $m['kind'] === 'video'))[0] ?? null;
             if (!$v) throw new UserError('Add a video.');
-            $finish = ['description' => $post['message']] + ($o['title'] !== '' ? ['title' => $o['title']] : []);
-            if ($b = fb_button($o['button'] ?? 'FOLLOW_PAGE', $post['link'], $id)) $finish['call_to_action'] = json_encode($b);
-            try { return fb_again(fn() => fb_page_video($id, $token, $v, $finish)); }
-            catch (FacebookError $e) {
-                if (!isset($finish['call_to_action']) || !preg_match('/call_to_action/i', $e->getMessage())) throw $e;
-                unset($finish['call_to_action']);   // this button isn't allowed on Page videos: post the video with the link in its text
-                $finish['description'] = trim($post['message'] . "\n\n" . $post['link']);
-                return fb_again(fn() => fb_page_video($id, $token, $v, $finish));
-            }
+            // An ordinary Page video, without a button (a button needs the ad account, above). The link goes in the text.
+            $finish = ['description' => trim($post['message'] . ($post['link'] !== '' && !str_contains($post['message'], $post['link']) ? "\n\n" . $post['link'] : ''))] + ($o['title'] !== '' ? ['title' => $o['title']] : []);
+            return fb_again(fn() => fb_page_video($id, $token, $v, $finish));
 
         case 'vcarousel':
             // Files are [video, photo for card 2, still of the video]. Card 1 shows the still and opens the video on the Page.

@@ -1,6 +1,33 @@
 <?php
 const POST_TYPES = ['text' => 'Status or link', 'photo' => 'Photos', 'video' => 'Video', 'reel' => 'Reel', 'story' => 'Story', 'carousel' => 'Photo carousel', 'vcarousel' => 'Video carousel', 'cta' => 'Photo with button', 'vcta' => 'Video with button', 'ie' => 'Full-screen page'];
-const BUTTONS = ['NO_BUTTON' => 'No button', 'FOLLOW_PAGE' => 'Follow', 'LEARN_MORE' => 'Learn more', 'SHOP_NOW' => 'Shop now', 'SIGN_UP' => 'Sign up', 'BOOK_TRAVEL' => 'Book now', 'DOWNLOAD' => 'Download', 'SUBSCRIBE' => 'Subscribe', 'WATCH_MORE' => 'Watch more'];
+/*
+ * Buttons (Facebook "call to action"). Facebook shows them only on Page posts made through an ad account (an ad
+ * creative published on the Page; no ad runs). An ordinary Page post (/feed, Page video) gets no button, so there
+ * only "No button" is offered and nothing is sent. Like Page only exists in ads with the Page Likes objective,
+ * which adstools doesn't make, so it is listed but never offered or sent.
+ */
+const BUTTONS = ['NO_BUTTON' => 'No button', 'LEARN_MORE' => 'Learn more', 'SHOP_NOW' => 'Shop now', 'SIGN_UP' => 'Sign up', 'BOOK_TRAVEL' => 'Book now', 'DOWNLOAD' => 'Download',
+    'SUBSCRIBE' => 'Subscribe', 'WATCH_MORE' => 'Watch more', 'GET_QUOTE' => 'Get quote', 'CONTACT_US' => 'Contact us', 'APPLY_NOW' => 'Apply now', 'CALL_NOW' => 'Call now', 'LIKE_PAGE' => 'Like Page'];
+/** The formats that go through the ad account and can carry a button. */
+const BUTTON_TYPES = ['carousel', 'vcarousel', 'cta', 'vcta', 'ie'];
+const LIKE_PAGE_WHY = 'Like Page works only in Facebook ads made with the Page Likes objective. adstools publishes posts on your Page, where Facebook doesn’t allow this button. Choose another button, or No button.';
+/** Can this person's posts go through an ad account now? Not while Facebook refused that lately (app in Development mode). */
+function ads_ready(array $u): bool
+{
+    return (bool)cfg('fb_ads') && setting('fb_ads_refused') < now(-86400) && (bool)val("SELECT 1 FROM fb_accounts WHERE user_id=? AND ad_account IS NOT NULL AND ad_account<>'' LIMIT 1", [$u['id']]);
+}
+/** Why this button can't be used here, or '' when it can. Checked when the post is made and again when it is sent. */
+function button_refusal(string $button, string $type, bool $ads, string $phone = ''): string
+{
+    if ($button === 'NO_BUTTON') return '';
+    if (!isset(BUTTONS[$button]) && $button !== 'FOLLOW_PAGE') return 'Choose a button from the list.';
+    if ($button === 'LIKE_PAGE' || $button === 'FOLLOW_PAGE') return LIKE_PAGE_WHY;
+    if (!in_array($type, BUTTON_TYPES, true)) return 'Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button, or No button.';
+    if (!$ads) return 'Facebook adds buttons only to posts made through your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode). Choose No button for now.';
+    if ($button === 'CALL_NOW' && $type !== 'cta') return 'Call now works only on a Button post with one link.';
+    if ($button === 'CALL_NOW' && !preg_match('/^\+\d{8,15}$/', $phone)) return 'Write the phone number with its country code, like +855 12 345 678.';
+    return '';
+}
 /** Which plan column unlocks each post type. */
 const NEEDS = ['photo' => 'max_photos', 'video' => 'can_video', 'reel' => 'can_reel', 'story' => 'can_story', 'carousel' => 'can_carousel', 'vcarousel' => 'can_carousel', 'cta' => 'can_carousel', 'vcta' => 'can_carousel', 'ie' => 'can_carousel'];
 function plan_can(array $plan, string $type): bool { return !isset(NEEDS[$type]) || $plan[NEEDS[$type]]; }
@@ -21,9 +48,18 @@ function cached(string $key, int $seconds, callable $make): string
     return $s;
 }
 
-function start_upload(array $u, string $kind, string $name, int $size): int
+/**
+ * Starts an upload and returns its id. $key is made by the browser once per file: when the answer to the first try was
+ * lost on the way back and the browser asks again, the same upload is given back instead of a second, empty one.
+ */
+function start_upload(array $u, string $kind, string $name, int $size, string $key = ''): int
 {
     if (!in_array($kind, ['photo', 'video'], true)) throw new UserError('Unknown file type.');
+    $key = preg_match('/^[A-Za-z0-9_-]{16,40}$/', $key) ? $key : '';
+    if ($key !== '' && ($was = row('SELECT id, kind, size, post_id FROM media WHERE user_id=? AND upload_key=?', [$u['id'], $key]))) {
+        if ($was['kind'] !== $kind || (int)$was['size'] !== $size || $was['post_id']) throw new UserError('This upload was already used. Add the file again.');
+        return (int)$was['id'];
+    }
     $max = (int)cfg($kind === 'photo' ? 'max_photo_mb' : 'max_video_mb');
     if ($size < 1 || $size > $max * 1048576) throw new UserError(ucfirst($kind) . "s can be up to $max MB.");
     $p = plan_of($u);
@@ -33,7 +69,14 @@ function start_upload(array $u, string $kind, string $name, int $size): int
     if ($open >= 100) throw new UserError('Too many unused uploads. Wait a day for them to clear, or finish a post first.');
     $path = bin2hex(random_bytes(20));
     if (file_put_contents(storage_dir() . '/' . $path, '') === false) throw new UserError('The server can’t save files. The storage/uploads folder must be writable.');
-    q('INSERT INTO media (user_id,kind,original_name,path,size,created_at) VALUES (?,?,?,?,?,?)', [$u['id'], $kind, mb_substr($name, 0, 190), $path, $size, now()]);
+    try {
+        q('INSERT INTO media (user_id,kind,original_name,path,size,upload_key,created_at) VALUES (?,?,?,?,?,?,?)', [$u['id'], $kind, mb_substr($name, 0, 190), $path, $size, $key !== '' ? $key : null, now()]);
+    } catch (PDOException $ex) {
+        // Two tries arrived at the same moment: the other one made it, so use that one.
+        @unlink(storage_dir() . '/' . $path);
+        if ($key !== '' && ($id = val('SELECT id FROM media WHERE user_id=? AND upload_key=?', [$u['id'], $key]))) return (int)$id;
+        throw $ex;
+    }
     return (int)db()->lastInsertId();
 }
 function add_chunk(array $u, int $id, int $offset, string $tmp): array
@@ -80,7 +123,7 @@ function add_chunk(array $u, int $id, int $offset, string $tmp): array
 /** Checks everything, then saves the post with one target per Page. With $onlyCheck nothing is kept. */
 function create_post(array $u, array $in, bool $onlyCheck = false): array
 {
-    foreach (['type', 'message', 'link', 'run_at', 'title', 'button', 'comment', 'body', 'sticker'] as $k) if (is_array($in[$k] ?? null)) throw new UserError('Reload the page and try again.');
+    foreach (['type', 'message', 'link', 'run_at', 'title', 'button', 'phone', 'comment', 'body', 'sticker'] as $k) if (is_array($in[$k] ?? null)) throw new UserError('Reload the page and try again.');
     $text = fn($k, $max) => mb_substr(trim((string)($in[$k] ?? '')), 0, $max);
     $type = $text('type', 20);
     $message = $text('message', 20000);
@@ -112,19 +155,19 @@ function create_post(array $u, array $in, bool $onlyCheck = false): array
     $options = [];
     if ($type === 'text') {
         if ($message === '' && $link === '') throw new UserError('Write some text or add a link.');
+        if ($why = button_refusal($text('button', 30) ?: 'NO_BUTTON', 'text', false)) throw new UserError($why);   // a plain link post never sends a button
     } elseif (NEEDS[$type] === 'can_carousel') {
         // An empty link means each Page's own address, worked out when the post is sent. Cards offer only Follow or no button.
         $cards = $type === 'carousel' || $type === 'vcarousel';
-        $button = $text('button', 30);
-        if (!in_array($button, ['NO_BUTTON', 'FOLLOW_PAGE'], true)) $button = 'FOLLOW_PAGE';   // every format: no button, or Follow
-        if ($button === 'FOLLOW_PAGE') $link = '';
-        $options = ['title' => $text('title', 100), 'button' => $button];
+        $button = $text('button', 30) ?: 'NO_BUTTON';
+        $phone = '+' . preg_replace('/\D/', '', $text('phone', 30));
+        if ($why = button_refusal($button, $type, ads_ready($u), $phone)) throw new UserError($why);
+        $options = ['title' => $text('title', 100), 'button' => $button] + ($button === 'CALL_NOW' ? ['phone' => $phone] : []);
         if ($type === 'ie') $options['body'] = $text('body', 3000);
         if ($cards) {
             foreach (array_slice($mediaIds, 0, $type === 'vcarousel' ? 2 : 5) as $i => $x) {
                 $c = (array)($in['cards'][$i] ?? []);
                 $cl = is_string($c['link'] ?? null) && trim($c['link']) !== '' ? trim($c['link']) : $link;
-                if ($button === 'FOLLOW_PAGE') $cl = '';
                 if ($cl !== '' && !good_link($cl)) throw new UserError('Card ' . ($i + 1) . ': the link must be a full address that starts with https://');
                 $options['cards'][] = ['title' => is_string($c['title'] ?? null) ? mb_substr(trim($c['title']), 0, 100) : '', 'link' => $cl];
             }
@@ -266,6 +309,7 @@ function refresh_stats(int $most = 25): void
     $list = rows("SELECT t.id, t.fb_post_id, g.token FROM targets t JOIN posts p ON p.id=t.post_id JOIN fb_pages g ON g.id=t.page_id WHERE t.status='published' AND t.fb_post_id IS NOT NULL AND p.type<>'story'
         AND t.finished_at BETWEEN ? AND ? AND COALESCE(t.stats_at,'2000-01-01')<IF(t.finished_at>?,?,?) ORDER BY t.stats_at LIMIT $most", [now(-30 * 86400), now(-300), now(-2 * 86400), now(-3600), now(-43200)]);
     foreach ($list as $t) {
+        if (fb_resting()) return;
         q('UPDATE targets SET stats_at=? WHERE id=?', [now(), $t['id']]);   // first, so one that fails waits its turn
         $feed = str_contains($t['fb_post_id'], '_');
         try {
@@ -338,6 +382,7 @@ function run_auto_replies(): void
         AND EXISTS (SELECT 1 FROM rules r WHERE r.user_id=g.user_id AND r.active=1 AND (r.page_id IS NULL OR r.page_id=g.id))
         ORDER BY g.checked_at LIMIT 40", [now(-110)]);
     foreach ($due as $g) {
+        if (fb_resting()) return;   // Facebook asked to slow down during this run: the rest waits
         q('UPDATE fb_pages SET checked_at=? WHERE id=?', [now(), $g['id']]);
         $u = row('SELECT * FROM users WHERE id=?', [$g['user_id']]);
         if (!feature_on('autoreply', $u)) continue;

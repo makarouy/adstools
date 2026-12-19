@@ -1807,3 +1807,21 @@ Pending	កំពុងរង់ចាំ
 Draft	Draft
 The Facebook caption is in the post text. Change it as you like.	Caption ពី Facebook បានដាក់ក្នុងអត្ថបទផុសហើយ។ អាចកែវាតាមចិត្ត។
 Your post text was kept. The Facebook caption wasn’t added.	អត្ថបទផុសរបស់អ្នកត្រូវបានរក្សាទុក។ Caption ពី Facebook មិនត្រូវបានដាក់ទេ។
+Like Page	Like Page
+Get quote	Get quote
+Contact us	Contact us
+Apply now	Apply now
+Call now	Call now
+Page Likes ads only	សម្រាប់តែ Ads Page Likes
+Phone number for Call now	លេខទូរស័ព្ទសម្រាប់ Call now
+Like Page works only in Facebook ads made with the Page Likes objective. adstools publishes posts on your Page, where Facebook doesn’t allow this button. Choose another button, or No button.	Like Page ប្រើបានតែក្នុង Facebook Ads ដែលមានគោលដៅ Page Likes ប៉ុណ្ណោះ។ adstools ផុសលើ Page របស់អ្នក ដែល Facebook មិនអនុញ្ញាត Button នេះទេ។ សូមជ្រើស Button ផ្សេង ឬ No button។
+Like Page works only in Facebook ads made with the Page Likes objective, not on Page posts.	Like Page ប្រើបានតែក្នុង Facebook Ads ដែលមានគោលដៅ Page Likes ប៉ុណ្ណោះ មិនមែនលើផុសក្នុង Page ទេ។
+Like Page isn’t offered: Facebook allows it only in Page Likes ads.	មិនមាន Like Page ទេ ព្រោះ Facebook អនុញ្ញាតវាតែក្នុង Ads Page Likes ប៉ុណ្ណោះ។
+Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button, or No button.	Facebook មិនដាក់ Button លើផុសធម្មតាក្នុង Page ទេ។ សូមជ្រើសទម្រង់ Button post សម្រាប់ Link ដែលមាន Button ឬជ្រើស No button។
+Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button.	Facebook មិនដាក់ Button លើផុសធម្មតាក្នុង Page ទេ។ សូមជ្រើសទម្រង់ Button post សម្រាប់ Link ដែលមាន Button។
+Facebook adds buttons only to posts made through your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode). Choose No button for now.	Facebook ដាក់ Button បានតែលើផុសដែលបង្កើតតាម Ad account ប៉ុណ្ណោះ ហើយឥឡូវមិនទាន់អាចធ្វើបានទេ (មិនទាន់ជ្រើស Ad account ឬ Meta app នៅ Development mode)។ សូមជ្រើស No button សិន។
+Buttons need your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode).	Button ត្រូវការ Ad account ហើយឥឡូវមិនទាន់អាចធ្វើបានទេ (មិនទាន់ជ្រើស Ad account ឬ Meta app នៅ Development mode)។
+Call now works only on a Button post with one link.	Call now ប្រើបានតែលើ Button post ដែលមាន Link មួយ។
+Write the phone number with its country code, like +855 12 345 678.	សូមសរសេរលេខទូរស័ព្ទជាមួយលេខកូដប្រទេស ដូចជា +855 12 345 678។
+Choose a button from the list.	សូមជ្រើស Button ពីបញ្ជី។
+This upload was already used. Add the file again.	Upload នេះត្រូវបានប្រើរួចហើយ។ សូមដាក់ File ម្តងទៀត។

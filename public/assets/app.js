@@ -192,7 +192,9 @@ const uploadSlots = { free: 1, wait: [] };
 async function sendFile(file, name, kind, progress = () => {}, stopped = () => false) {
   if (uploadSlots.free > 0) uploadSlots.free--; else await new Promise(r => uploadSlots.wait.push(r));
   try {
-    const start = await retry(() => api('upload_start', form({ kind, name, size: file.size })));
+    // One key per file: if an answer is lost and the start is sent again, the server gives back the same upload.
+    const key = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const start = await retry(() => api('upload_start', form({ kind, name, size: file.size, key }), 20000), 4);
     for (let at = 0; at < file.size && !stopped();) {
       const piece = file.slice(at, at + start.chunk);
       at = (await retry(async n => {
@@ -243,11 +245,26 @@ function setUpComposer(composer) {
     $('#dropname').textContent = T(files.length ? 'Add more' : only === 'photo' ? (max === 1 ? 'Add a photo' : 'Add photos') : only === 'video' ? 'Add a video' : 'Add photos or a video');
   };
   const BUTTONS = [...$('#button').options].map(o => [o.value, o.text]);
+  /** Why a button can't be used in this format, or '' (the server checks the same rules again). */
+  const buttonWhy = v => v === 'NO_BUTTON' ? ''
+    : v === 'LIKE_PAGE' ? 'Like Page works only in Facebook ads made with the Page Likes objective, not on Page posts.'
+    : !withButton() ? 'Facebook doesn’t put buttons on ordinary Page posts. Choose the Button post format for a link with a button.'
+    : !composer.dataset.ads ? 'Buttons need your ad account, and that isn’t possible yet (no ad account chosen, or the Meta app is still in Development mode).'
+    : v === 'CALL_NOW' && type !== 'cta' ? 'Call now works only on a Button post with one link.' : '';
   const withButton = () => ['carousel', 'vcarousel', 'cta', 'vcta', 'ie'].includes(type);
   const buttonName = () => $('#button')?.selectedOptions[0].textContent;
   const make = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
+  /** Under the list: why buttons are greyed out here, and the phone box for Call now. */
+  function showButtonWhy() {
+    const off = BUTTONS.map(([v]) => v).filter(v => v !== 'LIKE_PAGE' && buttonWhy(v));
+    $('#buttonwhy').textContent = off.length ? T(buttonWhy(off[0])) : T('Like Page isn’t offered: Facebook allows it only in Page Likes ads.');
+    $('#buttonwhy').hidden = false;
+    $('#phonewrap').hidden = $('#button').value !== 'CALL_NOW';
+  }
+  $('#button').addEventListener('change', showButtonWhy);
 
   function draw() {
+    $('#phonewrap').hidden = $('#button').value !== 'CALL_NOW';
     const n = chosen().length, posts = allPosts().reduce((sum, d) => sum + (d.separate ? d.files.length : 1), 0), total = n * posts;
     $('#count').textContent = `${n} chosen`;
     const pagePic = n ? $(".pagepic", chosen()[0].parentElement) : null, dot = $(".preview .who .dot");
@@ -273,14 +290,7 @@ function setUpComposer(composer) {
     $('strong', face).textContent = withButton() ? value('title') || 'Your headline' : site;
     $('.pvbtn', face).textContent = buttonName();
     $('.pvbtn', face).hidden = !withButton() || $('#button').value === 'NO_BUTTON';
-    const follow = withButton() && $('#button').value === 'FOLLOW_PAGE';   // Follow always opens the Page itself
-    for (const x of [$('#link'), ...files.map(f => f.link).filter(Boolean)]) {   // the typed link comes back if another button is chosen
-      if (follow && x.value) { x.dataset.kept = x.value; x.value = ''; }
-      if (!follow && x.dataset.kept) { x.value = x.value || x.dataset.kept; delete x.dataset.kept; }
-    }
-    $('#link').disabled = follow;
-    $('#link').placeholder = type === 'text' ? 'https://your-link.com' : follow ? 'Opens the Page it is posted on' : 'Each Page’s own link';
-    files.forEach(f => { if (f.link) f.link.disabled = follow; });
+    $('#link').placeholder = type === 'text' ? 'https://your-link.com' : 'Each Page’s own link';
     document.querySelectorAll('#pvmedia figcaption').forEach((c, i) => {
       c.replaceChildren(make('span', '', files[i]?.title.value || `Card ${i + 1}`), ...($('#button').value === 'NO_BUTTON' ? [] : [make('span', 'pvbtn', buttonName())]));
     });
@@ -295,7 +305,7 @@ function setUpComposer(composer) {
     $('#all').textContent = shown.length && shown.every(b => b.checked) ? 'Clear all' : 'Select all';
   }
   /* Several posts at once. The form always edits one; the others wait in drafts. */
-  const FIELDS = ['message', 'link', 'title', 'body', 'comment', 'button'];
+  const FIELDS = ['message', 'link', 'title', 'body', 'comment', 'button', 'phone'];
   const read = () => ({ type, picked, values: Object.fromEntries(FIELDS.filter(k => $(`#${k}`)).map(k => [k, $(`#${k}`).value])), sticker: $('#sticker')?.value || '', stickerUrl: $('#sticker')?.dataset.url || '', separate: separate(), files: [...files] });
   const empty = d => !d.files.length && !d.sticker && !['message', 'link', 'title', 'body', 'comment'].some(k => d.values[k]?.trim());
   const allPosts = () => { const d = read(); return empty(d) && drafts.length ? drafts : [...drafts, d]; };
@@ -455,9 +465,11 @@ function setUpComposer(composer) {
     cards = t === 'carousel' || t === 'vcarousel';
     composer.dataset.type = t;
     composer.dataset.picked = picked ? '1' : '';
-    const was = $('#button').value, offer = BUTTONS.slice(0, 2);   // every format: no button, or Follow
-    $('#button').replaceChildren(...offer.map(([v, l]) => new Option(l, v)));
-    $('#button').value = offer.some(([v]) => v === was) ? was : 'FOLLOW_PAGE';
+    // Every button is listed; the ones Facebook won't take in this format are greyed out, and the reason is shown.
+    const was = $('#button').value;
+    $('#button').replaceChildren(...BUTTONS.map(([v, l]) => { const o = new Option(T(l) + (buttonWhy(v) && v === 'LIKE_PAGE' ? ' · ' + T('Page Likes ads only') : ''), v); o.disabled = !!buttonWhy(v); return o; }));
+    $('#button').value = buttonWhy(was) ? 'NO_BUTTON' : was;
+    showButtonWhy();
     document.querySelectorAll('[data-for]').forEach(x => { x.hidden = !x.dataset.for.split(' ').includes(t); });
     $('#pvmedia').classList.toggle('cards', cards);
     dropLabel();

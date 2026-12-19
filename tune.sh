@@ -6,6 +6,12 @@
 set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 MEM=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+# Services are only reloaded when something here really changed, and gracefully: uploads and posts that are
+# going out keep going. A full restart happens only the first time PHP-FPM is set up.
+sum() { cat "$@" 2>/dev/null | md5sum | cut -c1-32; }
+mods() { ls /etc/apache2/mods-enabled /etc/apache2/conf-enabled 2>/dev/null | md5sum | cut -c1-32; }
+APACHE_WAS="$(mods) $(sum /etc/apache2/conf-available/adstools-tune.conf /etc/apache2/conf-available/zz-adstools-php.conf)"
+MPM_WAS=$(ls /etc/apache2/mods-enabled 2>/dev/null | grep -E '^mpm_|^php' | tr '\n' ' ')
 PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)
 KIDS=$(( MEM / 60 )); [ $KIDS -lt 10 ] && KIDS=10; [ $KIDS -gt 80 ] && KIDS=80          # PHP workers
 WORKERS=$(( MEM / 25 )); [ $WORKERS -lt 20 ] && WORKERS=20; [ $WORKERS -gt 120 ] && WORKERS=120   # only if PHP-FPM can't be used
@@ -27,6 +33,7 @@ net.ipv4.tcp_fin_timeout = 20
 SYS
 sysctl -q -p /etc/sysctl.d/99-adstools.conf >/dev/null 2>&1 || true
 
+FPM_WAS=$(sum /etc/php/*/fpm/pool.d/zz-adstools.conf /etc/php/*/fpm/conf.d/99-adstools.ini)
 # PHP settings, for every way PHP runs.
 for d in /etc/php/*/apache2/conf.d /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d; do
   [ -d "$d" ] || continue
@@ -65,7 +72,10 @@ listen.backlog = 1024
 request_slowlog_timeout = 10s
 slowlog = /var/log/php$PHPV-fpm-slow.log
 POOL
-    systemctl enable -q php$PHPV-fpm 2>/dev/null; systemctl restart php$PHPV-fpm 2>/dev/null
+    FPM_NOW=$(sum /etc/php/$PHPV/fpm/pool.d/zz-adstools.conf /etc/php/$PHPV/fpm/conf.d/99-adstools.ini)
+    systemctl enable -q php$PHPV-fpm 2>/dev/null
+    if ! systemctl is-active -q php$PHPV-fpm; then systemctl restart php$PHPV-fpm 2>/dev/null
+    elif [ "$FPM_NOW" != "${FPM_WAS:-}" ]; then systemctl reload php$PHPV-fpm 2>/dev/null; fi
     if systemctl is-active -q php$PHPV-fpm; then
       a2dismod -q php$PHPV mpm_prefork >/dev/null 2>&1
       a2enmod -q mpm_event proxy_fcgi setenvif http2 >/dev/null 2>&1
@@ -116,6 +126,18 @@ ListenBacklog 1024
 </IfModule>
 CONF
 a2enmod -q reqtimeout headers deflate >/dev/null 2>&1; a2enconf -q adstools-tune >/dev/null 2>&1
+# A request for a .php file that doesn't exist (robots looking for wp-login.php and the like) gets a 404 from Apache,
+# instead of going to PHP-FPM, which answers "Primary script unknown" (AH01071) and takes a PHP worker for it.
+if [ $MODE = fpm ]; then
+  cat > /etc/apache2/conf-available/zz-adstools-php.conf <<'CONF'
+<FilesMatch "\.php$">
+    <If "!-f %{REQUEST_FILENAME}">
+        SetHandler None
+    </If>
+</FilesMatch>
+CONF
+  a2enconf -q zz-adstools-php >/dev/null 2>&1
+fi
 
 # The database: enough memory to keep everything cached, and room for every PHP worker.
 if [ -d /etc/mysql/mariadb.conf.d ]; then
@@ -137,6 +159,14 @@ long_query_time = 1"
   fi
 fi
 
-apache2ctl configtest >/dev/null 2>&1 && (systemctl restart apache2 2>/dev/null || service apache2 restart >/dev/null 2>&1)
+APACHE_NOW="$(mods) $(sum /etc/apache2/conf-available/adstools-tune.conf /etc/apache2/conf-available/zz-adstools-php.conf)"
+MPM_NOW=$(ls /etc/apache2/mods-enabled 2>/dev/null | grep -E '^mpm_|^php' | tr '\n' ' ')
+if [ "$APACHE_NOW" != "$APACHE_WAS" ]; then
+  if ! apache2ctl configtest >/dev/null 2>&1; then
+    a2disconf -q zz-adstools-php >/dev/null 2>&1   # never leave Apache unable to start
+    echo "Apache's settings didn't pass the check, so the new ones weren't loaded. Run: sudo apache2ctl configtest"
+  elif [ "$MPM_NOW" != "$MPM_WAS" ]; then systemctl restart apache2 2>/dev/null || service apache2 restart >/dev/null 2>&1   # a new worker model needs a restart
+  else systemctl reload apache2 2>/dev/null || service apache2 reload >/dev/null 2>&1; fi   # graceful: open connections finish
+fi
 if [ $MODE = fpm ]; then echo "Server tuned: $MEM MB memory, PHP-FPM with up to $KIDS PHP workers, HTTP/2 on."
 else echo "Server tuned: $MEM MB memory, up to $WORKERS web workers."; fi

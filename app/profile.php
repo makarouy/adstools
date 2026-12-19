@@ -51,7 +51,7 @@ function page_pic_dir(): string { return storage_dir() . '/pagepics'; }
 function refresh_page_pics(int $max = 8): void
 {
     foreach (rows('SELECT * FROM fb_pages ORDER BY id') as $p) {
-        if ($max <= 0) return;
+        if ($max <= 0 || fb_resting()) return;
         $f = page_pic_dir() . "/{$p['id']}.img";
         if (is_file($f) && filemtime($f) > time() - 86400) continue;
         $t = page_pic_dir() . "/{$p['id']}.tried";

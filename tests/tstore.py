@@ -134,5 +134,20 @@ mine = alice.get('storage.php')
 ok('user history shows only their own', 'bobvid' not in mine and 'Cleanup started' not in mine)
 ok('admin overview page works', 'VPS disk' in admin.get('admin.php?s=storage') and 'adstools files' in admin.get('admin.php?s=storage'))
 
+# Uploads: a repeated start (its answer was lost) gives back the same upload, never a second one
+k = 'k' + os.urandom(12).hex()
+a1 = h('upkey', {'id': U['alice'], 'key': k}); a2 = h('upkey', {'id': U['alice'], 'key': k})
+ok('repeated upload_start gives the same upload', 'id' in a1 and a1 == a2, [a1, a2])
+ok('same key, different file: refused', 'already used' in h('upkey', {'id': U['alice'], 'key': k, 'size': 999}).get('error', ''))
+b1 = h('upkey', {'id': U['bob'], 'key': k}); ok('keys are per person', 'id' in b1 and b1['id'] != a1['id'], b1)
+import concurrent.futures as cf
+k2 = 'k' + os.urandom(12).hex()
+with cf.ThreadPoolExecutor(4) as ex2: got = list(ex2.map(lambda _: h('upkey', {'id': U['alice'], 'key': k2}), range(4)))
+ok('4 starts at the same moment: one upload', len({g.get('id') for g in got}) == 1 and all('id' in g for g in got), got)
+ok('no key (older pages) still works', 'id' in h('upkey', {'id': U['alice'], 'key': ''}))
+# Facebook asked to slow down: background reading waits, longer each time it is asked again
+ok('backoff doubles, at most 4 hours', h('slow') == [30, 60, 120, 240, 240], h('slow'))
+ok('no background calls to Facebook while resting', h('resting_replies')['calls'] == 0)
+
 srv.terminate()
 print(f'{n_ok} PASS, {n_bad} FAIL')

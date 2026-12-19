@@ -111,8 +111,9 @@ CREATE TABLE media (
   received BIGINT UNSIGNED NOT NULL DEFAULT 0,
   ready TINYINT NOT NULL DEFAULT 0,
   fb_ref VARCHAR(160) NULL,         -- reused when one post goes to many Pages
+  upload_key VARCHAR(40) NULL,      -- made by the browser per file, so a repeated start gives back the same upload
   created_at DATETIME NOT NULL,
-  KEY (post_id), KEY path (path), KEY user_kind (user_id, kind, created_at),
+  KEY (post_id), KEY path (path), KEY user_kind (user_id, kind, created_at), UNIQUE KEY upload_key (user_id, upload_key),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

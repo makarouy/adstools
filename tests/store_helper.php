@@ -82,6 +82,16 @@ case 'log': $out = rows('SELECT by_who, kind, file_name, reason FROM storage_log
 case 'notes': $out = notifications(row('SELECT * FROM users WHERE id=?', [$arg['id']])); break;
 case 'unlink': @unlink("$dir/{$arg['path']}"); $out = true; break;
 case 'upload': try { $out = ['id' => start_upload(row('SELECT * FROM users WHERE id=?', [$arg['id']]), 'video', 'x.mp4', 1000)]; } catch (UserError $e) { $out = ['error' => $e->getMessage()]; } break;
+case 'upkey': try { $out = ['id' => start_upload(row('SELECT * FROM users WHERE id=?', [$arg['id']]), $arg['kind'] ?? 'video', 'x.mp4', (int)($arg['size'] ?? 1000), $arg['key'])]; } catch (Throwable $e) { $out = ['error' => $e->getMessage()]; } break;
+case 'slow': set_setting('fb_rest_at', ''); set_setting('fb_rest_n', ''); set_setting('fb_rest_until', ''); $r = []; foreach ([1, 2, 3, 4, 5] as $i) { set_setting('fb_rest_until', ''); fb_slow_down(30, 'test'); $r[] = round((strtotime(setting('fb_rest_until')) - time()) / 60); } $out = $r; break;
+case 'resting_replies':
+    set_setting('fb_rest_until', now(1800));
+    $before = is_file('/home/claude/test/mock.log') ? filesize('/home/claude/test/mock.log') : 0;
+    q('UPDATE fb_pages SET checked_at=NULL');
+    run_auto_replies(); refresh_stats(); refresh_page_pics();
+    clearstatcache(); $out = ['calls' => (is_file('/home/claude/test/mock.log') ? filesize('/home/claude/test/mock.log') : 0) - $before];
+    set_setting('fb_rest_until', '');
+    break;
 case 'delete': try { $out = storage_delete($arg['src'], (int)$arg['id'], $arg['owner'] ?? null, 'user', 'test'); } catch (UserError $e) { $out = ['error' => $e->getMessage()]; } break;
 }
 echo json_encode($out);

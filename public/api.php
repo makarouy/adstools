@@ -21,7 +21,7 @@ try {
             $out = ['ok' => true];
             break;
         case 'upload_start':
-            $out = ['id' => start_upload($u, input('kind'), input('name'), (int)input('size')), 'chunk' => CHUNK];
+            $out = ['id' => start_upload($u, input('kind'), input('name'), (int)input('size'), input('key')), 'chunk' => CHUNK];
             break;
         case 'upload_where':
             $m = row('SELECT received, ready FROM media WHERE id=? AND user_id=? AND post_id IS NULL', [(int)input('id'), $u['id']]);
