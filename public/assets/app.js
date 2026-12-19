@@ -548,7 +548,7 @@ function setUpComposer(composer) {
    *  The window stays open while it works: it shows which link it is on, then what was added and, for any
    *  link that didn't work, why. Those links stay in the box to fix or remove. */
   async function addLinks() {
-    const d = openDialog('Add by link', '<form class="stack"><label>Links, one on each line<textarea rows="6" required placeholder="https://example.com/video1.mp4"></textarea></label><p class="muted">Use links to the file itself (.mp4, .mov, .webm, .jpg, .png), public Dropbox and Google Drive links, or Facebook video links from your connected Pages. Only use videos and photos you own or may share.</p><div class="linkstate" role="status" aria-live="polite" hidden><progress aria-label="Adding"></progress><p></p><ul class="err"></ul></div><button class="primary">Add</button></form>');
+    const d = openDialog('Add by link', '<form class="stack"><label>Links, one on each line<textarea rows="6" required placeholder="https://example.com/video1.mp4"></textarea></label><p class="muted">Use links to the file itself (.mp4, .mov, .webm, .jpg, .png), public Dropbox and Google Drive links, or links to public Facebook videos and Reels. Only use videos and photos you own or may share.</p><div class="linkstate" role="status" aria-live="polite" hidden><progress aria-label="Adding"></progress><p></p><ul class="err"></ul></div><button class="primary">Add</button></form>');
     d.classList.add('small');
     d.addEventListener('close', () => d.remove());
     const box = $('textarea', d), go = $('.primary', d), state = $('.linkstate', d), bar = $('progress', state), say = $('p', state), errs = $('ul', state);

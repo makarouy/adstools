@@ -53,34 +53,39 @@ function facebook_follow(string $url): string
     return $url;
 }
 /**
- * A Facebook video link becomes the MP4 file Facebook gives through the Graph API, read with the person's own
- * connected Pages. So only videos on Pages they manage here can be added; anything else gets a clear answer.
+ * A Facebook video link becomes the MP4 file Facebook itself gives through the Graph API. Facebook's rule: a Page or
+ * user access token can read any video whose privacy is public, whoever posted it. So adstools asks with the person's
+ * own connected Pages and accounts, one after another, and takes the first answer with a file. Nothing else is tried:
+ * no scraping of facebook.com, no other tokens. A private, deleted or restricted video gets Facebook's reason.
  */
 function facebook_video_file(array $u, string $url): array
 {
     $id = facebook_video_id($url) ?: facebook_video_id(facebook_follow($url));
     if ($id === '') throw new UserError('That Facebook link isn’t a video. Open the video on Facebook, copy its link (it has /videos/, /reel/ or watch?v= in it), and try again.');
-    $pages = rows('SELECT * FROM fb_pages WHERE user_id=? ORDER BY id', [$u['id']]);
-    if (!$pages) throw new UserError('Connect the Facebook Page that posted this video first. Only videos from your own connected Pages can be added.');
-    $mine = array_column($pages, null, 'fb_page_id');
-    $last = null;
-    foreach ($pages as $g) {
+    $tokens = [];
+    foreach (rows('SELECT token FROM fb_pages WHERE user_id=? ORDER BY id', [$u['id']]) as $g) $tokens[] = decrypt($g['token']);
+    foreach (rows('SELECT token FROM fb_accounts WHERE user_id=? ORDER BY id', [$u['id']]) as $a) $tokens[] = decrypt($a['token']);
+    $tokens = array_slice(array_values(array_unique(array_filter($tokens))), 0, 12);
+    if (!$tokens) throw new UserError('Connect a Facebook account first. adstools asks Facebook for the video with it.');
+    $seen = false; $why = '';
+    foreach ($tokens as $token) {
         try {
-            $v = fb_call('GET', $id, decrypt($g['token']), ['fields' => 'source,from{id,name},title,description,length']);
+            $v = fb_call('GET', $id, $token, ['fields' => 'source,title,description,length']);
         } catch (FacebookError $ex) {
-            $last = $ex;
-            if (str_contains($ex->getMessage(), 'limiting how often')) throw $ex;   // all Pages would get the same answer
+            if (str_contains($ex->getMessage(), 'limiting how often')) throw $ex;   // every token would get the same answer
+            $why = $why ?: $ex->getMessage();
             continue;
         }
-        if (!isset($mine[(string)($v['from']['id'] ?? '')])) throw new UserError('That video belongs to a Page you haven’t connected. Only videos from your own connected Pages can be added. Download the original and upload it instead.');
-        if (empty($v['source'])) throw new UserError('Facebook didn’t give a file for this video. It may still be processing, be a Live video, or be blocked for download. Try again later, or upload the original.');
+        $seen = true;
+        if (empty($v['source'])) continue;   // another of their tokens may still get the file
         $name = trim((string)($v['title'] ?? '')) ?: trim(mb_substr((string)($v['description'] ?? ''), 0, 60)) ?: "Facebook video $id";
-        // The caption is Facebook's own text for the video, kept exactly (emojis, line breaks); '' when it has none.
+        // The caption is Facebook's own text for the video, kept exactly (Khmer, emojis, hashtags, line breaks); '' when it has none.
         $caption = mb_substr(rtrim((string)($v['description'] ?? '')), 0, 20000);
         return ['url' => (string)$v['source'], 'caption' => mb_check_encoding($caption, 'UTF-8') ? $caption : '', 'name' => str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|', "\r", "\n"], ' ', $name) . '.mp4'];
     }
-    error_log("Facebook video $id: " . ($last ? $last->getMessage() : 'no answer'));
-    throw new UserError('This video isn’t on any of your connected Pages, or it isn’t public. Only videos from your own connected Pages can be added. Download the original and upload it instead.');
+    error_log("Facebook video $id: " . ($seen ? 'no file given' : $why));
+    if ($seen) throw new UserError('Facebook found this video but didn’t give a file for it. It may still be processing, be a Live video, or its owner doesn’t allow downloads. Try again later, or upload the original.');
+    throw new UserError('Facebook didn’t let adstools open this video. It may be private, only for some people, deleted, or the Meta app may not have access to other Pages’ videos yet.' . ($why !== '' ? ' (' . $why . ')' : ''));
 }
 
 function import_link(array $u, string $url): array
