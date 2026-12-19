@@ -540,14 +540,16 @@ function setUpComposer(composer) {
       const urls = [...new Set(box.value.split(/\s+/).filter(Boolean))].slice(0, 50);
       if (!urls.length) return;
       box.readOnly = true; go.disabled = true; state.hidden = false; bar.hidden = false; errs.replaceChildren(); state.classList.remove('bad', 'good');
-      const bad = await addFromServer($('#fromlinks'), urls.map(url => ({ name: url.slice(0, 80), url, get: () => api('import_link', form({ url })) })),
+      const list = urls.map(url => ({ name: url.slice(0, 80), url, get: () => api('import_link', form({ url })) }));
+      const bad = await addFromServer($('#fromlinks'), list,
         (i, n, job) => { say.textContent = T(`Adding ${i} of ${n}`) + ' · ' + job.name; });
       bar.hidden = true; box.readOnly = false; go.disabled = false;
       const added = urls.length - bad.length;
+      const cap = jobs => jobs.some(j => j.caption === 'used') ? ' ' + T('The Facebook caption is in the post text. Change it as you like.') : jobs.some(j => j.caption === 'kept') ? ' ' + T('Your post text was kept. The Facebook caption wasn’t added.') : '';
       if (!bad.length) {
         state.classList.add('good');
-        say.textContent = T(added === 1 ? 'Added 1 file.' : `Added ${added} files.`);
-        setTimeout(() => d.open && d.close(), 1200);
+        say.textContent = T(added === 1 ? 'Added 1 file.' : `Added ${added} files.`) + cap(list);
+        setTimeout(() => d.open && d.close(), list.some(j => j.caption) ? 3000 : 1200);
         return;
       }
       state.classList.add('bad');
@@ -611,6 +613,13 @@ function setUpComposer(composer) {
         }
         if (!full && !makeRoom(m.kind)) throw new Error(`this post can’t take a ${m.kind} as well.`);
         const f = place({ name: m.name }, m.kind, m.url);
+        // A Facebook video brings its caption. It fills the post's text when that is empty, or still holds the
+        // caption it filled before; text the person wrote is never replaced. They can change it before sending.
+        if (m.caption && type !== 'story') {
+          const box = $('#message'), now = box.value;
+          if (!now.trim() || now === composer.dataset.fbCaption) { box.value = m.caption; composer.dataset.fbCaption = m.caption; box.dispatchEvent(new Event('input', { bubbles: true })); job.caption = 'used'; }
+          else job.caption = 'kept';
+        }
         f.id = m.id;
         f.ready = true;
         rowReady(f);

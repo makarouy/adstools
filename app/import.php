@@ -75,7 +75,9 @@ function facebook_video_file(array $u, string $url): array
         if (!isset($mine[(string)($v['from']['id'] ?? '')])) throw new UserError('That video belongs to a Page you haven’t connected. Only videos from your own connected Pages can be added. Download the original and upload it instead.');
         if (empty($v['source'])) throw new UserError('Facebook didn’t give a file for this video. It may still be processing, be a Live video, or be blocked for download. Try again later, or upload the original.');
         $name = trim((string)($v['title'] ?? '')) ?: trim(mb_substr((string)($v['description'] ?? ''), 0, 60)) ?: "Facebook video $id";
-        return ['url' => (string)$v['source'], 'name' => str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|', "\r", "\n"], ' ', $name) . '.mp4'];
+        // The caption is Facebook's own text for the video, kept exactly (emojis, line breaks); '' when it has none.
+        $caption = mb_substr(rtrim((string)($v['description'] ?? '')), 0, 20000);
+        return ['url' => (string)$v['source'], 'caption' => mb_check_encoding($caption, 'UTF-8') ? $caption : '', 'name' => str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|', "\r", "\n"], ' ', $name) . '.mp4'];
     }
     error_log("Facebook video $id: " . ($last ? $last->getMessage() : 'no answer'));
     throw new UserError('This video isn’t on any of your connected Pages, or it isn’t public. Only videos from your own connected Pages can be added. Download the original and upload it instead.');
@@ -140,5 +142,5 @@ function import_link(array $u, string $url): array
     }
     q('INSERT INTO media (user_id,kind,original_name,path,mime,size,received,ready,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [$u['id'], $kind, $name, $path, $convert ? 'editing' : $mime, $got, $got, $convert ? 0 : 1, now()]);
     $id = (int)db()->lastInsertId();
-    return ['id' => $id, 'kind' => $kind, 'name' => $name, 'ready' => !$convert, 'url' => url("media.php?id=$id")];
+    return ['id' => $id, 'kind' => $kind, 'name' => $name, 'ready' => !$convert, 'url' => url("media.php?id=$id")] + ($fb ? ['caption' => $fb['caption']] : []);
 }

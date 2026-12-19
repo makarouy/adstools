@@ -1805,3 +1805,5 @@ Older	ចាស់ជាង
 See every stored file, delete files, and set the automatic cleanup	មើល File ទាំងអស់, លុប File និងកំណត់ Auto Cleanup
 Pending	កំពុងរង់ចាំ
 Draft	Draft
+The Facebook caption is in the post text. Change it as you like.	Caption ពី Facebook បានដាក់ក្នុងអត្ថបទផុសហើយ។ អាចកែវាតាមចិត្ត។
+Your post text was kept. The Facebook caption wasn’t added.	អត្ថបទផុសរបស់អ្នកត្រូវបានរក្សាទុក។ Caption ពី Facebook មិនត្រូវបានដាក់ទេ។
